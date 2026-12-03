@@ -73,3 +73,45 @@ export const docsApi: DocsApi = {
   watch: (projectId) => Call.ByName(`${docsService}.Watch`, projectId),
   onChanged: (cb) => Events.On("docs:changed", (ev) => cb(ev.data as DocsChanged)),
 };
+
+export interface BoardTask {
+  id: string;
+  title: string;
+  state: string;
+  dependsOn: string;
+  owner: string;
+  acceptance: string;
+  evidence: string;
+  blocker: string;
+}
+
+/** A TTP board (odd/tasks/*.md) parsed for display only. */
+export interface Board {
+  path: string;
+  title: string;
+  approval: string;
+  tasks: BoardTask[];
+  done: number;
+  active: number;
+  error?: string;
+}
+
+/** Result of the profile's taskboard.py check: never "valid" unless it ran and passed. */
+export interface Validity {
+  status: "valid" | "invalid" | "unchecked";
+  output: string;
+  cause: string;
+  profile: string;
+}
+
+export interface TaskboardsApi {
+  list(projectId: string): Promise<Board[]>;
+  check(projectId: string, path: string): Promise<Validity>;
+}
+
+const boardsService = "main.TaskboardsService";
+
+export const taskboardsApi: TaskboardsApi = {
+  list: async (projectId) => (await Call.ByName(`${boardsService}.List`, projectId)) ?? [],
+  check: (projectId, path) => Call.ByName(`${boardsService}.Check`, projectId, path),
+};

@@ -80,3 +80,30 @@ button.danger { border-color: var(--danger); color: var(--danger); }
 .diagram.loading { color: var(--muted); }
 .diagram-error { border: 1px solid var(--danger); border-radius: 6px; padding: 0.75rem 1rem; margin: 1rem 0; color: var(--danger); }
 .diagram-error pre { white-space: pre-wrap; color: var(--text); }
+.tabs { display: flex; gap: 0.25rem; border-bottom: 1px solid var(--line); }
+.tabs [role="tab"] { border-color: transparent; border-radius: 6px 6px 0 0; }
+.tabs [role="tab"][aria-selected="true"] { border-color: var(--line); border-bottom-color: var(--bg, transparent); color: var(--accent); font-weight: 600; }
+.boards { display: flex; flex-direction: column; gap: 1rem; }
+.boards-toolbar { display: flex; gap: 1rem; align-items: center; justify-content: space-between; }
+.boards-toolbar p { margin: 0; font-size: 0.85rem; }
+.board { border: 1px solid var(--line); border-radius: 6px; padding: 1rem; display: flex; flex-direction: column; gap: 0.5rem; }
+.board h2 { margin: 0; font-size: 1.1rem; }
+.board .path { margin: 0; }
+.board-summary { margin: 0; display: flex; flex-wrap: wrap; gap: 0.25rem 1.5rem; }
+.validity { margin: 0; }
+.validity p { margin: 0; }
+.validity pre, .board-task pre { white-space: pre-wrap; word-break: break-word; background: #0b0f0c; border: 1px solid var(--line); border-radius: 6px; padding: 0.5rem 0.75rem; max-height: 16rem; overflow: auto; }
+.validity.valid { color: var(--accent); }
+.validity.invalid { color: var(--danger); }
+.validity.unchecked, .validity.checking { color: var(--warn); }
+.board-tasks { list-style: none; margin: 0.5rem 0 0; padding: 0; display: flex; flex-direction: column; gap: 0.75rem; }
+.board-task { border-top: 1px solid var(--line); padding-top: 0.5rem; }
+.board-task-head { margin: 0 0 0.25rem; display: flex; gap: 0.5rem; align-items: baseline; flex-wrap: wrap; }
+.task-id { font-family: ui-monospace, "Cascadia Code", monospace; color: var(--muted); }
+.state { font-size: 0.75rem; border: 1px solid var(--line); border-radius: 999px; padding: 0.05rem 0.5rem; font-family: ui-monospace, "Cascadia Code", monospace; }
+.state-done { color: var(--accent); border-color: var(--accent); }
+.state-blocked { color: var(--danger); border-color: var(--danger); }
+.board-task dl { display: grid; grid-template-columns: max-content 1fr; gap: 0.15rem 1rem; margin: 0; }
+.board-task dl div { display: contents; }
+.board-task dt { color: var(--muted); font-size: 0.85rem; }
+.board-task dd { margin: 0; overflow-wrap: anywhere; }

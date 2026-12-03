@@ -1,13 +1,21 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
-import { errorMessage, type DocsApi, type Project, type ProjectsApi } from "./api";
+import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
+import { errorMessage, type DocsApi, type Project, type ProjectsApi, type TaskboardsApi } from "./api";
 import { DocsView } from "./Docs";
+import { TaskboardsView } from "./Taskboards";
 
 interface Props {
   api: ProjectsApi;
   docsApi?: DocsApi;
+  boardsApi?: TaskboardsApi;
 }
 
-export function App({ api, docsApi }: Props) {
+type View = "docs" | "boards";
+const views: { id: View; label: string }[] = [
+  { id: "docs", label: "Documentos" },
+  { id: "boards", label: "Tableros" },
+];
+
+export function App({ api, docsApi, boardsApi }: Props) {
   const [projects, setProjects] = useState<Project[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [pendingRemove, setPendingRemove] = useState<string | null>(null);
@@ -15,6 +23,23 @@ export function App({ api, docsApi }: Props) {
   const [loading, setLoading] = useState(true);
   // Last document opened in each project, so coming back resumes the reading.
   const [openDocs, setOpenDocs] = useState<Record<string, string>>({});
+  const [view, setView] = useState<View>("docs");
+  const tabRefs = useRef<Record<View, HTMLButtonElement | null>>({ docs: null, boards: null });
+
+  // Tabs follow the ARIA pattern: arrows (and Home/End) move and select.
+  function onTabKey(e: KeyboardEvent) {
+    const i = views.findIndex((v) => v.id === view);
+    const next =
+      e.key === "ArrowRight" ? (i + 1) % views.length
+      : e.key === "ArrowLeft" ? (i - 1 + views.length) % views.length
+      : e.key === "Home" ? 0
+      : e.key === "End" ? views.length - 1
+      : -1;
+    if (next < 0) return;
+    e.preventDefault();
+    setView(views[next].id);
+    tabRefs.current[views[next].id]?.focus();
+  }
 
   const rememberDoc = useCallback(
     (projectId: string, path: string) =>
@@ -139,16 +164,49 @@ export function App({ api, docsApi }: Props) {
               </button>
             )}
             </header>
-            {selected.available && docsApi && (
+            {selected.available && boardsApi && (
+              <div role="tablist" aria-label="Vista del proyecto" className="tabs" onKeyDown={onTabKey}>
+                {views.map((v) => (
+                  <button
+                    key={v.id}
+                    ref={(el) => {
+                      tabRefs.current[v.id] = el;
+                    }}
+                    type="button"
+                    role="tab"
+                    id={`tab-${v.id}`}
+                    aria-selected={view === v.id}
+                    aria-controls="project-view"
+                    tabIndex={view === v.id ? 0 : -1}
+                    onClick={() => setView(v.id)}
+                  >
+                    {v.label}
+                  </button>
+                ))}
+              </div>
+            )}
+            {selected.available && (
               // Keyed by project: switching remounts the view, so nothing from the
               // previous project (including in-flight reads) can leak into this one.
-              <DocsView
+              <div
+                id="project-view"
                 key={selected.id}
-                api={docsApi}
-                projectId={selected.id}
-                initialPath={openDocs[selected.id]}
-                onOpen={onOpenDoc}
-              />
+                role={boardsApi ? "tabpanel" : undefined}
+                aria-labelledby={boardsApi ? `tab-${view}` : undefined}
+              >
+                {view === "boards" && boardsApi ? (
+                  <TaskboardsView api={boardsApi} projectId={selected.id} />
+                ) : (
+                  docsApi && (
+                    <DocsView
+                      api={docsApi}
+                      projectId={selected.id}
+                      initialPath={openDocs[selected.id]}
+                      onOpen={onOpenDoc}
+                    />
+                  )
+                )}
+              </div>
             )}
           </section>
         ) : (
