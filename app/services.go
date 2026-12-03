@@ -182,3 +182,20 @@ func (s *TaskboardsService) Check(ctx context.Context, projectID, path string) (
 	v := chuliapp.LocateValidator(chuliapp.DefaultProfiles(), exec.LookPath)
 	return v.Check(ctx, root, path), nil
 }
+
+// GitHubService lists a project's open PRs and issues through the user's gh
+// session. Bound name prefix: "main.GitHubService".
+type GitHubService struct {
+	docs *DocsService
+}
+
+// Open returns the open PRs and issues, or the reason they are missing.
+// Wails runs each call on its own goroutine, so a slow gh never blocks the
+// other views.
+func (s *GitHubService) Open(ctx context.Context, projectID string) (chuliapp.GitHubView, error) {
+	root, err := s.docs.root(projectID)
+	if err != nil {
+		return chuliapp.GitHubView{}, err
+	}
+	return chuliapp.GitHub{}.Open(ctx, root), nil
+}

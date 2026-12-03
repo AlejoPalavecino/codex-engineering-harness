@@ -1,0 +1,232 @@
+package app
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"io"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"runtime"
+	"strings"
+	"testing"
+	"time"
+)
+
+// The test binary doubles as a fake gh: copied into PATH as "gh", it reads
+// CHULI_FAKE_GH to decide how to answer (spec §5: gh simulado en PATH).
+func TestMain(m *testing.M) {
+	if mode := os.Getenv("CHULI_FAKE_GH"); mode != "" {
+		os.Exit(fakeGh(mode, os.Args[1:]))
+	}
+	os.Exit(m.Run())
+}
+
+func fakeGh(mode string, args []string) int {
+	if log := os.Getenv("CHULI_FAKE_GH_LOG"); log != "" {
+		wd, _ := os.Getwd()
+		f, err := os.OpenFile(log, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644)
+		if err == nil {
+			fmt.Fprintf(f, "%s|%s|%s\n", wd, strings.Join(args, " "), os.Getenv("GIT_CONFIG_VALUE_0"))
+			f.Close()
+		}
+	}
+	switch mode {
+	case "ok":
+		kind := "issue"
+		if len(args) > 0 && args[0] == "pr" {
+			kind = "pr"
+		}
+		items := []map[string]any{{
+			"number": 7, "title": kind + " siete", "url": "https://github.com/acme/demo/" + kind + "/7",
+			"updatedAt": "2026-12-01T10:00:00Z", "author": map[string]any{"login": "ana"},
+			"labels": []map[string]any{{"name": "type:bug"}, {"name": "status:approved"}},
+		}}
+		if kind == "issue" {
+			items = append(items, map[string]any{"number": 3, "title": "issue tres", "url": "https://github.com/acme/demo/issues/3",
+				"updatedAt": "2026-11-30T09:00:00Z", "author": map[string]any{"login": "beto"}, "labels": []any{}})
+		}
+		_ = json.NewEncoder(os.Stdout).Encode(items)
+		return 0
+	case "auth":
+		fmt.Fprintln(os.Stderr, "To get started with GitHub CLI, please run:  gh auth login")
+		return 4
+	case "network":
+		fmt.Fprintln(os.Stderr, `Post "https://api.github.com/graphql": dial tcp: lookup api.github.com: no such host`)
+		return 1
+	case "slow":
+		time.Sleep(10 * time.Second)
+		return 0
+	default:
+		fmt.Fprintln(os.Stderr, "algo se rompió en gh")
+		return 1
+	}
+}
+
+// installFakeGh puts a copy of the test binary named gh first in PATH.
+func installFakeGh(t *testing.T, mode string) string {
+	t.Helper()
+	self, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+	name := "gh"
+	if runtime.GOOS == "windows" {
+		name = "gh.exe"
+	}
+	src, err := os.Open(self)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer src.Close()
+	dst, err := os.OpenFile(filepath.Join(dir, name), os.O_CREATE|os.O_WRONLY, 0o755)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := io.Copy(dst, src); err != nil {
+		t.Fatal(err)
+	}
+	dst.Close()
+	git, err := exec.LookPath("git")
+	if err != nil {
+		t.Skip("git no está disponible")
+	}
+	t.Setenv("PATH", dir+string(os.PathListSeparator)+filepath.Dir(git))
+	t.Setenv("CHULI_FAKE_GH", mode)
+	log := filepath.Join(t.TempDir(), "gh.log")
+	t.Setenv("CHULI_FAKE_GH_LOG", log)
+	return log
+}
+
+func repoWithOrigin(t *testing.T, url string) string {
+	t.Helper()
+	root := newGitRepo(t)
+	if url != "" {
+		if out, err := exec.Command("git", "-C", root, "remote", "add", "origin", url).CombinedOutput(); err != nil {
+			t.Fatalf("git remote add: %v %s", err, out)
+		}
+	}
+	return root
+}
+
+func TestGitHubListsOpenPullRequestsAndIssues(t *testing.T) {
+	log := installFakeGh(t, "ok")
+	root := repoWithOrigin(t, "https://x-access-token:secreto@github.com/acme/demo.git")
+	view := GitHub{}.Open(context.Background(), root)
+	if view.Problem != nil {
+		t.Fatalf("problema inesperado: %+v", view.Problem)
+	}
+	if view.Repo != "acme/demo" {
+		t.Fatalf("repo = %q (no debe incluir credenciales)", view.Repo)
+	}
+	if len(view.PullRequests) != 1 || len(view.Issues) != 2 {
+		t.Fatalf("PRs %d, issues %d", len(view.PullRequests), len(view.Issues))
+	}
+	pr := view.PullRequests[0]
+	want := GitHubItem{Number: 7, Title: "pr siete", Author: "ana", Labels: []string{"type:bug", "status:approved"}, UpdatedAt: "2026-12-01T10:00:00Z", URL: "https://github.com/acme/demo/pr/7"}
+	if fmt.Sprint(pr) != fmt.Sprint(want) {
+		t.Fatalf("PR = %+v\nquiero %+v", pr, want)
+	}
+	if view.Issues[1].Labels == nil {
+		t.Fatal("las etiquetas vacías deben ser una lista, no null")
+	}
+
+	data, err := os.ReadFile(log)
+	if err != nil {
+		t.Fatal(err)
+	}
+	calls := strings.Split(strings.TrimSpace(string(data)), "\n")
+	if len(calls) != 2 {
+		t.Fatalf("llamadas a gh = %q", calls)
+	}
+	for _, c := range calls {
+		parts := strings.Split(c, "|")
+		wd, _ := filepath.EvalSymlinks(parts[0])
+		rootReal, _ := filepath.EvalSymlinks(root)
+		if !strings.EqualFold(wd, rootReal) {
+			t.Errorf("gh corrió en %s, no en el proyecto %s", parts[0], root)
+		}
+		// Same default limit as the plain command: no --limit, no -R.
+		if strings.Contains(parts[1], "--limit") || strings.Contains(parts[1], "-R") || !strings.Contains(parts[1], "list --json") {
+			t.Errorf("argumentos = %q", parts[1])
+		}
+		if parts[2] != "false" {
+			t.Errorf("gh debe heredar core.fsmonitor=false para sus llamadas a git: %q", parts[2])
+		}
+	}
+}
+
+func TestGitHubExplainsWhyItCannotList(t *testing.T) {
+	cases := []struct {
+		name, mode, origin string
+		kind               GitHubProblemKind
+	}{
+		{"sin remoto", "ok", "", ProblemNoRemote},
+		{"remoto no GitHub", "ok", "https://gitlab.com/acme/demo.git", ProblemNotGitHub},
+		{"sin sesión", "auth", "git@github.com:acme/demo.git", ProblemAuth},
+		{"sin red", "network", "ssh://git@github.com/acme/demo", ProblemNetwork},
+		{"otro error", "other", "https://github.com/acme/demo", ProblemError},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			installFakeGh(t, c.mode)
+			view := GitHub{}.Open(context.Background(), repoWithOrigin(t, c.origin))
+			if view.Problem == nil || view.Problem.Kind != c.kind {
+				t.Fatalf("problema = %+v, quiero %s", view.Problem, c.kind)
+			}
+			if view.Problem.Message == "" || view.Problem.Hint == "" {
+				t.Fatalf("falta explicar la causa o cómo resolverla: %+v", view.Problem)
+			}
+			if len(view.PullRequests)+len(view.Issues) != 0 {
+				t.Fatalf("no debe mostrar listas a medias: %+v", view)
+			}
+		})
+	}
+}
+
+func TestGitHubWithoutGhIsExplained(t *testing.T) {
+	git, err := exec.LookPath("git")
+	if err != nil {
+		t.Skip("git no está disponible")
+	}
+	root := repoWithOrigin(t, "https://github.com/acme/demo.git")
+	t.Setenv("PATH", filepath.Dir(git))
+	view := GitHub{}.Open(context.Background(), root)
+	if view.Problem == nil || view.Problem.Kind != ProblemGhMissing || !strings.Contains(view.Problem.Hint, "cli.github.com") {
+		t.Fatalf("sin gh = %+v", view.Problem)
+	}
+}
+
+func TestGitHubTimesOut(t *testing.T) {
+	installFakeGh(t, "slow")
+	root := repoWithOrigin(t, "https://github.com/acme/demo.git")
+	start := time.Now()
+	view := GitHub{Timeout: 300 * time.Millisecond}.Open(context.Background(), root)
+	if view.Problem == nil || view.Problem.Kind != ProblemNetwork || !strings.Contains(view.Problem.Message, "no respondió") {
+		t.Fatalf("lento = %+v", view.Problem)
+	}
+	if time.Since(start) > 5*time.Second {
+		t.Fatalf("no respetó el límite: %s", time.Since(start))
+	}
+}
+
+func TestGitHubRepoFromRemote(t *testing.T) {
+	cases := map[string]string{
+		"https://github.com/acme/demo.git":          "acme/demo",
+		"https://user:tok@github.com/acme/demo":     "acme/demo",
+		"git@github.com:acme/demo.git":              "acme/demo",
+		"ssh://git@github.com/acme/demo.git":        "acme/demo",
+		"https://www.github.com/acme/demo/":         "acme/demo",
+		"https://gitlab.com/acme/demo.git":          "",
+		"https://github.com.evil.example/acme/demo": "",
+		"https://github.com/acme":                   "",
+		"file:///C:/repos/demo":                     "",
+	}
+	for remote, want := range cases {
+		if got := githubRepo(remote); got != want {
+			t.Errorf("%s → %q, quiero %q", remote, got, want)
+		}
+	}
+}

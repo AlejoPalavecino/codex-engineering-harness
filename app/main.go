@@ -26,6 +26,7 @@ func main() {
 	projects := &ProjectsService{store: store}
 	docs := &DocsService{store: store}
 	boards := NewTaskboardsService(docs)
+	github := &GitHubService{docs: docs}
 
 	app := application.New(application.Options{
 		Name:        "Chuli",
@@ -34,6 +35,7 @@ func main() {
 			application.NewService(projects),
 			application.NewService(docs),
 			application.NewService(boards),
+			application.NewService(github),
 		},
 		Assets: application.AssetOptions{
 			Handler: application.BundledAssetFileServer(assets),
