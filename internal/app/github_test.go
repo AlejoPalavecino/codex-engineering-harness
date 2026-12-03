@@ -186,13 +186,31 @@ func TestGitHubExplainsWhyItCannotList(t *testing.T) {
 	}
 }
 
-func TestGitHubWithoutGhIsExplained(t *testing.T) {
+// gitOnlyPath returns a PATH where git is found and gh is not. On Linux and
+// macOS gh usually sits next to git (/usr/bin, Homebrew), so git's own
+// folder is not enough there: link git alone into an empty folder.
+func gitOnlyPath(t *testing.T) string {
+	t.Helper()
 	git, err := exec.LookPath("git")
 	if err != nil {
 		t.Skip("git no está disponible")
 	}
+	if runtime.GOOS == "windows" {
+		if _, err := os.Stat(filepath.Join(filepath.Dir(git), "gh.exe")); err == nil {
+			t.Skip("gh está en la misma carpeta que git")
+		}
+		return filepath.Dir(git)
+	}
+	dir := t.TempDir()
+	if err := os.Symlink(git, filepath.Join(dir, "git")); err != nil {
+		t.Skipf("no se pudo enlazar git: %v", err)
+	}
+	return dir
+}
+
+func TestGitHubWithoutGhIsExplained(t *testing.T) {
 	root := repoWithOrigin(t, "https://github.com/acme/demo.git")
-	t.Setenv("PATH", filepath.Dir(git))
+	t.Setenv("PATH", gitOnlyPath(t))
 	view := GitHub{}.Open(context.Background(), root)
 	if view.Problem == nil || view.Problem.Kind != ProblemGhMissing || !strings.Contains(view.Problem.Hint, "cli.github.com") {
 		t.Fatalf("sin gh = %+v", view.Problem)
