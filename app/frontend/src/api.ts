@@ -28,3 +28,36 @@ export function errorMessage(err: unknown): string {
   if (typeof err === "string") return err;
   return "Ocurrió un error inesperado.";
 }
+
+export interface DocEntry {
+  path: string;
+  dir: string;
+  name: string;
+}
+
+export interface DocMeta {
+  id: string;
+  type: string;
+  title: string;
+  status: string;
+}
+
+export interface Doc {
+  path: string;
+  meta: DocMeta | null;
+  body: string;
+}
+
+export interface DocsApi {
+  list(projectId: string): Promise<DocEntry[]>;
+  read(projectId: string, path: string): Promise<Doc>;
+  openExternal(url: string): Promise<void>;
+}
+
+const docsService = "main.DocsService";
+
+export const docsApi: DocsApi = {
+  list: async (projectId) => (await Call.ByName(`${docsService}.List`, projectId)) ?? [],
+  read: (projectId, path) => Call.ByName(`${docsService}.Read`, projectId, path),
+  openExternal: (url) => Call.ByName(`${docsService}.OpenExternal`, url),
+};

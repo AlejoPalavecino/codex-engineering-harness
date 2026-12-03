@@ -8,6 +8,7 @@
 
 > Visión aprobada el 2026-12-03 ([chuli-app-v3.md](../../docs/specs/chuli-app-v3.md)).
 > Especificación y decisiones T1–T5 aprobadas, implementación autorizada (2026-12-03).
+> Las tareas no iniciadas no incluyen la spec compartida en `Scope` (decisión del 2026-12-03): su huella cubre código y pruebas, y el criterio queda vinculado por `Requirements`. Así, documentar una tarea no reabre las demás.
 
 ## Especificacion
 
@@ -43,31 +44,33 @@
 - **Verification:** {"projects":{"kind":"test","target":"internal/app/projects_test.go"},"ui":{"kind":"test","target":"app/frontend/src/App.test.tsx"},"build":{"kind":"static","target":"go vet + go build del módulo app/ y npm run build"},"app-run":{"kind":"review","target":"Ejecución real: agregar, reiniciar y quitar un proyecto"}}
 - **Acceptance:** La app compila y abre; agregar un repositorio Git lo muestra y persiste tras reiniciar; una carpeta sin Git se rechaza con su motivo; no hay duplicados; quitar no modifica la carpeta; una ruta inexistente se muestra como no disponible.
 - **Scope:** ["docs/specs/chuli-app-v3.0.md", "internal/app/projects.go", "internal/app/projects_test.go", "app/go.mod", "app/go.sum", "app/main.go", "app/services.go", "app/frontend/package.json", "app/frontend/package-lock.json", "app/frontend/vite.config.ts", "app/frontend/tsconfig.json", "app/frontend/index.html", "app/frontend/src/api.ts", "app/frontend/src/App.tsx", "app/frontend/src/App.css", "app/frontend/src/main.tsx", "app/frontend/src/App.test.tsx", "app/frontend/src/test-setup.ts"]
-- **Evidence:** {"candidate":"sha256:4b725bdfbdfffc507b969d9b4177b16428a5e17ca50430601c7d3a5b919d3403","runs":{"projects":{"status":"passed","command":"go test -count=1 -v ./internal/app/","result":"9 PASS (alta, rechazo sin Git, carpeta inexistente, sin duplicados, persistencia, quitar sin tocar la carpeta, no disponible, lista da\u00f1ada, override CHULI_APP_PROJECTS)","version":"go1.27.1 windows/amd64","observed_at":"2026-12-03T15:55:00Z"},"ui":{"status":"passed","command":"npx vitest run (app/frontend)","result":"6 passed: estado vac\u00edo y alta, cancelar selector, motivo sin Git, no disponible, confirmaci\u00f3n al quitar, teclado","version":"vitest 3.2.7, node v24.20.0","observed_at":"2026-12-03T15:55:00Z"},"build":{"status":"passed","command":"npm run build; go vet . && go build (app/); go vet ./... && go test ./... (m\u00f3dulo ra\u00edz)","result":"frontend tsc+vite OK; app vet+build OK (Windows); m\u00f3dulo ra\u00edz vet OK y 6 paquetes ok, sin recorrer app/","version":"go1.27.1, vite 7.3.8, wails v3.1.0","observed_at":"2026-12-03T15:55:00Z"},"app-run":{"status":"passed","command":"Ejecuci\u00f3n real de chuli-app.exe en Windows 11 con CHULI_APP_PROJECTS temporal, operada por computer-use","result":"Chuli-Harness (sin Git) rechazado con motivo; repo agregado; persiste tras cerrar y reabrir; quitar pide confirmaci\u00f3n y vac\u00eda la lista; git status del repo id\u00e9ntico (sha256 a2f09897...). Ejecutado sobre el mismo c\u00f3digo; despu\u00e9s solo cambiaron texto de la spec y el Scope del tablero","version":"inspecci\u00f3n manual con capturas","observed_at":"2026-12-03T15:38:00Z"}}}
+- **Evidence:** {"candidate":"sha256:b8f4a7248c1d854e0020125a87bb94f74df04fb95fd32aa5cbd5d37c37533981","runs":{"projects":{"status":"passed","command":"go test -count=1 -v ./internal/app/","result":"paquete ok: 9 tests de proyectos PASS m\u00e1s los de documentos; TestListDocsDoesNotRunRepositoryFsmonitor ahora ejercita rev-parse desde una subcarpeta (1 SKIP: symlink sin privilegio en Windows)","version":"go1.27.1 windows/amd64","observed_at":"2026-12-03T17:52:00Z"},"ui":{"status":"passed","command":"npx vitest run (app/frontend)","result":"18 passed (App.test.tsx 6, markdown.test.tsx 12)","version":"vitest 3.2.7, node v24.20.0","observed_at":"2026-12-03T17:52:00Z"},"build":{"status":"passed","command":"npm run build; go vet . && go build (app/); go vet ./... (m\u00f3dulo ra\u00edz); gofmt -l internal/app","result":"frontend tsc+vite OK; app vet+build OK (Windows); ra\u00edz vet OK; gofmt sin diferencias","version":"go1.27.1, vite 7.3.8, wails v3.1.0","observed_at":"2026-12-03T17:52:00Z"},"app-run":{"status":"passed","command":"Ejecuci\u00f3n real de chuli-app.exe en Windows 11 con CHULI_APP_PROJECTS temporal, operada por computer-use","result":"no-git rechazada con motivo; demo-repo\\docs (subcarpeta, pasa por rev-parse) agregada con core.fsmonitor trampa configurado y sin marcador; persiste tras cerrar y reabrir; quitar pide confirmaci\u00f3n y deja la lista vac\u00eda; hash del repo id\u00e9ntico antes y despu\u00e9s (8eb85524...)","version":"chuli-app (go build), WebView2","observed_at":"2026-12-03T17:52:00Z"}}}
 - **Blocker:** none
+- **Reopen reason:** Cambió la spec compartida (sección Seguridad de TASK-003); el código de TASK-001 no cambió; se repite la verificación
+- **Reopen reason:** Re-revisión de TASK-003: isGitRepository pasa por gitCommand (projects.go) y la spec documenta el riesgo UNC; se repite la verificación
 
 ### TASK-002 — Cambiar entre varios proyectos sin mezclar datos
 - **State:** PLANNED
-- **Depends on:** TASK-001
+- **Depends on:** TASK-001, TASK-003
 - **Owner:** chuli_worker
 - **Requirements:** REQ-002
 - **Risk:** standard
 - **Verification:** {"isolation":{"kind":"test","target":"internal/app/projects_test.go"},"ui-state":{"kind":"test","target":"app/frontend/src/projects.test.tsx"}}
 - **Acceptance:** Con tres repositorios de fixture, cada vista muestra solo datos del proyecto seleccionado y volver a un proyecto conserva el documento abierto.
-- **Scope:** ["docs/specs/chuli-app-v3.0.md", "internal/app/projects.go", "internal/app/projects_test.go", "app/frontend/src/App.tsx", "app/frontend/src/projects.test.tsx"]
+- **Scope:** ["internal/app/projects.go", "internal/app/projects_test.go", "app/frontend/src/App.tsx", "app/frontend/src/projects.test.tsx"]
 - **Evidence:** none
 - **Blocker:** none
 
 ### TASK-003 — Leer documentación renderizada con Mermaid y errores claros
-- **State:** PLANNED
+- **State:** DONE
 - **Depends on:** TASK-001
 - **Owner:** chuli_worker
 - **Requirements:** REQ-003, REQ-004
 - **Risk:** critical
-- **Verification:** {"docs-index":{"kind":"test","target":"internal/app/docs_test.go"},"render":{"kind":"test","target":"app/frontend/src/markdown.test.tsx"},"unsafe-html":{"kind":"negative","target":"app/frontend/src/markdown.test.tsx"},"security-review":{"kind":"review","target":"Saneado de HTML, Mermaid strict y apertura de enlaces"}}
+- **Verification:** {"docs-index":{"kind":"test","target":"internal/app/docs_test.go"},"path-escape":{"kind":"negative","target":"internal/app/docs_test.go (.., absoluta, symlink, junction, fsmonitor, tamaño)"},"render":{"kind":"test","target":"app/frontend/src/markdown.test.tsx"},"unsafe-html":{"kind":"negative","target":"app/frontend/src/markdown.test.tsx"},"app-run":{"kind":"review","target":"Ejecución real: Mermaid válido e inválido, HTML con script, ficha, enlaces"},"security-review":{"kind":"review","target":"Revisión independiente: saneado de HTML, Mermaid strict, lectura acotada y apertura de enlaces"}}
 - **Acceptance:** Markdown con GFM, código y Mermaid válido se renderiza; la ficha de frontmatter aparece cuando existe; los enlaces relativos navegan dentro de la app; un Mermaid inválido muestra su error sin ocultar el resto; HTML con script no se ejecuta.
-- **Scope:** ["docs/specs/chuli-app-v3.0.md", "internal/app/docs.go", "internal/app/docs_test.go", "app/frontend/src/Markdown.tsx", "app/frontend/src/markdown.test.tsx"]
-- **Evidence:** none
+- **Scope:** ["docs/specs/chuli-app-v3.0.md", "internal/app/docs.go", "internal/app/docs_test.go", "internal/app/git.go", "app/frontend/index.html", "app/main.go", "app/services.go", "app/frontend/package.json", "app/frontend/package-lock.json", "app/frontend/src/api.ts", "app/frontend/src/Markdown.tsx", "app/frontend/src/Docs.tsx", "app/frontend/src/App.tsx", "app/frontend/src/App.css", "app/frontend/src/main.tsx", "app/frontend/src/markdown.test.tsx"]
+- **Evidence:** {"candidate":"sha256:7911257d887d402d869ed50259a826aed8b4e0d15537e0af9a06a1b76bbd2727","runs":{"docs-index":{"status":"passed","command":"go test -count=1 -v ./internal/app/ (TestListDocs*)","result":"lista respeta .gitignore y excluye .git, node_modules y vendor; no ejecuta core.fsmonitor del repo (ls-files y rev-parse desde subcarpeta)","version":"go1.27.1 windows/amd64","observed_at":"2026-12-03T17:55:00Z"},"path-escape":{"status":"passed","command":"go test -count=1 -v ./internal/app/ (TestReadDocRejects*)","result":"rechaza '..', absoluta, docs/../../, no-.md, junction (Windows) y >5 MB; symlink SKIP en Windows sin privilegio (cubierto por el recorrido Lstat y por la junction); fsmonitor sin marcador","version":"go1.27.1 windows/amd64","observed_at":"2026-12-03T17:55:00Z"},"render":{"status":"passed","command":"npx vitest run (app/frontend)","result":"18 passed: GFM y resaltado, Mermaid v\u00e1lido e inv\u00e1lido con el resto visible, enlaces internos y externos, ficha de frontmatter, estado vac\u00edo, error al abrir, ErrorBoundary","version":"vitest 3.2.7, node v24.20.0","observed_at":"2026-12-03T17:55:00Z"},"unsafe-html":{"status":"passed","command":"npx vitest run (markdown.test.tsx, casos negativos)","result":"script, onerror y javascript: neutralizados; percent-encoding inv\u00e1lido no rompe el render; clic medio sin navegaci\u00f3n","version":"vitest 3.2.7, node v24.20.0","observed_at":"2026-12-03T17:55:00Z"},"app-run":{"status":"passed","command":"Ejecuci\u00f3n real de chuli-app.exe en Windows 11 con fixture-docs hostil, operada por computer-use","result":"Mermaid v\u00e1lido dibujado e inv\u00e1lido con error visible; script/onerror no ejecutados; ficha de frontmatter; navegaci\u00f3n por enlace interno y vuelta relativa; CSP sin romper Wails ni Mermaid; imagen remota bloqueada; enlace malformado sin ca\u00edda; trampa fsmonitor sin disparar. Hecho sobre el candidato 429c5589; desde entonces solo cambiaron docs_test.go y la spec dentro del alcance. Listado con trampa repetido en la reverificaci\u00f3n de TASK-001 (sin marcador)","version":"chuli-app (go build), WebView2","observed_at":"2026-12-03T17:55:00Z"},"security-review":{"status":"passed","command":"Re-revisi\u00f3n independiente (quality_reviewer, agente ad91c34fd2aa826fd)","result":"APPROVED: H1 y H2 cerrados, CSP efectiva; N1 (rev-parse fuera del helper) y N2 (aserci\u00f3n sin efecto) corregidos; N3 (UNC/NTLM) documentado como riesgo residual en la spec \u00a74","version":"revisi\u00f3n 2026-12-03","observed_at":"2026-12-03T17:55:00Z"}}}
 - **Blocker:** none
 
 ### TASK-004 — Ver los cambios en disco sin reabrir
@@ -78,7 +81,7 @@
 - **Risk:** standard
 - **Verification:** {"watch":{"kind":"test","target":"internal/app/watch_test.go"}}
 - **Acceptance:** Modificar, crear o borrar un markdown se refleja en menos de 2 segundos; un documento abierto que se borra muestra su estado y permite volver.
-- **Scope:** ["docs/specs/chuli-app-v3.0.md", "internal/app/watch.go", "internal/app/watch_test.go"]
+- **Scope:** ["internal/app/watch.go", "internal/app/watch_test.go"]
 - **Evidence:** none
 - **Blocker:** none
 
@@ -90,7 +93,7 @@
 - **Risk:** standard
 - **Verification:** {"boards":{"kind":"test","target":"internal/app/taskboards_test.go"},"no-python":{"kind":"negative","target":"internal/app/taskboards_test.go"}}
 - **Acceptance:** Cada tablero muestra tareas, estados y conteo DONE/activas; uno que falla taskboard.py check se marca inválido con la salida; sin Python o validador se muestra como no comprobado, nunca como válido.
-- **Scope:** ["docs/specs/chuli-app-v3.0.md", "internal/app/taskboards.go", "internal/app/taskboards_test.go", "app/frontend/src/Taskboards.tsx"]
+- **Scope:** ["internal/app/taskboards.go", "internal/app/taskboards_test.go", "app/frontend/src/Taskboards.tsx"]
 - **Evidence:** none
 - **Blocker:** none
 
@@ -102,7 +105,7 @@
 - **Risk:** standard
 - **Verification:** {"gh-fake":{"kind":"test","target":"internal/app/github_test.go"},"gh-missing":{"kind":"negative","target":"internal/app/github_test.go"},"gh-real":{"kind":"review","target":"Comparación con gh pr list y gh issue list en un repositorio real"}}
 - **Acceptance:** Con gh autenticado la lista coincide con gh pr list y gh issue list; sin gh, sin sesión, sin red o con remoto no GitHub se muestra la causa y las demás vistas siguen respondiendo.
-- **Scope:** ["docs/specs/chuli-app-v3.0.md", "internal/app/github.go", "internal/app/github_test.go", "app/frontend/src/GitHub.tsx"]
+- **Scope:** ["internal/app/github.go", "internal/app/github_test.go", "app/frontend/src/GitHub.tsx"]
 - **Evidence:** none
 - **Blocker:** none
 
@@ -114,7 +117,7 @@
 - **Risk:** critical
 - **Verification:** {"parity":{"kind":"test","target":"internal/app/profile_test.go"},"no-confirm":{"kind":"negative","target":"internal/app/profile_test.go"},"profile-review":{"kind":"review","target":"Revisión independiente de equivalencia con el CLI y confirmaciones"}}
 - **Acceptance:** Sobre un perfil temporal, instalar y revertir desde la app deja los mismos archivos, manifiesto y hashes que el CLI; doctor devuelve el mismo informe; ninguna acción modificadora corre sin confirmación.
-- **Scope:** ["docs/specs/chuli-app-v3.0.md", "internal/app/profile.go", "internal/app/profile_test.go", "app/frontend/src/Profile.tsx"]
+- **Scope:** ["internal/app/profile.go", "internal/app/profile_test.go", "app/frontend/src/Profile.tsx"]
 - **Evidence:** none
 - **Blocker:** none
 
@@ -126,7 +129,7 @@
 - **Risk:** critical
 - **Verification:** {"readonly":{"kind":"test","target":"internal/app/readonly_test.go"},"path-escape":{"kind":"negative","target":"internal/app/readonly_test.go"},"readonly-review":{"kind":"review","target":"Revisión independiente de la superficie del backend"}}
 - **Acceptance:** Ejercitar todos los servicios de lectura sobre un fixture deja idénticos la huella SHA-256 del árbol y git status; rutas con .. o enlaces simbólicos que salen del proyecto se rechazan.
-- **Scope:** ["docs/specs/chuli-app-v3.0.md", "internal/app/readonly_test.go"]
+- **Scope:** ["internal/app/readonly_test.go"]
 - **Evidence:** none
 - **Blocker:** none
 
@@ -138,6 +141,6 @@
 - **Risk:** standard
 - **Verification:** {"ci-build":{"kind":"test","target":"CI: compilación Windows, Linux y macOS con pruebas de backend y frontend"},"package-budget":{"kind":"test","target":"python scripts/verify_release.py"}}
 - **Acceptance:** CI compila la app en los tres sistemas y ejecuta sus pruebas; verify_release.py pasa sin archivos de la app en el paquete del perfil.
-- **Scope:** ["docs/specs/chuli-app-v3.0.md", ".github/workflows/app.yml", "scripts/verify_release.py"]
+- **Scope:** [".github/workflows/app.yml", "scripts/verify_release.py"]
 - **Evidence:** none
 - **Blocker:** none

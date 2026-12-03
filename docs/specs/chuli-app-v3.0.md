@@ -114,9 +114,13 @@ La lista de proyectos puede redirigirse con `CHULI_APP_PROJECTS=<ruta>` para pru
 
 ### Seguridad
 
-- El backend solo lee dentro de las carpetas registradas; normaliza rutas y rechaza `..` y enlaces simbólicos que salen del proyecto.
-- Contenido de los proyectos tratado como no confiable: saneado de HTML, Mermaid estricto, enlaces externos solo por acción explícita.
+- El backend solo lee dentro de las carpetas registradas: rechaza rutas absolutas, `..` y **cualquier** enlace simbólico o junction en la ruta (también los que apuntan dentro del proyecto, porque `filepath.EvalSymlinks` no resuelve junctions en Windows). Lee con tope de 5 MB sobre el archivo abierto.
+- Contenido de los proyectos tratado como no confiable: HTML saneado (`rehype-sanitize`), Mermaid en `securityLevel: "strict"`, enlaces externos solo por clic explícito (el clic medio se bloquea), y un error de render queda contenido en el documento sin dejar la app en blanco.
+- Content-Security-Policy en `app/frontend/index.html`: sin scripts inline ni externos y sin carga de recursos remotos. Una imagen remota en un markdown no se carga (evita píxeles de rastreo); se muestra su texto alternativo.
+- Toda invocación de `git` pasa por `gitCommand` (`internal/app/git.go`), que antepone `-c core.fsmonitor=false`: una carpeta copiada o descomprimida trae su propio `.git/config`, y `core.fsmonitor` ahí puede nombrar un comando que `git ls-files` ejecutaría. La opción de línea de comando gana también sobre un `include.path` del repositorio.
 - Procesos hijos (`git`, `gh`, `python`) con argumentos como lista, nunca con shell, y con límite de tiempo.
+
+**Riesgos residuales aceptados (revisión independiente de TASK-003, 2026-12-03):** un hardlink preexistente dentro del proyecto puede apuntar a un archivo de afuera (git no los crea al hacer checkout); carreras locales entre validar y abrir una ruta requieren un atacante que ya ejecuta código en la máquina; el menú contextual de WebView2 puede ofrecer abrir un enlace en ventana propia; las anclas internas (`#titulo`) y las notas al pie todavía no navegan; las imágenes relativas del proyecto todavía no se muestran. En Windows, un `.git/config` copiado puede declarar `include.path` o `core.excludesFile` con rutas UNC (`//host/share/...`); git las lee al listar y esa conexión SMB puede exponer el hash NTLM del usuario a ese host. No ejecuta código, afecta a cualquier herramienta git sobre esa carpeta y `include.path` no se puede desactivar desde la línea de comando.
 
 ## 5. Estrategia de verificación
 

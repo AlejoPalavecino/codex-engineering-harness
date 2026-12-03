@@ -22,13 +22,16 @@ func main() {
 	if err != nil {
 		log.Fatal(err)
 	}
-	projects := &ProjectsService{store: chuliapp.NewProjectStore(storePath)}
+	store := chuliapp.NewProjectStore(storePath)
+	projects := &ProjectsService{store: store}
+	docs := &DocsService{store: store}
 
 	app := application.New(application.Options{
 		Name:        "Chuli",
 		Description: "Ingeniería de software local, con trazabilidad y método.",
 		Services: []application.Service{
 			application.NewService(projects),
+			application.NewService(docs),
 		},
 		Assets: application.AssetOptions{
 			Handler: application.BundledAssetFileServer(assets),

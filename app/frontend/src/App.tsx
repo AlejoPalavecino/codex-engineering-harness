@@ -1,11 +1,13 @@
 import { useCallback, useEffect, useState } from "react";
-import { errorMessage, type Project, type ProjectsApi } from "./api";
+import { errorMessage, type DocsApi, type Project, type ProjectsApi } from "./api";
+import { DocsView } from "./Docs";
 
 interface Props {
   api: ProjectsApi;
+  docsApi?: DocsApi;
 }
 
-export function App({ api }: Props) {
+export function App({ api, docsApi }: Props) {
   const [projects, setProjects] = useState<Project[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [pendingRemove, setPendingRemove] = useState<string | null>(null);
@@ -96,7 +98,8 @@ export function App({ api }: Props) {
           </div>
         )}
         {selected ? (
-          <section aria-labelledby="project-title">
+          <section aria-labelledby="project-title" className="project">
+            <header className="project-header">
             <h1 id="project-title">{selected.name}</h1>
             <p className="path">{selected.path}</p>
             {!selected.available && (
@@ -122,6 +125,8 @@ export function App({ api }: Props) {
                 Quitar proyecto…
               </button>
             )}
+            </header>
+            {selected.available && docsApi && <DocsView key={selected.id} api={docsApi} projectId={selected.id} />}
           </section>
         ) : (
           !loading && (
