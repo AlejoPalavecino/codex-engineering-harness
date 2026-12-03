@@ -1,21 +1,24 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
-import { errorMessage, type DocsApi, type Project, type ProjectsApi, type TaskboardsApi } from "./api";
+import { errorMessage, type DocsApi, type GitHubApi, type Project, type ProjectsApi, type TaskboardsApi } from "./api";
 import { DocsView } from "./Docs";
+import { GitHubView } from "./GitHub";
 import { TaskboardsView } from "./Taskboards";
 
 interface Props {
   api: ProjectsApi;
   docsApi?: DocsApi;
   boardsApi?: TaskboardsApi;
+  githubApi?: GitHubApi;
 }
 
-type View = "docs" | "boards";
-const views: { id: View; label: string }[] = [
+type View = "docs" | "boards" | "github";
+const allViews: { id: View; label: string }[] = [
   { id: "docs", label: "Documentos" },
   { id: "boards", label: "Tableros" },
+  { id: "github", label: "GitHub" },
 ];
 
-export function App({ api, docsApi, boardsApi }: Props) {
+export function App({ api, docsApi, boardsApi, githubApi }: Props) {
   const [projects, setProjects] = useState<Project[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [pendingRemove, setPendingRemove] = useState<string | null>(null);
@@ -24,7 +27,12 @@ export function App({ api, docsApi, boardsApi }: Props) {
   // Last document opened in each project, so coming back resumes the reading.
   const [openDocs, setOpenDocs] = useState<Record<string, string>>({});
   const [view, setView] = useState<View>("docs");
-  const tabRefs = useRef<Record<View, HTMLButtonElement | null>>({ docs: null, boards: null });
+  const tabRefs = useRef<Record<View, HTMLButtonElement | null>>({ docs: null, boards: null, github: null });
+  // Only the views whose API is available get a tab.
+  const views = useMemo(
+    () => allViews.filter((v) => v.id === "docs" || (v.id === "boards" ? boardsApi : githubApi)),
+    [boardsApi, githubApi],
+  );
 
   // Tabs follow the ARIA pattern: arrows (and Home/End) move and select.
   function onTabKey(e: KeyboardEvent) {
@@ -164,7 +172,7 @@ export function App({ api, docsApi, boardsApi }: Props) {
               </button>
             )}
             </header>
-            {selected.available && boardsApi && (
+            {selected.available && views.length > 1 && (
               <div role="tablist" aria-label="Vista del proyecto" className="tabs" onKeyDown={onTabKey}>
                 {views.map((v) => (
                   <button
@@ -191,11 +199,13 @@ export function App({ api, docsApi, boardsApi }: Props) {
               <div
                 id="project-view"
                 key={selected.id}
-                role={boardsApi ? "tabpanel" : undefined}
-                aria-labelledby={boardsApi ? `tab-${view}` : undefined}
+                role={views.length > 1 ? "tabpanel" : undefined}
+                aria-labelledby={views.length > 1 ? `tab-${view}` : undefined}
               >
                 {view === "boards" && boardsApi ? (
                   <TaskboardsView api={boardsApi} projectId={selected.id} />
+                ) : view === "github" && githubApi ? (
+                  <GitHubView api={githubApi} projectId={selected.id} />
                 ) : (
                   docsApi && (
                     <DocsView

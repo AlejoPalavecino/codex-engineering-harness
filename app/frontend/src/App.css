@@ -107,3 +107,15 @@ button.danger { border-color: var(--danger); color: var(--danger); }
 .board-task dl div { display: contents; }
 .board-task dt { color: var(--muted); font-size: 0.85rem; }
 .board-task dd { margin: 0; overflow-wrap: anywhere; }
+.github { display: flex; flex-direction: column; gap: 1rem; }
+.gh-section h2 { font-size: 1.05rem; margin: 0 0 0.5rem; }
+.gh-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0.5rem; }
+.gh-item { border: 1px solid var(--line); border-radius: 6px; padding: 0.5rem 0.75rem; }
+.gh-open { border-color: transparent; padding: 0; text-align: left; font-weight: 600; }
+.gh-open:hover { color: var(--accent); }
+.gh-number { font-family: ui-monospace, "Cascadia Code", monospace; color: var(--muted); }
+.gh-meta { margin: 0.25rem 0 0; display: flex; flex-wrap: wrap; gap: 0.25rem 0.75rem; color: var(--muted); font-size: 0.85rem; }
+.gh-label { border: 1px solid var(--line); border-radius: 999px; padding: 0 0.5rem; }
+.gh-problem { border: 1px solid var(--warn); border-radius: 6px; padding: 0.75rem 1rem; }
+.gh-problem p { margin: 0 0 0.25rem; }
+.gh-problem pre { white-space: pre-wrap; word-break: break-word; }

@@ -115,3 +115,37 @@ export const taskboardsApi: TaskboardsApi = {
   list: async (projectId) => (await Call.ByName(`${boardsService}.List`, projectId)) ?? [],
   check: (projectId, path) => Call.ByName(`${boardsService}.Check`, projectId, path),
 };
+
+export interface GitHubItem {
+  number: number;
+  title: string;
+  author: string;
+  labels: string[];
+  updatedAt: string;
+  url: string;
+}
+
+/** Why the GitHub lists are missing, and how to fix it (REQ-008). */
+export interface GitHubProblem {
+  kind: "no-remote" | "not-github" | "gh-missing" | "auth" | "network" | "error";
+  message: string;
+  hint: string;
+  detail: string;
+}
+
+export interface GitHubData {
+  repo: string;
+  pullRequests: GitHubItem[];
+  issues: GitHubItem[];
+  problem: GitHubProblem | null;
+}
+
+export interface GitHubApi {
+  open(projectId: string): Promise<GitHubData>;
+  openExternal(url: string): Promise<void>;
+}
+
+export const githubApi: GitHubApi = {
+  open: (projectId) => Call.ByName("main.GitHubService.Open", projectId),
+  openExternal: (url) => Call.ByName(`${docsService}.OpenExternal`, url),
+};
