@@ -201,3 +201,45 @@ func TestDefaultStorePathHonorsOverride(t *testing.T) {
 		t.Fatalf("default path = %q, %v", got, err)
 	}
 }
+
+// REQ-002: with three registered projects, every ID resolves to its own
+// folder and listing/reading through it never returns another project's docs.
+func TestThreeProjectsDoNotMixDocuments(t *testing.T) {
+	store, _ := newStore(t)
+	names := []string{"alfa", "beta", "gamma"}
+	ids := map[string]string{}
+	for _, name := range names {
+		repo := newGitRepo(t)
+		writeFile(t, repo, "docs/plan.md", "# Plan "+name+"\n")
+		writeFile(t, repo, "docs/"+name+".md", "# Solo "+name+"\n")
+		p, err := store.Add(context.Background(), repo)
+		if err != nil {
+			t.Fatal(err)
+		}
+		ids[name] = p.ID
+	}
+	for _, name := range names {
+		p, err := store.Get(ids[name])
+		if err != nil {
+			t.Fatal(err)
+		}
+		docs, err := ListDocs(context.Background(), p.Path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		got := docPaths(docs)
+		for _, other := range names {
+			if want := other == name; got["docs/"+other+".md"] != want {
+				t.Errorf("%s lists docs/%s.md = %v", name, other, !want)
+			}
+		}
+		// Same relative path in every project: each read returns its own content.
+		doc, err := ReadDoc(p.Path, "docs/plan.md")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if doc.Body != "# Plan "+name+"\n" {
+			t.Errorf("%s read %q", name, doc.Body)
+		}
+	}
+}

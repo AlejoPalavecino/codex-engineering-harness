@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { errorMessage, type DocsApi, type Project, type ProjectsApi } from "./api";
 import { DocsView } from "./Docs";
 
@@ -13,6 +13,18 @@ export function App({ api, docsApi }: Props) {
   const [pendingRemove, setPendingRemove] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
+  // Last document opened in each project, so coming back resumes the reading.
+  const [openDocs, setOpenDocs] = useState<Record<string, string>>({});
+
+  const rememberDoc = useCallback(
+    (projectId: string, path: string) =>
+      setOpenDocs((m) => (m[projectId] === path ? m : { ...m, [projectId]: path })),
+    [],
+  );
+  const onOpenDoc = useMemo(
+    () => (selectedId ? (path: string) => rememberDoc(selectedId, path) : undefined),
+    [selectedId, rememberDoc],
+  );
 
   const refresh = useCallback(async () => {
     try {
@@ -50,6 +62,7 @@ export function App({ api, docsApi }: Props) {
     try {
       await api.remove(id);
       setPendingRemove(null);
+      setOpenDocs(({ [id]: _dropped, ...rest }) => rest);
       await refresh();
     } catch (err) {
       setError(errorMessage(err));
@@ -126,7 +139,17 @@ export function App({ api, docsApi }: Props) {
               </button>
             )}
             </header>
-            {selected.available && docsApi && <DocsView key={selected.id} api={docsApi} projectId={selected.id} />}
+            {selected.available && docsApi && (
+              // Keyed by project: switching remounts the view, so nothing from the
+              // previous project (including in-flight reads) can leak into this one.
+              <DocsView
+                key={selected.id}
+                api={docsApi}
+                projectId={selected.id}
+                initialPath={openDocs[selected.id]}
+                onOpen={onOpenDoc}
+              />
+            )}
           </section>
         ) : (
           !loading && (

@@ -6,6 +6,10 @@ interface Props {
   api: DocsApi;
   projectId: string;
   renderMermaid?: MermaidRenderer;
+  /** Document to reopen when it still exists (e.g. when coming back to a project). */
+  initialPath?: string;
+  /** Called with the path of every document that gets opened. */
+  onOpen?: (path: string) => void;
 }
 
 /** Keeps a document that fails to render from blanking the whole app. */
@@ -36,12 +40,14 @@ function preferredDoc(docs: DocEntry[]): string | null {
   return docs.find((d) => /^readme\.md$/i.test(d.path))?.path ?? docs[0]?.path ?? null;
 }
 
-export function DocsView({ api, projectId, renderMermaid }: Props) {
+export function DocsView({ api, projectId, renderMermaid, initialPath, onOpen }: Props) {
   const [docs, setDocs] = useState<DocEntry[] | null>(null);
   const [current, setCurrent] = useState<string | null>(null);
   const [doc, setDoc] = useState<Doc | null>(null);
   const [error, setError] = useState<string | null>(null);
 
+  // Only the first value matters: it restores where the reader was.
+  const [restore] = useState(initialPath);
   useEffect(() => {
     let cancelled = false;
     api
@@ -49,13 +55,17 @@ export function DocsView({ api, projectId, renderMermaid }: Props) {
       .then((list) => {
         if (cancelled) return;
         setDocs(list);
-        setCurrent(preferredDoc(list));
+        setCurrent(restore && list.some((d) => d.path === restore) ? restore : preferredDoc(list));
       })
       .catch((err) => !cancelled && setError(errorMessage(err)));
     return () => {
       cancelled = true;
     };
-  }, [api, projectId]);
+  }, [api, projectId, restore]);
+
+  useEffect(() => {
+    if (current) onOpen?.(current);
+  }, [current, onOpen]);
 
   useEffect(() => {
     if (!current) return;
