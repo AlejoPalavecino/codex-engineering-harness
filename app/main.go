@@ -25,6 +25,7 @@ func main() {
 	store := chuliapp.NewProjectStore(storePath)
 	projects := &ProjectsService{store: store}
 	docs := &DocsService{store: store}
+	boards := NewTaskboardsService(docs)
 
 	app := application.New(application.Options{
 		Name:        "Chuli",
@@ -32,6 +33,7 @@ func main() {
 		Services: []application.Service{
 			application.NewService(projects),
 			application.NewService(docs),
+			application.NewService(boards),
 		},
 		Assets: application.AssetOptions{
 			Handler: application.BundledAssetFileServer(assets),

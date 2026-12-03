@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"net/url"
+	"os/exec"
 	"sync"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
@@ -141,4 +142,43 @@ func (s *DocsService) OpenExternal(rawURL string) error {
 		return fmt.Errorf("solo se abren enlaces http o https")
 	}
 	return application.Get().Browser.OpenURL(u.String())
+}
+
+// TaskboardsService shows a project's TTP boards and checks them with the
+// installed profile's taskboard.py. Bound name prefix: "main.TaskboardsService".
+type TaskboardsService struct {
+	docs *DocsService
+	// slots bounds how many validator processes run at once.
+	slots chan struct{}
+}
+
+// NewTaskboardsService shares the project lookup of DocsService.
+func NewTaskboardsService(docs *DocsService) *TaskboardsService {
+	return &TaskboardsService{docs: docs, slots: make(chan struct{}, 4)}
+}
+
+// List returns the project's boards parsed for display.
+func (s *TaskboardsService) List(ctx context.Context, projectID string) ([]chuliapp.Board, error) {
+	root, err := s.docs.root(projectID)
+	if err != nil {
+		return nil, err
+	}
+	return chuliapp.ListBoards(ctx, root)
+}
+
+// Check runs the profile's validator on one board. The validator is located
+// on every call, so installing a profile or Python takes effect right away.
+func (s *TaskboardsService) Check(ctx context.Context, projectID, path string) (chuliapp.Validity, error) {
+	root, err := s.docs.root(projectID)
+	if err != nil {
+		return chuliapp.Validity{}, err
+	}
+	select {
+	case s.slots <- struct{}{}:
+		defer func() { <-s.slots }()
+	case <-ctx.Done():
+		return chuliapp.Validity{}, ctx.Err()
+	}
+	v := chuliapp.LocateValidator(chuliapp.DefaultProfiles(), exec.LookPath)
+	return v.Check(ctx, root, path), nil
 }
