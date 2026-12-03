@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"net/url"
+	"sync"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
 
@@ -44,6 +45,63 @@ func (s *ProjectsService) PickFolder() (string, error) {
 // Bound name prefix: "main.DocsService".
 type DocsService struct {
 	store *chuliapp.ProjectStore
+
+	mu       sync.Mutex
+	watching string       // project whose folder is being observed
+	stop     func() error // stops that observation
+}
+
+// DocsChangedEvent is emitted to the frontend when markdown files of the
+// observed project change on disk.
+const DocsChangedEvent = "docs:changed"
+
+// DocsChanged is the payload of DocsChangedEvent.
+type DocsChanged struct {
+	ProjectID string   `json:"projectId"`
+	Paths     []string `json:"paths"`
+}
+
+// Watch observes the project's markdown files and emits DocsChangedEvent.
+// Only one project is observed at a time: watching another one stops the
+// previous observation, and an empty ID stops it altogether.
+func (s *DocsService) Watch(projectID string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if projectID == s.watching && s.stop != nil {
+		return nil
+	}
+	s.stopLocked()
+	if projectID == "" {
+		return nil
+	}
+	root, err := s.root(projectID)
+	if err != nil {
+		return err
+	}
+	// Not the call's context: that one ends as soon as Watch returns.
+	stop, err := chuliapp.WatchDocs(context.Background(), root, func(paths []string) {
+		application.Get().Event.Emit(DocsChangedEvent, DocsChanged{ProjectID: projectID, Paths: paths})
+	})
+	if err != nil {
+		return err
+	}
+	s.watching, s.stop = projectID, stop
+	return nil
+}
+
+// ServiceShutdown stops any observation when the app quits.
+func (s *DocsService) ServiceShutdown() error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.stopLocked()
+	return nil
+}
+
+func (s *DocsService) stopLocked() {
+	if s.stop != nil {
+		_ = s.stop()
+	}
+	s.watching, s.stop = "", nil
 }
 
 func (s *DocsService) root(id string) (string, error) {

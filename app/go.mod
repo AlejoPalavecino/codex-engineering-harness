@@ -4,6 +4,8 @@ go 1.26.0
 
 require github.com/AlejoPalavecino/codex-engineering-harness/v2 v2.0.0
 
+require github.com/fsnotify/fsnotify v1.10.1 // indirect
+
 require (
 	github.com/coder/websocket v1.8.14 // indirect
 	github.com/ebitengine/purego v0.11.1 // indirect

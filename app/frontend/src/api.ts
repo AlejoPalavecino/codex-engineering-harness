@@ -1,4 +1,4 @@
-import { Call } from "@wailsio/runtime";
+import { Call, Events } from "@wailsio/runtime";
 
 export interface Project {
   id: string;
@@ -48,10 +48,20 @@ export interface Doc {
   body: string;
 }
 
+/** Markdown files of a project that changed on disk. */
+export interface DocsChanged {
+  projectId: string;
+  paths: string[];
+}
+
 export interface DocsApi {
   list(projectId: string): Promise<DocEntry[]>;
   read(projectId: string, path: string): Promise<Doc>;
   openExternal(url: string): Promise<void>;
+  /** Starts observing the project's markdown files (stops the previous one). */
+  watch?(projectId: string): Promise<void>;
+  /** Subscribes to changes; returns the unsubscribe function. */
+  onChanged?(cb: (e: DocsChanged) => void): () => void;
 }
 
 const docsService = "main.DocsService";
@@ -60,4 +70,6 @@ export const docsApi: DocsApi = {
   list: async (projectId) => (await Call.ByName(`${docsService}.List`, projectId)) ?? [],
   read: (projectId, path) => Call.ByName(`${docsService}.Read`, projectId, path),
   openExternal: (url) => Call.ByName(`${docsService}.OpenExternal`, url),
+  watch: (projectId) => Call.ByName(`${docsService}.Watch`, projectId),
+  onChanged: (cb) => Events.On("docs:changed", (ev) => cb(ev.data as DocsChanged)),
 };

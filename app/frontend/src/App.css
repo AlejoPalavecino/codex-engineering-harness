@@ -43,6 +43,9 @@ button.danger { border-color: var(--danger); color: var(--danger); }
 .path { color: var(--muted); font-family: ui-monospace, "Cascadia Code", monospace; font-size: 0.9rem; }
 .alert { border: 1px solid var(--danger); color: var(--danger); border-radius: 6px; padding: 0.75rem 1rem; }
 .notice { color: var(--warn); }
+.deleted { border: 1px solid var(--warn); border-radius: 6px; padding: 0.75rem 1rem; display: flex; gap: 1rem; align-items: center; justify-content: space-between; }
+.deleted p { margin: 0; }
+.watch-notice { margin: 0; font-size: 0.85rem; }
 .confirm { border: 1px solid var(--line); border-radius: 6px; padding: 1rem; display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; }
 .confirm p { flex-basis: 100%; margin: 0 0 0.5rem; }
 .empty { margin: auto; text-align: center; color: var(--muted); }
