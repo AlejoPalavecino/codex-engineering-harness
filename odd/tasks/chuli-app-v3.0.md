@@ -25,12 +25,12 @@
 
 ## Seguimiento Git
 
-- **Issue:** #90 (sin `status:approved` todavía).
+- **Issue:** #90 (`status:approved`).
 - **Rama:** `feat/chuli-app-v3.0` desde `main`; PR #89 (`Refs #90`).
 - **Estrategia:** PRs encadenados, uno por tarea, ~400 líneas de autoría; generados y lockfiles informados aparte.
 - **Primer PR:** visión, especificación y este tablero.
 - **Checks del candidato:** TASK-001 verificada localmente en Windows; CI de la app pendiente (TASK-009).
-- **Próximo paso:** aprobación de #90 y revisión de #89; luego TASK-002/003/006/007 (dependen solo de TASK-001).
+- **Próximo paso:** revisión humana de #89; luego TASK-002/003/006/007 (dependen solo de TASK-001).
 
 ## Tasks
 
