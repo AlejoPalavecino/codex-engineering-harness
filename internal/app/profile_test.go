@@ -105,8 +105,10 @@ func profileTree(t *testing.T, home string) map[string]any {
 			tree[rel] = state
 			return nil
 		}
-		if strings.HasPrefix(rel, "backups/") {
-			// Backup folders are named after the run time; compare their content.
+		if strings.HasPrefix(rel, "backups/") || strings.HasPrefix(rel, "tmp/") {
+			// Backup folders are named after the run time, and the Codex CLI
+			// (when installed) keeps helpers in tmp/<kind>/<random>/: compare
+			// their content.
 			parts := strings.SplitN(rel, "/", 4)
 			if len(parts) == 4 {
 				rel = parts[0] + "/" + parts[1] + "/<run>/" + parts[3]
@@ -144,8 +146,17 @@ func sameTree(t *testing.T, what string, cli, app map[string]any) {
 // withoutHome hides the profile folder in a report, also where a tool
 // prints it with escaped backslashes.
 func withoutHome(report, home string) string {
-	report = strings.ReplaceAll(report, strings.ReplaceAll(home, `\`, `\\`), "<HOME>")
-	return strings.ReplaceAll(report, home, "<HOME>")
+	forms := []string{home}
+	// TEMP may be an 8.3 short path (C:\Users\RUNNER~1 on GitHub runners)
+	// while the scripts print the long one.
+	if long, err := filepath.EvalSymlinks(home); err == nil && long != home {
+		forms = append(forms, long)
+	}
+	for _, h := range forms {
+		report = strings.ReplaceAll(report, strings.ReplaceAll(h, `\`, `\\`), "<HOME>")
+		report = strings.ReplaceAll(report, h, "<HOME>")
+	}
+	return report
 }
 
 func TestProfileMatchesCLI(t *testing.T) {
