@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
-import { errorMessage, type DocsApi, type GitHubApi, type Project, type ProjectsApi, type TaskboardsApi } from "./api";
+import { errorMessage, type DocsApi, type GitHubApi, type ProfileApi, type Project, type ProjectsApi, type TaskboardsApi } from "./api";
 import { DocsView } from "./Docs";
 import { GitHubView } from "./GitHub";
+import { ProfileView } from "./Profile";
 import { TaskboardsView } from "./Taskboards";
 
 interface Props {
@@ -9,6 +10,7 @@ interface Props {
   docsApi?: DocsApi;
   boardsApi?: TaskboardsApi;
   githubApi?: GitHubApi;
+  profileApi?: ProfileApi;
 }
 
 type View = "docs" | "boards" | "github";
@@ -18,7 +20,7 @@ const allViews: { id: View; label: string }[] = [
   { id: "github", label: "GitHub" },
 ];
 
-export function App({ api, docsApi, boardsApi, githubApi }: Props) {
+export function App({ api, docsApi, boardsApi, githubApi, profileApi }: Props) {
   const [projects, setProjects] = useState<Project[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [pendingRemove, setPendingRemove] = useState<string | null>(null);
@@ -27,6 +29,11 @@ export function App({ api, docsApi, boardsApi, githubApi }: Props) {
   // Last document opened in each project, so coming back resumes the reading.
   const [openDocs, setOpenDocs] = useState<Record<string, string>>({});
   const [view, setView] = useState<View>("docs");
+  // The Chuli profile is global, not per project: it has its own section.
+  const [section, setSection] = useState<"project" | "profile">("project");
+  // Once opened, the profile view stays mounted: leaving it while a change is
+  // being applied must not lose that state or re-enable its actions.
+  const [profileOpened, setProfileOpened] = useState(false);
   const tabRefs = useRef<Record<View, HTMLButtonElement | null>>({ docs: null, boards: null, github: null });
   // Only the views whose API is available get a tab.
   const views = useMemo(
@@ -124,8 +131,11 @@ export function App({ api, docsApi, boardsApi, githubApi }: Props) {
                 <button
                   type="button"
                   className="project-item"
-                  aria-current={p.id === selectedId ? "page" : undefined}
-                  onClick={() => setSelectedId(p.id)}
+                  aria-current={section === "project" && p.id === selectedId ? "page" : undefined}
+                  onClick={() => {
+                    setSelectedId(p.id);
+                    setSection("project");
+                  }}
                   title={p.path}
                 >
                   <span className="project-name">{p.name}</span>
@@ -135,6 +145,20 @@ export function App({ api, docsApi, boardsApi, githubApi }: Props) {
             ))}
           </ul>
         )}
+        {profileApi && (
+          <div className="sidebar-footer">
+            <button
+              type="button"
+              aria-current={section === "profile" ? "page" : undefined}
+              onClick={() => {
+                setSection("profile");
+                setProfileOpened(true);
+              }}
+            >
+              Perfil de Chuli
+            </button>
+          </div>
+        )}
       </nav>
 
       <main className="content">
@@ -143,7 +167,15 @@ export function App({ api, docsApi, boardsApi, githubApi }: Props) {
             {error}
           </div>
         )}
-        {selected ? (
+        {profileApi && profileOpened && (
+          <section aria-labelledby="profile-title" className="project" hidden={section !== "profile"}>
+            <header className="project-header">
+              <h1 id="profile-title">Perfil de Chuli</h1>
+            </header>
+            <ProfileView api={profileApi} />
+          </section>
+        )}
+        {section === "profile" ? null : selected ? (
           <section aria-labelledby="project-title" className="project">
             <header className="project-header">
             <h1 id="project-title">{selected.name}</h1>

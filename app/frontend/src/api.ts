@@ -149,3 +149,63 @@ export const githubApi: GitHubApi = {
   open: (projectId) => Call.ByName("main.GitHubService.Open", projectId),
   openExternal: (url) => Call.ByName(`${docsService}.OpenExternal`, url),
 };
+
+export interface ProfilePreset {
+  id: string;
+  name: string;
+  description: string;
+}
+
+/** A supported client and the state of its Chuli profile. */
+export interface ProfileClient {
+  id: string;
+  name: string;
+  home: string;
+  installed: string;
+  presets: ProfilePreset[];
+  defaultPreset: string;
+  error: string;
+}
+
+export interface ProfileRequest {
+  client: string;
+  action: "install" | "update" | "rollback";
+  preset: string;
+  adoptGentle: boolean;
+}
+
+/** A reviewed plan. Only a plan with a token can be applied, after confirming. */
+export interface ProfilePlan {
+  token: string;
+  client: string;
+  action: string;
+  version: string;
+  preset: string;
+  adopt: boolean;
+  preview: string;
+  gentleConflict: boolean;
+  message: string;
+}
+
+export interface DoctorReport {
+  output: string;
+  error: string;
+}
+
+export interface ProfileApi {
+  clients(): Promise<ProfileClient[]>;
+  doctor(client: string): Promise<DoctorReport>;
+  prepare(req: ProfileRequest): Promise<ProfilePlan>;
+  apply(token: string): Promise<string>;
+  discard(token: string): Promise<void>;
+}
+
+const profileService = "main.ProfileService";
+
+export const profileApi: ProfileApi = {
+  clients: async () => (await Call.ByName(`${profileService}.Clients`)) ?? [],
+  doctor: (client) => Call.ByName(`${profileService}.Doctor`, client),
+  prepare: (req) => Call.ByName(`${profileService}.Prepare`, req),
+  apply: async (token) => (await Call.ByName(`${profileService}.Apply`, token)) ?? "",
+  discard: (token) => Call.ByName(`${profileService}.Discard`, token),
+};

@@ -199,3 +199,39 @@ func (s *GitHubService) Open(ctx context.Context, projectID string) (chuliapp.Gi
 	}
 	return chuliapp.GitHub{}.Open(ctx, root), nil
 }
+
+// ProfileService manages the Chuli profile of each client with the same
+// Manager functions and steps as the CLI. Bound name prefix:
+// "main.ProfileService".
+type ProfileService struct {
+	profiles *chuliapp.Profiles
+}
+
+// Clients lists every client with its profile folder and installed version.
+func (s *ProfileService) Clients() []chuliapp.ProfileClient { return s.profiles.Clients() }
+
+// Doctor runs the read-only verifier.
+func (s *ProfileService) Doctor(ctx context.Context, client string) chuliapp.DoctorReport {
+	return s.profiles.Doctor(ctx, client)
+}
+
+// Prepare returns the plan for install, update or rollback without changing
+// the profile.
+func (s *ProfileService) Prepare(ctx context.Context, req chuliapp.ProfileRequest) (chuliapp.ProfilePlan, error) {
+	return s.profiles.Prepare(ctx, req)
+}
+
+// Apply runs a prepared plan. The UI calls it only after the person
+// confirms that plan.
+func (s *ProfileService) Apply(ctx context.Context, token string) (string, error) {
+	return s.profiles.Apply(ctx, token)
+}
+
+// Discard drops a plan the person cancelled.
+func (s *ProfileService) Discard(token string) { s.profiles.Discard(token) }
+
+// ServiceShutdown removes the packages of plans left unconfirmed.
+func (s *ProfileService) ServiceShutdown() error {
+	s.profiles.Close()
+	return nil
+}
