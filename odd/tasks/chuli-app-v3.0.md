@@ -160,13 +160,13 @@
 - **Blocker:** none
 
 ### TASK-009 — Compilar la app en CI sin tocar el paquete del perfil
-- **State:** PLANNED
+- **State:** IN_PROGRESS
 - **Depends on:** TASK-001
 - **Owner:** chuli_worker
 - **Requirements:** REQ-011
 - **Risk:** standard
 - **Verification:** {"ci-build":{"kind":"test","target":"CI: compilación Windows, Linux y macOS con pruebas de backend y frontend"},"package-budget":{"kind":"test","target":"python scripts/verify_release.py"}}
 - **Acceptance:** CI compila la app en los tres sistemas y ejecuta sus pruebas; verify_release.py pasa sin archivos de la app en el paquete del perfil.
-- **Scope:** [".github/workflows/app.yml", "scripts/verify_release.py"]
+- **Scope:** [".github/workflows/validate.yml", "scripts/verify_release.py", "tests/test_verify_release.py"]
 - **Evidence:** none
 - **Blocker:** none

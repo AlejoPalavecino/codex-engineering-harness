@@ -20,6 +20,8 @@ MAX_PROFILE_ARCHIVE_BYTES = 16 << 20
 MAX_PROFILE_EXPANDED_BYTES = 32 << 20
 MAX_PROFILE_ENTRY_BYTES = 4 << 20
 MAX_PROFILE_ENTRIES = 2048
+# Chuli App is distributed apart from the profile (REQ-011 of chuli-app-v3.0).
+CHULI_APP_PATHS = ("app/", "internal/app/")
 
 
 def verify_profile_budget(
@@ -82,6 +84,9 @@ def verify_zip(path, version=None):
                 raise ValueError("Expected a single non-empty chuli.exe")
         else:
             infos = archive.infolist()
+            app_files = [info.filename for info in infos if info.filename.startswith(CHULI_APP_PATHS)]
+            if app_files:
+                raise ValueError(f"Profile must not contain Chuli App files: {app_files[:3]}")
             verify_profile_budget(path, infos)
             if sorted(info.filename for info in infos) != profile_files():
                 raise ValueError("Incorrect profile contents for this checkout")
