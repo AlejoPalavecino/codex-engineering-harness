@@ -160,7 +160,7 @@
 - **Blocker:** none
 
 ### TASK-009 — Compilar la app en CI sin tocar el paquete del perfil
-- **State:** IN_PROGRESS
+- **State:** DONE
 - **Depends on:** TASK-001
 - **Owner:** chuli_worker
 - **Requirements:** REQ-011
@@ -168,5 +168,5 @@
 - **Verification:** {"ci-build":{"kind":"test","target":"CI: compilación Windows, Linux y macOS con pruebas de backend y frontend"},"package-budget":{"kind":"test","target":"python scripts/verify_release.py"}}
 - **Acceptance:** CI compila la app en los tres sistemas y ejecuta sus pruebas; verify_release.py pasa sin archivos de la app en el paquete del perfil.
 - **Scope:** [".github/workflows/validate.yml", "scripts/verify_release.py", "tests/test_verify_release.py"]
-- **Evidence:** none
+- **Evidence:** {"runs":{"ci-build":{"status":"passed","command":"GitHub Actions validate.yml, job chuli-app (matriz ubuntu-latest, windows-latest, macos-latest), runs 47475512533 (push) y 47475514834 (pull_request) sobre a6a23db","result":"Los 6 jobs chuli-app pasan (Linux 2m18s/2m49s, Windows 2m49s/3m09s, macOS 3m03s/3m25s): npm ci desde el lockfile, vitest, tsc + build del frontend, gofmt, go mod tidy -diff, go vet, go test y go build del m\u00f3dulo app/ con binario no vac\u00edo; en Linux contra GTK4 y WebKitGTK 6.0. El resto del CI (chuli-go en 3 SO, security con actionlint, structure, instaladores, release-candidate) tambi\u00e9n pasa. Local en Windows: mismos pasos salvo npm ci.","version":"GitHub-hosted runners, Go 1.26.x, Node 24, Wails v3.1.0","observed_at":"2026-12-05T00:00:00Z"},"package-budget":{"status":"passed","command":"python -X utf8 -m unittest tests/test_verify_release.py (local) y job release-candidate del CI (package_release.py profile + verify_release.py) sobre a6a23db","result":"18 pruebas OK. RED previo: sin la guarda, un perfil con app/main.go, app/frontend/dist/index.html o internal/app/docs.go se rechazaba solo con un 'profile contents' gen\u00e9rico y CHULI_APP_PATHS no exist\u00eda; ahora se rechaza con 'Chuli App'. El perfil real (profile_files) no contiene rutas de la app y entra en el presupuesto. release-candidate pasa en ambos runs.","version":"Python 3 local, runners de GitHub","observed_at":"2026-12-05T00:00:00Z"}},"candidate":"sha256:870b1a8266d34aac540408e73ffe83fd2e5b9728fad4006125339d879e523215"}
 - **Blocker:** none
