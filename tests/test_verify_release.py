@@ -151,6 +151,20 @@ class VerifyRelease(unittest.TestCase):
         (self.assets / NAMES[4]).write_bytes(b"different installer")
         self.assert_rejected("installer differs")
 
+    def test_rejects_chuli_app_files_in_profile(self):
+        for member in ("app/main.go", "app/frontend/dist/index.html", "internal/app/docs.go"):
+            with self.subTest(member=member):
+                self.profile_zip(VERSION)
+                with zipfile.ZipFile(self.assets / NAMES[0], "a") as archive:
+                    archive.writestr(member, b"app file")
+                self.assert_rejected("Chuli App")
+
+    def test_real_profile_has_no_chuli_app_files(self):
+        import verify_release as vr
+
+        self.assertTrue(vr.CHULI_APP_PATHS)
+        self.assertFalse([name for name in PROFILE_FILES if name.startswith(vr.CHULI_APP_PATHS)])
+
     def test_profile_files_excludes_go_sources(self):
         from package_release import select_profile_files
 

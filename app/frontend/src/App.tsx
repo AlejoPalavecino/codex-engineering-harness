@@ -1,0 +1,265 @@
+import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
+import { errorMessage, type DocsApi, type GitHubApi, type ProfileApi, type Project, type ProjectsApi, type TaskboardsApi } from "./api";
+import { DocsView } from "./Docs";
+import { GitHubView } from "./GitHub";
+import { ProfileView } from "./Profile";
+import { TaskboardsView } from "./Taskboards";
+
+interface Props {
+  api: ProjectsApi;
+  docsApi?: DocsApi;
+  boardsApi?: TaskboardsApi;
+  githubApi?: GitHubApi;
+  profileApi?: ProfileApi;
+}
+
+type View = "docs" | "boards" | "github";
+const allViews: { id: View; label: string }[] = [
+  { id: "docs", label: "Documentos" },
+  { id: "boards", label: "Tableros" },
+  { id: "github", label: "GitHub" },
+];
+
+export function App({ api, docsApi, boardsApi, githubApi, profileApi }: Props) {
+  const [projects, setProjects] = useState<Project[]>([]);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [pendingRemove, setPendingRemove] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [loading, setLoading] = useState(true);
+  // Last document opened in each project, so coming back resumes the reading.
+  const [openDocs, setOpenDocs] = useState<Record<string, string>>({});
+  const [view, setView] = useState<View>("docs");
+  // The Chuli profile is global, not per project: it has its own section.
+  const [section, setSection] = useState<"project" | "profile">("project");
+  // Once opened, the profile view stays mounted: leaving it while a change is
+  // being applied must not lose that state or re-enable its actions.
+  const [profileOpened, setProfileOpened] = useState(false);
+  const tabRefs = useRef<Record<View, HTMLButtonElement | null>>({ docs: null, boards: null, github: null });
+  // Only the views whose API is available get a tab.
+  const views = useMemo(
+    () => allViews.filter((v) => v.id === "docs" || (v.id === "boards" ? boardsApi : githubApi)),
+    [boardsApi, githubApi],
+  );
+
+  // Tabs follow the ARIA pattern: arrows (and Home/End) move and select.
+  function onTabKey(e: KeyboardEvent) {
+    const i = views.findIndex((v) => v.id === view);
+    const next =
+      e.key === "ArrowRight" ? (i + 1) % views.length
+      : e.key === "ArrowLeft" ? (i - 1 + views.length) % views.length
+      : e.key === "Home" ? 0
+      : e.key === "End" ? views.length - 1
+      : -1;
+    if (next < 0) return;
+    e.preventDefault();
+    setView(views[next].id);
+    tabRefs.current[views[next].id]?.focus();
+  }
+
+  const rememberDoc = useCallback(
+    (projectId: string, path: string) =>
+      setOpenDocs((m) => (m[projectId] === path ? m : { ...m, [projectId]: path })),
+    [],
+  );
+  const onOpenDoc = useMemo(
+    () => (selectedId ? (path: string) => rememberDoc(selectedId, path) : undefined),
+    [selectedId, rememberDoc],
+  );
+
+  const refresh = useCallback(async () => {
+    try {
+      const list = await api.list();
+      setProjects(list);
+      setSelectedId((current) =>
+        current && list.some((p) => p.id === current) ? current : list[0]?.id ?? null,
+      );
+    } catch (err) {
+      setError(errorMessage(err));
+    } finally {
+      setLoading(false);
+    }
+  }, [api]);
+
+  useEffect(() => {
+    void refresh();
+  }, [refresh]);
+
+  async function addProject() {
+    setError(null);
+    try {
+      const path = await api.pickFolder();
+      if (!path) return;
+      const project = await api.add(path);
+      await refresh();
+      setSelectedId(project.id);
+    } catch (err) {
+      setError(errorMessage(err));
+    }
+  }
+
+  async function confirmRemove(id: string) {
+    setError(null);
+    try {
+      await api.remove(id);
+      setPendingRemove(null);
+      setOpenDocs(({ [id]: _dropped, ...rest }) => rest);
+      await refresh();
+    } catch (err) {
+      setError(errorMessage(err));
+    }
+  }
+
+  const selected = projects.find((p) => p.id === selectedId) ?? null;
+
+  return (
+    <div className="shell">
+      <nav className="sidebar" aria-label="Proyectos">
+        <header className="sidebar-header">
+          <span className="brand">Chuli</span>
+          <button type="button" className="primary" onClick={addProject}>
+            Agregar proyecto
+          </button>
+        </header>
+        {loading ? (
+          <p className="muted">Cargando proyectos…</p>
+        ) : projects.length === 0 ? (
+          <p className="muted">Todavía no agregaste proyectos.</p>
+        ) : (
+          <ul className="project-list">
+            {projects.map((p) => (
+              <li key={p.id}>
+                <button
+                  type="button"
+                  className="project-item"
+                  aria-current={section === "project" && p.id === selectedId ? "page" : undefined}
+                  onClick={() => {
+                    setSelectedId(p.id);
+                    setSection("project");
+                  }}
+                  title={p.path}
+                >
+                  <span className="project-name">{p.name}</span>
+                  {!p.available && <span className="badge warn">no disponible</span>}
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+        {profileApi && (
+          <div className="sidebar-footer">
+            <button
+              type="button"
+              aria-current={section === "profile" ? "page" : undefined}
+              onClick={() => {
+                setSection("profile");
+                setProfileOpened(true);
+              }}
+            >
+              Perfil de Chuli
+            </button>
+          </div>
+        )}
+      </nav>
+
+      <main className="content">
+        {error && (
+          <div role="alert" className="alert">
+            {error}
+          </div>
+        )}
+        {profileApi && profileOpened && (
+          <section aria-labelledby="profile-title" className="project" hidden={section !== "profile"}>
+            <header className="project-header">
+              <h1 id="profile-title">Perfil de Chuli</h1>
+            </header>
+            <ProfileView api={profileApi} />
+          </section>
+        )}
+        {section === "profile" ? null : selected ? (
+          <section aria-labelledby="project-title" className="project">
+            <header className="project-header">
+            <h1 id="project-title">{selected.name}</h1>
+            <p className="path">{selected.path}</p>
+            {!selected.available && (
+              <p role="status" className="notice">
+                La carpeta ya no existe o no se puede abrir. Podés quitar el proyecto de la lista.
+              </p>
+            )}
+            {pendingRemove === selected.id ? (
+              <div className="confirm" role="group" aria-label="Confirmar quitar proyecto">
+                <p>
+                  Se quita <strong>{selected.name}</strong> de la lista. No se borra ni se mueve ningún
+                  archivo de su carpeta.
+                </p>
+                <button type="button" className="danger" onClick={() => confirmRemove(selected.id)}>
+                  Quitar de la lista
+                </button>
+                <button type="button" onClick={() => setPendingRemove(null)}>
+                  Cancelar
+                </button>
+              </div>
+            ) : (
+              <button type="button" onClick={() => setPendingRemove(selected.id)}>
+                Quitar proyecto…
+              </button>
+            )}
+            </header>
+            {selected.available && views.length > 1 && (
+              <div role="tablist" aria-label="Vista del proyecto" className="tabs" onKeyDown={onTabKey}>
+                {views.map((v) => (
+                  <button
+                    key={v.id}
+                    ref={(el) => {
+                      tabRefs.current[v.id] = el;
+                    }}
+                    type="button"
+                    role="tab"
+                    id={`tab-${v.id}`}
+                    aria-selected={view === v.id}
+                    aria-controls="project-view"
+                    tabIndex={view === v.id ? 0 : -1}
+                    onClick={() => setView(v.id)}
+                  >
+                    {v.label}
+                  </button>
+                ))}
+              </div>
+            )}
+            {selected.available && (
+              // Keyed by project: switching remounts the view, so nothing from the
+              // previous project (including in-flight reads) can leak into this one.
+              <div
+                id="project-view"
+                key={selected.id}
+                role={views.length > 1 ? "tabpanel" : undefined}
+                aria-labelledby={views.length > 1 ? `tab-${view}` : undefined}
+              >
+                {view === "boards" && boardsApi ? (
+                  <TaskboardsView api={boardsApi} projectId={selected.id} />
+                ) : view === "github" && githubApi ? (
+                  <GitHubView api={githubApi} projectId={selected.id} />
+                ) : (
+                  docsApi && (
+                    <DocsView
+                      api={docsApi}
+                      projectId={selected.id}
+                      initialPath={openDocs[selected.id]}
+                      onOpen={onOpenDoc}
+                    />
+                  )
+                )}
+              </div>
+            )}
+          </section>
+        ) : (
+          !loading && (
+            <section className="empty">
+              <h1>Tus proyectos, en un solo lugar</h1>
+              <p>Agregá la carpeta de un repositorio Git para empezar.</p>
+            </section>
+          )
+        )}
+      </main>
+    </div>
+  );
+}
