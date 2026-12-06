@@ -20,12 +20,16 @@ export const defaultMermaidRenderer: MermaidRenderer = async (id, code) => {
   return mermaid.render(id, code);
 };
 
+/** Loads a local image referenced by the document as a data: URL. */
+export type ImageLoader = (src: string) => Promise<string>;
+
 interface Props {
   body: string;
   docPath: string;
   onNavigate(path: string): void;
   onOpenExternal(url: string): void;
   renderMermaid?: MermaidRenderer;
+  loadImage?: ImageLoader;
 }
 
 /**
@@ -53,6 +57,53 @@ export function resolveDocLink(docPath: string, href: string): string | null {
     }
   }
   return parts.join("/");
+}
+
+const IMAGE_ERRORS: [RegExp, string][] = [
+  [/sale de la carpeta|enlace/i, "está fuera del proyecto"],
+  [/tamaño máximo/i, "supera los 8 MB"],
+  [/solo se muestran/i, "no es un formato de imagen admitido"],
+];
+
+function imageProblem(err: unknown): string {
+  const msg = err instanceof Error ? err.message : String(err);
+  for (const [re, text] of IMAGE_ERRORS) if (re.test(msg)) return text;
+  return /no se pudo abrir/i.test(msg) ? "no se encontró el archivo" : msg;
+}
+
+function LocalImage({ src, alt, title, width, load }: { src: string; alt: string; title?: string; width?: string; load?: ImageLoader }) {
+  const remote = /^(https?:)?\/\//i.test(src);
+  const [state, setState] = useState<{ url?: string; problem?: string }>({});
+  useEffect(() => {
+    let cancelled = false;
+    setState({});
+    if (remote) {
+      setState({ problem: "es una imagen remota: la app no la descarga" });
+    } else if (!load) {
+      setState({ problem: "no se puede leer en esta vista" });
+    } else {
+      load(src)
+        .then((url) => !cancelled && setState({ url }))
+        .catch((err: unknown) => !cancelled && setState({ problem: imageProblem(err) }));
+    }
+    return () => {
+      cancelled = true;
+    };
+  }, [src, load, remote]);
+
+  if (state.url) {
+    const w = width && /^\d+$/.test(width) ? `${width}px` : undefined;
+    return <img src={state.url} alt={alt} title={title} style={w ? { width: w } : undefined} />;
+  }
+  if (!state.problem) return <span className="image-card loading">Cargando imagen…</span>;
+  return (
+    <span className="image-card" role="img" aria-label={`Imagen no disponible: ${alt || src}`}>
+      <span className="image-alt">{alt || "Imagen sin descripción"}</span>
+      <span className="image-why">
+        <code>{src}</code> {state.problem}
+      </span>
+    </span>
+  );
 }
 
 function hastText(node: Node | undefined): string {
@@ -104,13 +155,16 @@ function MermaidBlock({ code, render }: { code: string; render: MermaidRenderer 
   return <div className="diagram" dangerouslySetInnerHTML={{ __html: svg }} />;
 }
 
-export function Markdown({ body, docPath, onNavigate, onOpenExternal, renderMermaid = defaultMermaidRenderer }: Props) {
+export function Markdown({ body, docPath, onNavigate, onOpenExternal, renderMermaid = defaultMermaidRenderer, loadImage }: Props) {
   const components: Components = {
     pre({ node, children }) {
       if (isMermaidPre(node)) {
         return <MermaidBlock code={hastText(node).replace(/\n$/, "")} render={renderMermaid} />;
       }
       return <pre>{children}</pre>;
+    },
+    img({ src, alt, title, width }) {
+      return <LocalImage src={typeof src === "string" ? src : ""} alt={alt ?? ""} title={title} width={width === undefined ? undefined : String(width)} load={loadImage} />;
     },
     a({ href = "", children }) {
       const external = /^https?:\/\//i.test(href);
