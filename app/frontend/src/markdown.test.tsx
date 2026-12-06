@@ -209,3 +209,39 @@ describe("Markdown · imágenes locales (REQ-001)", () => {
     expect(document.querySelector("img")).toBeNull();
   });
 });
+
+describe("Markdown · código y avisos (REQ-005)", () => {
+  it("muestra el lenguaje y copia el código anunciándolo", async () => {
+    const user = userEvent.setup();
+    const writeText = vi.spyOn(navigator.clipboard, "writeText").mockResolvedValue();
+    renderMd("```go\nfunc main() {}\n```\n");
+    expect(screen.getByText("go", { selector: ".code-lang" })).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Copiar código go" }));
+    expect(writeText).toHaveBeenCalledWith("func main() {}");
+    expect(await screen.findByRole("status")).toHaveTextContent("Copiado");
+  });
+
+  it("anuncia si no pudo copiar", async () => {
+    const user = userEvent.setup();
+    vi.spyOn(navigator.clipboard, "writeText").mockRejectedValue(new Error("denegado"));
+    renderMd("```\nhola\n```\n");
+    await user.click(screen.getByRole("button", { name: "Copiar código" }));
+    expect(await screen.findByRole("status")).toHaveTextContent("No se pudo copiar");
+  });
+
+  it("convierte los avisos de GitHub en recuadros con título", () => {
+    renderMd("> [!WARNING]\n> Esto borra datos.\n\n> [!NOTE]\n> Dato útil.\n\n> Cita común.\n");
+    const warning = screen.getByText("Advertencia").closest("blockquote");
+    expect(warning).toHaveClass("callout", "callout-warning");
+    expect(warning).toHaveTextContent("Esto borra datos.");
+    expect(warning).not.toHaveTextContent("[!WARNING]");
+    expect(screen.getByText("Nota").closest("blockquote")).toHaveClass("callout-note");
+    expect(screen.getByText("Cita común.").closest("blockquote")).not.toHaveClass("callout");
+  });
+
+  it("ignora marcadores desconocidos, incluso nombres heredados de Object", () => {
+    renderMd("> [!constructor]\n> texto\n\n> [!FOO]\n> otro\n");
+    for (const q of document.querySelectorAll("blockquote")) expect(q).not.toHaveClass("callout");
+    expect(document.querySelector(".callout-title")).toBeNull();
+  });
+});
