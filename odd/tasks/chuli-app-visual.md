@@ -28,7 +28,7 @@ Se excluyen: tema claro, fuentes descargadas, edición de documentos.
 
 ## Seguimiento Git
 
-- **Issue:** #91 (pendiente de `status:approved`; PRs en borrador hasta entonces).
+- **Issue:** #91 (`status:approved`, 2026-12-06). Los PRs usan `Refs #91`: el Corte 2 queda pendiente.
 - **Estrategia:** dos PRs encadenados, cada uno con código, pruebas y su estado en este tablero.
   1. #92 · `feat/app-local-images` → `main`: TASK-001 (imágenes locales; backend, renderizado y caché).
   2. #93 · `feat/app-visual-docs` → `feat/app-local-images`: TASK-002…005 (sistema visual y lectura de documentos). Vuelve a registrar la evidencia de TASK-001 porque comparte `Markdown.tsx`, `Docs.tsx` y sus pruebas.
