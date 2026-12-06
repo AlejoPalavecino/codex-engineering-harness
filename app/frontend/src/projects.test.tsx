@@ -68,7 +68,12 @@ describe("App · varios proyectos (REQ-002)", () => {
       await selectProject(name);
       expect(await screen.findByRole("heading", { name: readme })).toBeInTheDocument();
       const tree = screen.getByRole("navigation", { name: "Documentos" });
-      const listed = within(tree).getAllByRole("button").map((b) => b.textContent).sort();
+      // Folder toggles (aria-expanded) are not documents.
+      const listed = within(tree)
+        .getAllByRole("button")
+        .filter((b) => !b.hasAttribute("aria-expanded"))
+        .map((b) => b.textContent)
+        .sort();
       const own = Object.keys(fixtures[id]).map((p) => p.slice(p.lastIndexOf("/") + 1)).sort();
       expect(listed).toEqual(own);
       expectOnlyTitlesOf(id);

@@ -115,10 +115,13 @@ export function App({ api, docsApi, boardsApi, githubApi, profileApi }: Props) {
     <div className="shell">
       <nav className="sidebar" aria-label="Proyectos">
         <header className="sidebar-header">
-          <span className="brand">Chuli</span>
-          <button type="button" className="primary" onClick={addProject}>
-            Agregar proyecto
+          <span className="brand">
+            CHULI<span className="cursor" aria-hidden="true" />
+          </span>
+          <button type="button" className="add-project" onClick={addProject}>
+            <span aria-hidden="true">+ </span>Agregar proyecto
           </button>
+          <p className="sidebar-label">Proyectos</p>
         </header>
         {loading ? (
           <p className="muted">Cargando proyectos…</p>
@@ -178,8 +181,10 @@ export function App({ api, docsApi, boardsApi, githubApi, profileApi }: Props) {
         {section === "profile" ? null : selected ? (
           <section aria-labelledby="project-title" className="project">
             <header className="project-header">
-            <h1 id="project-title">{selected.name}</h1>
-            <p className="path">{selected.path}</p>
+            <div className="project-title">
+              <h1 id="project-title">{selected.name}</h1>
+              <p className="path">{selected.path}</p>
+            </div>
             {!selected.available && (
               <p role="status" className="notice">
                 La carpeta ya no existe o no se puede abrir. Podés quitar el proyecto de la lista.
@@ -199,7 +204,7 @@ export function App({ api, docsApi, boardsApi, githubApi, profileApi }: Props) {
                 </button>
               </div>
             ) : (
-              <button type="button" onClick={() => setPendingRemove(selected.id)}>
+              <button type="button" className="ghost" onClick={() => setPendingRemove(selected.id)}>
                 Quitar proyecto…
               </button>
             )}
