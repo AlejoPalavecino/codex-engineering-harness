@@ -25,6 +25,7 @@ var serviceInventory = map[string]map[string]string{
 	"DocsService": {
 		"List":            "git ls-files en el proyecto; solo lectura",
 		"Read":            "lee un .md contenido en el proyecto",
+		"ReadImage":       "lee una imagen contenida en el proyecto como data: URL",
 		"Watch":           "observa el proyecto abierto; solo lectura",
 		"OpenExternal":    "abre un enlace http/https en el navegador",
 		"ServiceShutdown": "hook de cierre (no expuesto): detiene el observador",
