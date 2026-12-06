@@ -28,10 +28,10 @@ Se excluyen: tema claro, fuentes descargadas, edición de documentos.
 
 ## Seguimiento Git
 
-- **Issue:** pendiente de crear y aprobar (`status:approved`).
+- **Issue:** #91 (pendiente de `status:approved`; PRs en borrador hasta entonces).
 - **Estrategia:** dos PRs encadenados, cada uno con código, pruebas y su estado en este tablero.
-  1. `feat/app-local-images` → `main`: TASK-001 (imágenes locales; backend, renderizado y caché).
-  2. `feat/app-visual-docs` → `feat/app-local-images`: TASK-002…005 (sistema visual y lectura de documentos). Vuelve a registrar la evidencia de TASK-001 porque comparte `Markdown.tsx`, `Docs.tsx` y sus pruebas.
+  1. #92 · `feat/app-local-images` → `main`: TASK-001 (imágenes locales; backend, renderizado y caché).
+  2. #93 · `feat/app-visual-docs` → `feat/app-local-images`: TASK-002…005 (sistema visual y lectura de documentos). Vuelve a registrar la evidencia de TASK-001 porque comparte `Markdown.tsx`, `Docs.tsx` y sus pruebas.
 - **Próximo paso:** revisión de ambos PRs, en orden. TASK-006 (Corte 2) después de integrarlos.
 
 ## Tasks
