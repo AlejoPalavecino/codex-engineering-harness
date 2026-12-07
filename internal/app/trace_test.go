@@ -112,3 +112,66 @@ func fmtProblems(ps []TraceProblem) string {
 	}
 	return b.String()
 }
+
+const legacyBoard = "# Legado\n\n- **Approval:** approved\n\n### TASK-001 — Tarea vieja\n- **State:** DONE\n- **Depends on:** none\n- **Owner:** chuli_worker\n- **Requirements:** REQ-001\n- **Acceptance:** x\n- **Evidence:** none\n- **Blocker:** none\n"
+
+func traceFixture(t *testing.T) string {
+	t.Helper()
+	repo := newGitRepo(t)
+	board := strings.Replace(tracedBoard, "- **Requirements:** REQ-001, REQ-002", "- **Requirements:** REQ-001", 1)
+	board += "\n### TASK-003 — Requisito ajeno\n- **State:** READY\n- **Depends on:** none\n- **Owner:** chuli_worker\n- **Requirements:** REQ-002, REQ-009\n- **Acceptance:** x\n- **Evidence:** none\n- **Blocker:** none\n"
+	writeFile(t, repo, "odd/tasks/reservas.md", board)
+	writeFile(t, repo, "odd/tasks/legado.md", legacyBoard)
+	writeFile(t, repo, "docs/EP-001.md", "---\nid: EP-001\ntype: epic\ntitle: Reservas\nstatus: in_progress\n---\n")
+	writeFile(t, repo, "docs/US-001.md", "---\nid: US-001\ntype: story\ntitle: Reservar\nstatus: ready\nepic: EP-001\nrequirements: [reservas#REQ-001, reservas#REQ-404, legado#REQ-001]\n---\n")
+	return repo
+}
+
+// v3.1 REQ-002: boards with Trace mode contribute qualified requirements
+// and tasks linked to them; a board without it contributes tasks only.
+func TestBuildTraceQualifiesBoardIDs(t *testing.T) {
+	g, err := BuildTrace(context.Background(), traceFixture(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantBoards := []TraceBoard{{Name: "legado", Path: "odd/tasks/legado.md", Title: "Legado", Traced: false}, {Name: "reservas", Path: "odd/tasks/reservas.md", Title: "Feature: Reservas", Traced: true}}
+	if !reflect.DeepEqual(g.Boards, wantBoards) {
+		t.Fatalf("tableros = %+v", g.Boards)
+	}
+	wantReqs := []TraceRequirement{
+		{ID: "reservas#REQ-001", Board: "reservas", Text: "docs/spec.md#req-001--reservar"},
+		{ID: "reservas#REQ-002", Board: "reservas", Text: "Cancelar una reserva propia"},
+	}
+	if !reflect.DeepEqual(g.Requirements, wantReqs) {
+		t.Fatalf("requisitos = %+v", g.Requirements)
+	}
+	wantTasks := []TraceTask{
+		{ID: "legado#TASK-001", Board: "legado", Path: "odd/tasks/legado.md", Title: "Tarea vieja", State: "DONE"},
+		{ID: "reservas#TASK-001", Board: "reservas", Path: "odd/tasks/reservas.md", Title: "Reservar un turno", State: "DONE", Requirements: []string{"reservas#REQ-001"}},
+		{ID: "reservas#TASK-002", Board: "reservas", Path: "odd/tasks/reservas.md", Title: "Sin requisitos", State: "PLANNED"},
+		{ID: "reservas#TASK-003", Board: "reservas", Path: "odd/tasks/reservas.md", Title: "Requisito ajeno", State: "READY", Requirements: []string{"reservas#REQ-002"}},
+	}
+	if !reflect.DeepEqual(g.Tasks, wantTasks) {
+		t.Fatalf("tareas:\n got %+v\nwant %+v", g.Tasks, wantTasks)
+	}
+	if len(g.Stories) != 1 || len(g.Epics) != 1 {
+		t.Fatalf("documentos = %+v %+v", g.Epics, g.Stories)
+	}
+}
+
+// v3.1 REQ-001 and REQ-002: a task naming a requirement its board does not
+// define, and a story naming a requirement no board defines, are problems.
+func TestBuildTraceReportsUnknownRequirements(t *testing.T) {
+	g, err := BuildTrace(context.Background(), traceFixture(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []TraceProblem{
+		{Path: "docs/US-001.md", ID: "US-001", Message: "requisito inexistente: legado#REQ-001"},
+		{Path: "docs/US-001.md", ID: "US-001", Message: "requisito inexistente: reservas#REQ-404"},
+		{Path: "odd/tasks/reservas.md", ID: "reservas#TASK-003", Message: "requisito no definido en el tablero: REQ-009"},
+	}
+	if !reflect.DeepEqual(g.Problems, want) {
+		t.Fatalf("problemas:\n got %s\nwant %s", fmtProblems(g.Problems), fmtProblems(want))
+	}
+}

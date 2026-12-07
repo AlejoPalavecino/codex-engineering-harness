@@ -35,15 +35,26 @@ type BoardTask struct {
 	Acceptance string `json:"acceptance"`
 	Evidence   string `json:"evidence"`
 	Blocker    string `json:"blocker"`
+	// Requirements are the board-local REQ IDs the task lists (v3.1 REQ-002).
+	Requirements []string `json:"requirements,omitempty"`
+}
+
+// BoardRequirement is a REQ-### defined by a board with Trace mode.
+type BoardRequirement struct {
+	ID   string `json:"id"`
+	Text string `json:"text"`
 }
 
 // Board is a TTP board parsed for display. Parsing never decides validity:
 // that comes only from the profile's taskboard.py (decision T4).
 type Board struct {
-	Path     string      `json:"path"`
-	Title    string      `json:"title"`
-	Approval string      `json:"approval"`
-	Tasks    []BoardTask `json:"tasks"`
+	Path     string `json:"path"`
+	Title    string `json:"title"`
+	Approval string `json:"approval"`
+	// TraceMode and Requirements are set only for boards with Trace mode.
+	TraceMode    string             `json:"traceMode,omitempty"`
+	Requirements []BoardRequirement `json:"requirements,omitempty"`
+	Tasks        []BoardTask        `json:"tasks"`
 	// Done counts DONE tasks; Active counts every task except CANCELLED.
 	Done   int    `json:"done"`
 	Active int    `json:"active"`
@@ -54,7 +65,9 @@ var (
 	boardTitle  = regexp.MustCompile(`(?m)^# +(.+?)\s*$`)
 	boardHeader = regexp.MustCompile(`(?m)^### ([A-Z][A-Z0-9]*-\d{3,}) [—-] (.+?)\s*$`)
 	boardMeta   = regexp.MustCompile(`(?m)^- \*\*Approval:\*\* (.*?)\s*$`)
-	boardField  = regexp.MustCompile(`(?m)^- \*\*(State|Depends on|Owner|Acceptance|Evidence|Blocker):\*\* (.*?)\s*$`)
+	boardField  = regexp.MustCompile(`(?m)^- \*\*(State|Depends on|Owner|Acceptance|Evidence|Blocker|Requirements):\*\* (.*?)\s*$`)
+	boardTrace  = regexp.MustCompile(`(?m)^- \*\*Trace mode:\*\* (.*?)\s*$`)
+	boardReq    = regexp.MustCompile(`(?m)^- \*\*(REQ-\d{3,}):\*\*[ 	]*(.*?)\s*$`)
 )
 
 // ParseBoard reads the title, approval and tasks of a board. It mirrors the
@@ -72,6 +85,12 @@ func ParseBoard(path, text string) Board {
 	}
 	if m := boardMeta.FindStringSubmatch(head); m != nil {
 		b.Approval = m[1]
+	}
+	if m := boardTrace.FindStringSubmatch(head); m != nil {
+		b.TraceMode = m[1]
+		for _, r := range boardReq.FindAllStringSubmatch(head, -1) {
+			b.Requirements = append(b.Requirements, BoardRequirement{ID: r[1], Text: r[2]})
+		}
 	}
 	for i, h := range headers {
 		end := len(text)
@@ -93,6 +112,12 @@ func ParseBoard(path, text string) Board {
 				task.Evidence = f[2]
 			case "Blocker":
 				task.Blocker = f[2]
+			case "Requirements":
+				for _, id := range strings.Split(f[2], ",") {
+					if id = strings.TrimSpace(id); id != "" && id != "none" {
+						task.Requirements = append(task.Requirements, id)
+					}
+				}
 			}
 		}
 		if task.State != "CANCELLED" {
