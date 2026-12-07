@@ -27,6 +27,7 @@ func main() {
 	docs := &DocsService{store: store}
 	boards := NewTaskboardsService(docs)
 	github := &GitHubService{docs: docs}
+	trace := &TraceService{docs: docs}
 	profile := &ProfileService{profiles: chuliapp.NewProfiles()}
 
 	app := application.New(application.Options{
@@ -37,6 +38,7 @@ func main() {
 			application.NewService(docs),
 			application.NewService(boards),
 			application.NewService(github),
+			application.NewService(trace),
 			application.NewService(profile),
 		},
 		Assets: application.AssetOptions{

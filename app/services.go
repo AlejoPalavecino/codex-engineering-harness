@@ -210,6 +210,36 @@ func (s *GitHubService) Open(ctx context.Context, projectID string) (chuliapp.Gi
 	return chuliapp.GitHub{}.Open(ctx, root), nil
 }
 
+// TraceService shows how a project's epics, stories, requirements, tasks and
+// PRs connect (v3.1). Both calls only read. Bound name prefix:
+// "main.TraceService".
+type TraceService struct {
+	docs *DocsService
+}
+
+// Graph links documents and boards and gives each task its evidence state,
+// checked with the installed profile's taskboard.py. The validator is located
+// on every call, like TaskboardsService.Check.
+func (s *TraceService) Graph(ctx context.Context, projectID string) (chuliapp.TraceGraph, error) {
+	root, err := s.docs.root(projectID)
+	if err != nil {
+		return chuliapp.TraceGraph{}, err
+	}
+	v := chuliapp.LocateValidator(chuliapp.DefaultProfiles(), exec.LookPath)
+	return chuliapp.BuildTrace(ctx, root, &v)
+}
+
+// PullRequests reads the project's PRs through gh and links them by their
+// traceability section. It is separate from Graph so a slow gh never delays
+// the tree.
+func (s *TraceService) PullRequests(ctx context.Context, projectID string) (chuliapp.TracePRs, error) {
+	root, err := s.docs.root(projectID)
+	if err != nil {
+		return chuliapp.TracePRs{}, err
+	}
+	return chuliapp.TracePullRequests(ctx, root, chuliapp.GitHub{})
+}
+
 // ProfileService manages the Chuli profile of each client with the same
 // Manager functions and steps as the CLI. Bound name prefix:
 // "main.ProfileService".

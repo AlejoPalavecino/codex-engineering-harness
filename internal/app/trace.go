@@ -9,6 +9,7 @@ import (
 	"regexp"
 	"sort"
 	"strings"
+	"sync"
 )
 
 // TraceItem is an epic or a story read from a document's frontmatter
@@ -202,6 +203,37 @@ type TraceGraph struct {
 	Tasks        []TraceTask        `json:"tasks"`
 }
 
+// traceCheckers bounds how many validator processes BuildTrace runs at once.
+// Checking the boards one after another took about 5 s with 30 boards; the
+// spec asks for the whole graph in under 2 s.
+const traceCheckers = 4
+
+// checkBoards runs the validator once per readable board, a few at a time.
+// The result is indexed like boards; without a validator every entry is nil.
+func checkBoards(ctx context.Context, root string, v *Validator, boards []Board) []*boardCheck {
+	checks := make([]*boardCheck, len(boards))
+	if v == nil {
+		return checks
+	}
+	var wg sync.WaitGroup
+	slots := make(chan struct{}, traceCheckers)
+	for i, b := range boards {
+		if b.Error != "" {
+			continue
+		}
+		wg.Add(1)
+		go func(i int, rel string) {
+			defer wg.Done()
+			slots <- struct{}{}
+			defer func() { <-slots }()
+			c := readBoardCheck(v.CheckCurrent(ctx, root, rel))
+			checks[i] = &c
+		}(i, b.Path)
+	}
+	wg.Wait()
+	return checks
+}
+
 // BuildTrace reads the project's boards and documents and links them by
 // qualified ID. Only reads; a board that cannot be read is a problem. With
 // a validator, each board is checked once with --current to give every
@@ -212,9 +244,10 @@ func BuildTrace(ctx context.Context, root string, v *Validator) (TraceGraph, err
 		return TraceGraph{}, err
 	}
 	g := TraceGraph{Boards: []TraceBoard{}, Requirements: []TraceRequirement{}, Tasks: []TraceTask{}}
+	checks := checkBoards(ctx, root, v, boards)
 	var problems []TraceProblem
 	known := map[string]bool{}
-	for _, b := range boards {
+	for i, b := range boards {
 		name := strings.TrimSuffix(path.Base(b.Path), path.Ext(b.Path))
 		traced := b.TraceMode != ""
 		g.Boards = append(g.Boards, TraceBoard{Name: name, Path: b.Path, Title: b.Title, Traced: traced})
@@ -222,11 +255,7 @@ func BuildTrace(ctx context.Context, root string, v *Validator) (TraceGraph, err
 			problems = append(problems, TraceProblem{Path: b.Path, Message: "no se pudo leer el tablero"})
 			continue
 		}
-		var check *boardCheck
-		if v != nil {
-			c := readBoardCheck(v.CheckCurrent(ctx, root, b.Path))
-			check = &c
-		}
+		check := checks[i]
 		local := map[string]bool{}
 		if traced {
 			for _, r := range b.Requirements {
