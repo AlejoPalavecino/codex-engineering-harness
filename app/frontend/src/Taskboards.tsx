@@ -10,18 +10,26 @@ function ValidityLine({ validity }: { validity: Validity | undefined }) {
   if (!validity) return <p className="validity checking">Comprobando…</p>;
   switch (validity.status) {
     case "valid":
-      return <p className="validity valid">Válido · comprobado con el perfil {validity.profile}</p>;
+      return (
+        <p className="validity valid">
+          <span aria-hidden="true">✓ </span>Válido · comprobado con el perfil {validity.profile}
+        </p>
+      );
     case "invalid":
       return (
         <div className="validity invalid">
-          <p>Inválido según taskboard.py del perfil {validity.profile}:</p>
+          <p>
+            <span aria-hidden="true">✕ </span>Inválido según taskboard.py del perfil {validity.profile}:
+          </p>
           <pre>{validity.output}</pre>
         </div>
       );
     default:
       return (
         <div className="validity unchecked">
-          <p>No comprobado: {validity.cause}</p>
+          <p>
+            <span aria-hidden="true">! </span>No comprobado: {validity.cause}
+          </p>
           {validity.output && <pre>{validity.output}</pre>}
         </div>
       );
@@ -64,6 +72,27 @@ function TaskItem({ task }: { task: BoardTask }) {
   );
 }
 
+function Progress({ title, done, active }: { title: string; done: number; active: number }) {
+  const text = `${done} de ${active} tareas hechas`;
+  const pct = active > 0 ? Math.round((done / active) * 100) : 0;
+  return (
+    <div className="board-progress">
+      <div
+        role="progressbar"
+        aria-label={`Progreso de ${title}`}
+        aria-valuemin={0}
+        aria-valuemax={active}
+        aria-valuenow={done}
+        aria-valuetext={text}
+        className="progress-track"
+      >
+        <span className="progress-fill" style={{ width: `${pct}%` }} />
+      </div>
+      <span>{text}</span>
+    </div>
+  );
+}
+
 function BoardCard({ board, validity }: { board: Board; validity: Validity | undefined }) {
   const title = board.title || board.path;
   return (
@@ -72,11 +101,9 @@ function BoardCard({ board, validity }: { board: Board; validity: Validity | und
         <h2>{title}</h2>
         <p className="path">{board.path}</p>
         <p className="board-summary">
-          <span>Aprobación: {board.approval || "sin indicar"}</span>
-          <span>
-            {board.done} de {board.active} tareas hechas
-          </span>
+          <span className="board-approval">Aprobación: {board.approval || "sin indicar"}</span>
         </p>
+        <Progress title={title} done={board.done} active={board.active} />
       </header>
       <ValidityLine validity={validity} />
       {board.error ? (

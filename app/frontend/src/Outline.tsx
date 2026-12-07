@@ -1,4 +1,4 @@
-import { useEffect, useState, type RefObject } from "react";
+import { useEffect, useRef, useState, type RefObject } from "react";
 
 interface Entry {
   text: string;
@@ -20,6 +20,9 @@ const ACTIVE_OFFSET = 96;
 export function Outline({ scroller, version }: Props) {
   const [entries, setEntries] = useState<Entry[]>([]);
   const [active, setActive] = useState(0);
+  // The section chosen in the index. Near the end of a short document the
+  // pane cannot bring it to the top, so it stays marked while it is visible.
+  const chosen = useRef<number | null>(null);
 
   useEffect(() => {
     const root = scroller.current;
@@ -39,13 +42,23 @@ export function Outline({ scroller, version }: Props) {
     return () => mo.disconnect();
   }, [scroller, version]);
 
-  useEffect(() => setActive(0), [version]);
+  useEffect(() => {
+    chosen.current = null;
+    setActive(0);
+  }, [version]);
 
   useEffect(() => {
     const root = scroller.current;
     if (!root || entries.length === 0) return;
     const onScroll = () => {
-      const top = root.getBoundingClientRect().top;
+      const pane = root.getBoundingClientRect();
+      const top = pane.top;
+      const pick = chosen.current;
+      if (pick !== null && entries[pick]) {
+        const at = entries[pick].el.getBoundingClientRect().top;
+        if (at >= top && at < pane.bottom) return setActive(pick);
+        chosen.current = null;
+      }
       let idx = 0;
       entries.forEach((e, i) => {
         if (e.el.getBoundingClientRect().top - top <= ACTIVE_OFFSET) idx = i;
@@ -68,6 +81,7 @@ export function Outline({ scroller, version }: Props) {
               type="button"
               aria-current={i === active ? "location" : undefined}
               onClick={() => {
+                chosen.current = i;
                 setActive(i);
                 e.el.setAttribute("tabindex", "-1");
                 e.el.scrollIntoView?.({ block: "start" });

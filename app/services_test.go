@@ -14,7 +14,9 @@ import (
 // ServiceShutdown is a Wails lifecycle hook, not callable from the frontend,
 // and is listed because it is exported. Out of scope: the Wails runtime's own
 // calls (browser, dialogs, clipboard), which the frontend does not use; it
-// only uses Call.ByName on these services and Events.On.
+// only uses Call.ByName on these services and Events.On. The «Copiar» button
+// writes the system clipboard through the browser's navigator.clipboard, never
+// a project file.
 var serviceInventory = map[string]map[string]string{
 	"ProjectsService": {
 		"List":       "lee la lista de la app",

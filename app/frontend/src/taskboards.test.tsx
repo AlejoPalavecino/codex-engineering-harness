@@ -46,6 +46,18 @@ describe("TaskboardsView (REQ-006)", () => {
     expect(api.check).toHaveBeenCalledWith("p1", "odd/tasks/a.md");
   });
 
+  it("muestra el avance como barra accesible y el estado de cada tarea como chip", async () => {
+    const api = boardsApi({ "odd/tasks/a.md": { status: "valid", output: "", cause: "", profile: "Codex" } });
+    render(<TaskboardsView api={api} projectId="p1" />);
+    const card = await screen.findByRole("article", { name: "Feature: Reservas" });
+    const bar = within(card).getByRole("progressbar", { name: "Progreso de Feature: Reservas" });
+    expect(bar).toHaveAttribute("aria-valuenow", "1");
+    expect(bar).toHaveAttribute("aria-valuemax", "2");
+    expect(bar).toHaveAttribute("aria-valuetext", "1 de 2 tareas hechas");
+    await userEvent.click(within(card).getByText("Tareas (2)"));
+    expect(within(card).getByText("BLOCKED")).toHaveClass("state", "state-blocked");
+  });
+
   it("marca inválido un tablero que falla, con la salida del validador", async () => {
     const api = boardsApi({ "odd/tasks/a.md": { status: "invalid", output: "ERROR: TASK-001: DONE requiere Evidence", cause: "", profile: "Codex" } });
     render(<TaskboardsView api={api} projectId="p1" />);
