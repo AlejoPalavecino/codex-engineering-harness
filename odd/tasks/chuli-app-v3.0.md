@@ -168,7 +168,7 @@
 - **Reopen reason:** Reverificación tras #92, #93 y el Corte 2 (cambiaron archivos del Scope o de sus dependencias)
 
 ### TASK-009 — Compilar la app en CI sin tocar el paquete del perfil
-- **State:** VERIFYING
+- **State:** DONE
 - **Depends on:** TASK-001
 - **Owner:** chuli_worker
 - **Requirements:** REQ-011
@@ -176,7 +176,7 @@
 - **Verification:** {"ci-build":{"kind":"test","target":"CI: compilación Windows, Linux y macOS con pruebas de backend y frontend"},"package-budget":{"kind":"test","target":"python scripts/verify_release.py"}}
 - **Acceptance:** CI compila la app en los tres sistemas y ejecuta sus pruebas; verify_release.py pasa sin archivos de la app en el paquete del perfil.
 - **Scope:** [".github/workflows/validate.yml", "scripts/verify_release.py", "tests/test_verify_release.py"]
-- **Evidence:** none
+- **Evidence:** {"candidate":"sha256:647aa8f832ec37282c3a7a501683ede14780aa6da6f90d8e28e7a58060520ca9","runs":{"ci-build":{"status":"passed","command":"GitHub Actions validate.yml sobre 8b1a5d6 (PR #94): runs 47864963597 (push) y 47865069047 (pull_request), job chuli-app en ubuntu-latest, windows-latest y macos-latest","result":"Reverificaci\u00f3n tras #92, #93 y el Corte 2 (cambi\u00f3 la huella de la dependencia TASK-001). Los 6 jobs chuli-app pasan (npm ci, vitest, tsc + build del frontend, gofmt, go vet, go test y go build del m\u00f3dulo app/). El resto del CI tambi\u00e9n pasa: chuli-go en 3 SO, instaladores, structure, security y release-candidate; review-size pasa en una corrida y se omite en la otra.","version":"GitHub-hosted runners, Wails v3.1.0","observed_at":"2026-12-07T16:24:34Z"},"package-budget":{"status":"passed","command":"python scripts/verify_release.py \"$(cat VERSION)\" dist (job release-candidate de las mismas corridas) + pytest tests/test_verify_release.py local","result":"Reverificaci\u00f3n tras #92, #93 y el Corte 2 (cambi\u00f3 la huella de la dependencia TASK-001). release-candidate pasa en ambas corridas: el paquete del perfil respeta el presupuesto y no incluye archivos de la app. Local: 18 pruebas OK (5 subtests).","version":"runners de GitHub, Python 3.12 local","observed_at":"2026-12-07T16:24:34Z"}}}
 - **Blocker:** none
 - **Reopen reason:** Reverificación tras #92, #93 y el Corte 2 (cambiaron archivos del Scope o de sus dependencias)
 
