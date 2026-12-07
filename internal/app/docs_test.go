@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"reflect"
 	"runtime"
 	"testing"
 )
@@ -68,12 +69,39 @@ func TestReadDocSplitsFrontmatter(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := DocMeta{ID: "US-012", Type: "story", Title: "Promover un cambio", Status: "in_progress"}
-	if doc.Meta == nil || *doc.Meta != want {
+	want := DocMeta{ID: "US-012", Type: "story", Title: "Promover un cambio", Status: "in_progress", Epic: "EP-03"}
+	if doc.Meta == nil || !reflect.DeepEqual(*doc.Meta, want) {
 		t.Fatalf("meta = %+v, want %+v", doc.Meta, want)
 	}
 	if doc.Body != "# Cuerpo\n\nTexto.\n" {
 		t.Fatalf("body = %q", doc.Body)
+	}
+}
+
+// v3.1 REQ-001: requirements accepts an inline list or a block list.
+func TestReadDocParsesRequirementLists(t *testing.T) {
+	repo := newGitRepo(t)
+	writeFile(t, repo, "inline.md", "---\ntype: story\nrequirements: [reservas#REQ-021, 'pagos#REQ-002'] # comentario\n---\n")
+	writeFile(t, repo, "block.md", "---\ntype: story\nrequirements:\n  - reservas#REQ-021\n\n  - \"pagos#REQ-002\"\n- pagos#REQ-003\nstatus: ready\n---\n")
+	writeFile(t, repo, "empty.md", "---\ntype: story\nrequirements: []\n---\n")
+
+	cases := map[string][]string{
+		"inline.md": {"reservas#REQ-021", "pagos#REQ-002"},
+		"block.md":  {"reservas#REQ-021", "pagos#REQ-002", "pagos#REQ-003"},
+		"empty.md":  nil,
+	}
+	for rel, want := range cases {
+		doc, err := ReadDoc(repo, rel)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if doc.Meta == nil || !reflect.DeepEqual(doc.Meta.Requirements, want) {
+			t.Errorf("%s: requirements = %#v, want %#v", rel, doc.Meta, want)
+		}
+	}
+	doc, _ := ReadDoc(repo, "block.md")
+	if doc.Meta.Status != "ready" {
+		t.Errorf("la lista en bloque se comió el campo siguiente: %+v", doc.Meta)
 	}
 }
 

@@ -2,12 +2,12 @@
 
 - **Spec:** docs/specs/chuli-app-v3.1.md
 - **Design:** docs/specs/chuli-app-v3.1.md#4-diseño-técnico
-- **Approval:** pending
+- **Approval:** approved
 - **Evidence mode:** quality-v1
 - **Trace mode:** requirements-v1
 
 > Convención de documentos cerrada y v3.1 partida en dos cortes el 2026-12-07 ([visión §5 y §6.4](../../docs/specs/chuli-app-v3.md)).
-> Borrador: falta aprobar los requisitos y las decisiones T1–T5 de la especificación y autorizar la implementación.
+> Especificación, requisitos y decisiones T1–T5 aprobados; implementación autorizada (2026-12-07).
 > Mismo criterio de `Scope` que v3.0: las tareas no incluyen la spec compartida, pero sí el código compartido que sostienen.
 
 ## Especificacion
@@ -23,14 +23,14 @@
 
 ## Seguimiento Git
 
-- **Issue:** pendiente; se abre al aprobar esta especificación.
-- **Rama actual:** `docs/app-v3.1-convention` (local): decisiones de §6.4, corte de v3.1, esta especificación y este tablero.
+- **Issue:** #95 (falta `status:approved`).
+- **Rama:** `feat/app-v3.1-trace` desde `main`. El primer PR lleva las decisiones de §6.4, el corte de v3.1, esta especificación, este tablero y TASK-001.
 - **Estrategia:** PRs encadenados por tarea, de unas 400 líneas de autoría.
 
 ## Tasks
 
 ### TASK-001 — Ver épicas e historias con sus problemas
-- **State:** PLANNED
+- **State:** DONE
 - **Depends on:** none
 - **Owner:** chuli_worker
 - **Requirements:** REQ-001
@@ -38,7 +38,7 @@
 - **Verification:** {"index":{"kind":"test","target":"internal/app/trace_test.go"},"frontmatter":{"kind":"test","target":"internal/app/docs_test.go (listas en línea y en bloque, epic)"},"problems":{"kind":"negative","target":"internal/app/trace_test.go (campo faltante, id inválido o duplicado, épica o requisito inexistente, status desconocido)"}}
 - **Acceptance:** Un fixture con épicas e historias válidas produce el índice esperado; cada documento inválido aparece con su ruta y el motivo exacto, y sus datos válidos siguen en el índice.
 - **Scope:** ["internal/app/trace.go", "internal/app/trace_test.go", "internal/app/docs.go", "internal/app/docs_test.go"]
-- **Evidence:** none
+- **Evidence:** {"candidate":"sha256:c2c5ec6ec6865e9f8961d223da68637ed3aeec0398f6352d1cdc964db5d4a9fa","runs":{"index":{"status":"passed","command":"go test -count=1 ./internal/app/ && (cd app && go vet . && go test -count=1 .)","result":"RED previo por la causa esperada: sin epic, sin listas y sin \u00edndice (stub vac\u00edo). ok: TestIndexDocsBuildsEpicsAndStories (\u00e9pica y dos historias en carpetas distintas; doc y sin frontmatter quedan fuera) y TestIndexDocsSkipsRequirementExistenceWithoutBoards.","version":"go1.27.1 windows/amd64","observed_at":"2026-12-07T21:13:13Z"},"frontmatter":{"status":"passed","command":"go test -count=1 ./internal/app/ && (cd app && go vet . && go test -count=1 .)","result":"ok: TestReadDocParsesRequirementLists (lista en l\u00ednea con comillas y comentario, en bloque con l\u00ednea vac\u00eda y guion sin sangr\u00eda, lista vac\u00eda; el campo siguiente se conserva) y TestReadDocSplitsFrontmatter con epic.","version":"go1.27.1 windows/amd64","observed_at":"2026-12-07T21:13:13Z"},"problems":{"status":"passed","command":"go test -count=1 ./internal/app/ && (cd app && go vet . && go test -count=1 .)","result":"ok: TestIndexDocsReportsProblems: falta title y epic, id inv\u00e1lido en \u00e9pica e historia, id duplicado con ambas rutas, \u00e9pica inexistente, status desconocido, requisito con formato inv\u00e1lido e inexistente; los documentos con problemas conservan sus datos en el \u00edndice.","version":"go1.27.1 windows/amd64","observed_at":"2026-12-07T21:13:13Z"}}}
 - **Blocker:** none
 
 ### TASK-002 — Sumar requisitos y tareas de los tableros
