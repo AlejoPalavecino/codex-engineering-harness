@@ -113,6 +113,19 @@ status: in_progress   # draft | ready | in_progress | done | cancelled
 
 Ubicación sugerida: `docs/product/{epics,stories,requirements}/`, `docs/adr/`, `docs/diagrams/`. Los tableros TTP siguen en `odd/tasks/` y enlazan requisitos por ID. Quedan por cerrar en la especificación de v3.0/v3.1 los detalles de la convención: tipos mínimos, campos obligatorios, cómo se vincula un PR (rama, título o cuerpo con IDs) y cómo se importa un proyecto que ya tiene documentación con otra forma. v3.0 solo necesita leer y renderizar; el grafo de trazabilidad que depende de esos detalles llega en v3.1.
 
+#### Detalles cerrados para v3.1 (2026-12-07)
+
+Relevamiento con la persona responsable; las cuatro decisiones eligen la opción recomendada.
+
+| Decisión | Elegida | Alternativas descartadas |
+| --- | --- | --- |
+| Tipos mínimos | **Épica, historia y requisito.** Las tareas siguen siendo los tableros TTP. ADR y diagrama quedan como tipos opcionales posteriores. | Los cinco tipos desde el inicio; solo requisitos y tareas. |
+| Identificador de requisito | **Calificado por tablero:** `<tablero>#REQ-###` (por ejemplo `chuli-app-visual#REQ-006`), donde `<tablero>` es el nombre de `odd/tasks/<tablero>.md`. Los requisitos se siguen definiendo en el tablero (`Trace mode: requirements-v1`); no se renumera nada. | `REQ-###` global (obliga a renumerar y a coordinar entre ramas: hoy `REQ-001` existe en 6 tableros); un archivo por requisito. |
+| Vínculo PR ↔ trabajo | **IDs en el cuerpo del PR:** una sección de trazabilidad en la plantilla del PR con tareas (`<tablero>#TASK-###`) y requisitos calificados; la app la lee de GitHub con `gh`. El vínculo con el issue sigue siendo `Refs`/`Closes #N`. | Campo `PR` en cada tarea (exige un commit después de abrir el PR); nombre de rama (frágil). |
+| Proyectos existentes | **Sin clasificar + propuesta:** los markdown sin frontmatter se muestran como «sin clasificar» y la app propone el frontmatter de cada uno; lo aplica la persona o un agente. La app no escribe en el proyecto. | Archivo de mapeo `.chuli/docs.yml`; exigir la migración antes de usar la trazabilidad. |
+
+Consecuencias para el ejemplo de arriba: en épicas e historias, `requirements` usa IDs calificados (`requirements: [reservas#REQ-021]`), y `docs/product/requirements/` deja de ser necesario porque los requisitos viven en los tableros. Los campos obligatorios y la validación se fijan en la especificación de v3.1.
+
 ## 7. Criterios de aceptación de v3.0 (borrador)
 
 Cada criterio indica cómo distinguir éxito de fallo. Se ajustarán al cerrar la sección 6.
