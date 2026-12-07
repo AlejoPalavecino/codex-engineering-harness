@@ -56,9 +56,10 @@
 - **Verification:** python tests/validate_repository.py
 - **Acceptance:** `docs/ROADMAP.md` documenta las decisiones vigentes multi-cliente y los hitos verificados desde v0.1 hasta v2.1.2, enlazando únicamente archivos e issues existentes.
 - **Scope:** ["docs/ROADMAP.md"]
-- **Evidence:** {"command":"python tests/validate_repository.py; test -f de los tableros enlazados","result":"Reverificado 2026-12-07: ROADMAP extendido hasta v2.1.7 conserva los hitos v0.1\u2013v2.1.2; validate_repository OK (6 agents, 25 skills) y los tableros enlazados (roadmap-ciclo-de-vida, github-rate-limit-fallback, tui-install-ux-flow) existen.","candidate":"sha256:3f28aef091f7be90ff2caa2a491777f2581800149f954a16c7f2dfa88c43c5e6"}
+- **Evidence:** {"command":"python tests/validate_repository.py; test -f de los tableros enlazados","result":"Reverificado 2026-12-07 tras ordenar en forma ascendente las filas 2.1.3\u20132.1.7: ROADMAP conserva los hitos v0.1\u2013v2.1.2 y suma hasta v2.1.7; validate_repository OK (6 agents, 25 skills) y los tableros enlazados (roadmap-ciclo-de-vida, github-rate-limit-fallback, tui-install-ux-flow) existen.","candidate":"sha256:12839fc926622eae16db716c71b3dd190902b32fd13a3d997451b40b253719c3"}
 - **Blocker:** none
 - **Reopen reason:** Scope cambió desde f7ff619 (v2.1.3–v2.1.7 y CI de Chuli App); reverificar candidato
+- **Reopen reason:** ROADMAP: filas 2.1.3–2.1.7 reordenadas en forma ascendente; reverificar candidato
 
 ### TASK-004 — Modularizar internal/tui y agregar modo rápido testing.Short() en internal/manager
 - **State:** DONE
