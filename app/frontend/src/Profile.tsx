@@ -121,7 +121,7 @@ export function ProfileView({ api }: Props) {
             <header>
               <h2>{c.name}</h2>
               <p className="path">{c.home}</p>
-              <p>{c.installed ? `Versión instalada: ${c.installed}` : "No instalado"}</p>
+              <p className={c.installed ? "profile-version" : "profile-version muted"}>{c.installed ? `Versión instalada: ${c.installed}` : "No instalado"}</p>
               {c.error && <p className="notice">{c.error}</p>}
             </header>
             <div className="profile-actions">
@@ -136,21 +136,21 @@ export function ProfileView({ api }: Props) {
                   ))}
                 </select>
               </label>
-              <button type="button" disabled={disabled} onClick={() => start(c, c.installed ? "update" : "install")}>
+              <button type="button" className="primary" disabled={disabled} onClick={() => start(c, c.installed ? "update" : "install")}>
                 {c.installed ? "Actualizar" : "Instalar"}
               </button>
               <button type="button" disabled={disabled} onClick={() => void diagnose(c)}>
                 Diagnosticar
               </button>
               {c.installed && (
-                <button type="button" disabled={disabled} onClick={() => start(c, "rollback")}>
+                <button type="button" className="danger" disabled={disabled} onClick={() => start(c, "rollback")}>
                   Revertir
                 </button>
               )}
             </div>
 
             {mine && (
-              <section aria-label={`Plan para ${c.name}`} className="profile-plan">
+              <section aria-label={`Plan para ${c.name}`} className={mine.req.action === "rollback" ? "profile-plan risk" : "profile-plan"}>
                 {mine.plan.gentleConflict ? (
                   <>
                     <p>
@@ -169,6 +169,9 @@ export function ProfileView({ api }: Props) {
                     <p>
                       <strong>{summary(mine)}</strong> Nada cambia hasta que confirmes.
                     </p>
+                    {mine.req.action === "rollback" && (
+                      <p className="notice">Revertir reemplaza el perfil actual por la instalación anterior.</p>
+                    )}
                     {mine.plan.adopt && <p className="notice">Este plan respalda el orquestador de Gentle y deja a Chuli en su lugar.</p>}
                     <pre>{mine.plan.preview}</pre>
                     <button

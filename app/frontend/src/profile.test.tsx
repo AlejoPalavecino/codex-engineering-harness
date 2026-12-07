@@ -63,6 +63,24 @@ describe("ProfileView (REQ-009)", () => {
     expect(within(claude).queryByRole("button", { name: "Revertir" })).toBeNull();
   });
 
+  it("distingue la acción principal de Revertir, que queda como acción de riesgo con confirmación", async () => {
+    const api = profileApi({ prepare: vi.fn(async () => plan({ action: "rollback", version: "", preset: "" })) });
+    render(<ProfileView api={api} />);
+    const codex = await card("OpenAI Codex");
+    expect(within(codex).getByRole("button", { name: "Actualizar" })).toHaveClass("primary");
+    expect(within(codex).getByRole("button", { name: "Diagnosticar" })).not.toHaveClass("primary");
+    const revert = within(codex).getByRole("button", { name: "Revertir" });
+    expect(revert).toHaveClass("danger");
+    expect(revert).not.toHaveClass("primary");
+
+    await userEvent.click(revert);
+    const review = await screen.findByRole("region", { name: "Plan para OpenAI Codex" });
+    expect(review).toHaveClass("risk");
+    expect(within(review).getByText(/reemplaza el perfil actual por la instalación anterior/)).toBeInTheDocument();
+    expect(within(review).getByRole("button", { name: "Confirmar y aplicar" })).toHaveClass("danger");
+    expect(api.apply).not.toHaveBeenCalled();
+  });
+
   it("prepara el plan con el preset elegido y no aplica sin confirmar", async () => {
     const api = profileApi();
     render(<ProfileView api={api} />);
