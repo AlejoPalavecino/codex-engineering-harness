@@ -4,8 +4,10 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"path"
 	"regexp"
 	"sort"
+	"strings"
 )
 
 // TraceItem is an epic or a story read from a document's frontmatter
@@ -144,11 +146,106 @@ func IndexDocs(ctx context.Context, root string, requirements map[string]bool) (
 			check(it, storyID, "US-###")
 		}
 	}
-	sort.SliceStable(idx.Problems, func(i, j int) bool {
-		if idx.Problems[i].Path != idx.Problems[j].Path {
-			return idx.Problems[i].Path < idx.Problems[j].Path
-		}
-		return idx.Problems[i].Message < idx.Problems[j].Message
-	})
+	sortProblems(idx.Problems)
 	return idx, nil
+}
+
+// sortProblems orders problems by path, then ID, then message.
+func sortProblems(ps []TraceProblem) {
+	sort.SliceStable(ps, func(i, j int) bool {
+		if ps[i].Path != ps[j].Path {
+			return ps[i].Path < ps[j].Path
+		}
+		if ps[i].ID != ps[j].ID {
+			return ps[i].ID < ps[j].ID
+		}
+		return ps[i].Message < ps[j].Message
+	})
+}
+
+// TraceBoard is one board of odd/tasks. Traced is false for a board without
+// Trace mode, which contributes tasks but no requirements.
+type TraceBoard struct {
+	Name   string `json:"name"`
+	Path   string `json:"path"`
+	Title  string `json:"title"`
+	Traced bool   `json:"traced"`
+}
+
+// TraceRequirement is a board requirement with its qualified ID
+// (<tablero>#REQ-###) and the text or link of its definition.
+type TraceRequirement struct {
+	ID    string `json:"id"`
+	Board string `json:"board"`
+	Text  string `json:"text"`
+}
+
+// TraceTask is a board task with its qualified ID and the qualified IDs of
+// the requirements it links.
+type TraceTask struct {
+	ID           string   `json:"id"`
+	Board        string   `json:"board"`
+	Path         string   `json:"path"`
+	Title        string   `json:"title"`
+	State        string   `json:"state"`
+	Requirements []string `json:"requirements,omitempty"`
+}
+
+// TraceGraph is the traceability of a project: epics and stories from the
+// documents, requirements and tasks from the boards, and every problem.
+type TraceGraph struct {
+	DocIndex
+	Boards       []TraceBoard       `json:"boards"`
+	Requirements []TraceRequirement `json:"requirements"`
+	Tasks        []TraceTask        `json:"tasks"`
+}
+
+// BuildTrace reads the project's boards and documents and links them by
+// qualified ID. Only reads; a board that cannot be read is a problem.
+func BuildTrace(ctx context.Context, root string) (TraceGraph, error) {
+	boards, err := ListBoards(ctx, root)
+	if err != nil {
+		return TraceGraph{}, err
+	}
+	g := TraceGraph{Boards: []TraceBoard{}, Requirements: []TraceRequirement{}, Tasks: []TraceTask{}}
+	var problems []TraceProblem
+	known := map[string]bool{}
+	for _, b := range boards {
+		name := strings.TrimSuffix(path.Base(b.Path), path.Ext(b.Path))
+		traced := b.TraceMode != ""
+		g.Boards = append(g.Boards, TraceBoard{Name: name, Path: b.Path, Title: b.Title, Traced: traced})
+		if b.Error != "" {
+			problems = append(problems, TraceProblem{Path: b.Path, Message: "no se pudo leer el tablero"})
+			continue
+		}
+		local := map[string]bool{}
+		if traced {
+			for _, r := range b.Requirements {
+				id := name + "#" + r.ID
+				local[r.ID], known[id] = true, true
+				g.Requirements = append(g.Requirements, TraceRequirement{ID: id, Board: name, Text: r.Text})
+			}
+		}
+		for _, t := range b.Tasks {
+			task := TraceTask{ID: name + "#" + t.ID, Board: name, Path: b.Path, Title: t.Title, State: t.State}
+			if traced {
+				for _, req := range t.Requirements {
+					if !local[req] {
+						problems = append(problems, TraceProblem{Path: b.Path, ID: task.ID, Message: "requisito no definido en el tablero: " + req})
+						continue
+					}
+					task.Requirements = append(task.Requirements, name+"#"+req)
+				}
+			}
+			g.Tasks = append(g.Tasks, task)
+		}
+	}
+	idx, err := IndexDocs(ctx, root, known)
+	if err != nil {
+		return TraceGraph{}, err
+	}
+	g.DocIndex = idx
+	g.Problems = append(g.Problems, problems...)
+	sortProblems(g.Problems)
+	return g, nil
 }

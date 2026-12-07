@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -53,12 +54,65 @@ func TestParseBoardReadsTasksAndCounts(t *testing.T) {
 		t.Fatalf("tareas = %d, quiero 3", len(b.Tasks))
 	}
 	want := BoardTask{ID: "TASK-002", Title: "Cancelar", State: "IN_PROGRESS", DependsOn: "TASK-001", Owner: "chuli_worker", Acceptance: "Se cancela una reserva propia.", Evidence: "none", Blocker: "none"}
-	if b.Tasks[1] != want {
+	if !reflect.DeepEqual(b.Tasks[1], want) {
 		t.Fatalf("TASK-002 = %+v\nquiero %+v", b.Tasks[1], want)
 	}
 	// CANCELLED does not count as active.
 	if b.Done != 1 || b.Active != 2 {
 		t.Fatalf("conteo = %d/%d, quiero 1/2", b.Done, b.Active)
+	}
+}
+
+const tracedBoard = `# Feature: Reservas
+
+- **Spec:** docs/spec.md
+- **Approval:** approved
+- **Trace mode:** requirements-v1
+
+## Especificacion
+
+- **REQ-001:** docs/spec.md#req-001--reservar
+- **REQ-002:** Cancelar una reserva propia
+
+### TASK-001 — Reservar un turno
+- **State:** DONE
+- **Depends on:** none
+- **Owner:** chuli_worker
+- **Requirements:** REQ-001, REQ-002
+- **Acceptance:** Se reserva un turno libre.
+- **Evidence:** none
+- **Blocker:** none
+
+### TASK-002 — Sin requisitos
+- **State:** PLANNED
+- **Depends on:** none
+- **Owner:** chuli_worker
+- **Acceptance:** Algo.
+- **Evidence:** none
+- **Blocker:** none
+`
+
+// v3.1 REQ-002: a board with Trace mode exposes its requirements and the
+// requirements each task lists.
+func TestParseBoardReadsTraceability(t *testing.T) {
+	b := ParseBoard("odd/tasks/reservas.md", strings.ReplaceAll(tracedBoard, "\n", "\r\n"))
+	if b.TraceMode != "requirements-v1" {
+		t.Fatalf("traceMode = %q", b.TraceMode)
+	}
+	wantReqs := []BoardRequirement{{ID: "REQ-001", Text: "docs/spec.md#req-001--reservar"}, {ID: "REQ-002", Text: "Cancelar una reserva propia"}}
+	if !reflect.DeepEqual(b.Requirements, wantReqs) {
+		t.Fatalf("requisitos = %+v", b.Requirements)
+	}
+	if got := b.Tasks[0].Requirements; !reflect.DeepEqual(got, []string{"REQ-001", "REQ-002"}) {
+		t.Fatalf("TASK-001 requirements = %#v", got)
+	}
+	if b.Tasks[1].Requirements != nil {
+		t.Fatalf("TASK-002 requirements = %#v", b.Tasks[1].Requirements)
+	}
+
+	plain := ParseBoard("odd/tasks/legado.md", sampleBoard)
+	if plain.TraceMode != "" || plain.Requirements != nil {
+		t.Fatalf("tablero sin trazabilidad = %+v", plain)
 	}
 }
 
