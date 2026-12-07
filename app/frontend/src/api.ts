@@ -153,6 +153,125 @@ export const githubApi: GitHubApi = {
   openExternal: (url) => Call.ByName(`${docsService}.OpenExternal`, url),
 };
 
+/** An epic or a story read from a document's frontmatter (v3.1 REQ-001). */
+export interface TraceItem {
+  id: string;
+  type: string;
+  title: string;
+  status: string;
+  path: string;
+  epic: string;
+  requirements: string[];
+}
+
+export interface TraceProblem {
+  path: string;
+  id: string;
+  message: string;
+}
+
+export interface TraceBoard {
+  name: string;
+  path: string;
+  title: string;
+  traced: boolean;
+}
+
+/** IDs are qualified by board: "<board>#REQ-001". */
+export interface TraceRequirement {
+  id: string;
+  board: string;
+  text: string;
+}
+
+export interface TraceCase {
+  name: string;
+  kind: string;
+  status: string;
+}
+
+/** Never "current" unless the profile's validator confirmed it (REQ-004). */
+export interface TraceEvidence {
+  status: "none" | "current" | "stale" | "unchecked";
+  cause?: string;
+  cases?: TraceCase[];
+}
+
+export interface TraceTask {
+  id: string;
+  board: string;
+  path: string;
+  title: string;
+  state: string;
+  requirements: string[];
+  evidence: TraceEvidence;
+}
+
+export interface TraceGraph {
+  epics: TraceItem[];
+  stories: TraceItem[];
+  problems: TraceProblem[];
+  boards: TraceBoard[];
+  requirements: TraceRequirement[];
+  tasks: TraceTask[];
+}
+
+export interface TracePullRequest {
+  number: number;
+  title: string;
+  state: string;
+  url: string;
+  mergedAt?: string;
+  tasks: string[];
+  requirements: string[];
+}
+
+export interface TracePRs {
+  repo: string;
+  read: number;
+  limit: number;
+  pullRequests: TracePullRequest[];
+  problems: TraceProblem[];
+  problem: GitHubProblem | null;
+}
+
+export interface TraceApi {
+  graph(projectId: string): Promise<TraceGraph>;
+  pullRequests(projectId: string): Promise<TracePRs>;
+  openExternal(url: string): Promise<void>;
+}
+
+// Go sends empty slices as null and omits empty optional fields.
+const items = (list: TraceItem[] | null) => (list ?? []).map((i) => ({ ...i, epic: i.epic ?? "", requirements: i.requirements ?? [] }));
+
+export function normalizeGraph(g: TraceGraph): TraceGraph {
+  return {
+    epics: items(g.epics),
+    stories: items(g.stories),
+    problems: g.problems ?? [],
+    boards: g.boards ?? [],
+    requirements: g.requirements ?? [],
+    tasks: (g.tasks ?? []).map((t) => ({ ...t, requirements: t.requirements ?? [] })),
+  };
+}
+
+export function normalizePRs(p: TracePRs): TracePRs {
+  return {
+    ...p,
+    pullRequests: (p.pullRequests ?? []).map((pr) => ({ ...pr, tasks: pr.tasks ?? [], requirements: pr.requirements ?? [] })),
+    problems: p.problems ?? [],
+    problem: p.problem ?? null,
+  };
+}
+
+const traceService = "main.TraceService";
+
+export const traceApi: TraceApi = {
+  graph: async (projectId) => normalizeGraph(await Call.ByName(`${traceService}.Graph`, projectId)),
+  pullRequests: async (projectId) => normalizePRs(await Call.ByName(`${traceService}.PullRequests`, projectId)),
+  openExternal: (url) => Call.ByName(`${docsService}.OpenExternal`, url),
+};
+
 export interface ProfilePreset {
   id: string;
   name: string;

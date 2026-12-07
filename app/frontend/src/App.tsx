@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
-import { errorMessage, type DocsApi, type GitHubApi, type ProfileApi, type Project, type ProjectsApi, type TaskboardsApi } from "./api";
+import { errorMessage, type DocsApi, type GitHubApi, type ProfileApi, type Project, type ProjectsApi, type TaskboardsApi, type TraceApi } from "./api";
 import { DocsView } from "./Docs";
 import { GitHubView } from "./GitHub";
 import { ProfileView } from "./Profile";
 import { TaskboardsView } from "./Taskboards";
+import { TraceView } from "./Trace";
 
 interface Props {
   api: ProjectsApi;
@@ -11,16 +12,18 @@ interface Props {
   boardsApi?: TaskboardsApi;
   githubApi?: GitHubApi;
   profileApi?: ProfileApi;
+  traceApi?: TraceApi;
 }
 
-type View = "docs" | "boards" | "github";
+type View = "docs" | "boards" | "github" | "trace";
 const allViews: { id: View; label: string }[] = [
   { id: "docs", label: "Documentos" },
   { id: "boards", label: "Tableros" },
   { id: "github", label: "GitHub" },
+  { id: "trace", label: "Trazabilidad" },
 ];
 
-export function App({ api, docsApi, boardsApi, githubApi, profileApi }: Props) {
+export function App({ api, docsApi, boardsApi, githubApi, profileApi, traceApi }: Props) {
   const [projects, setProjects] = useState<Project[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [pendingRemove, setPendingRemove] = useState<string | null>(null);
@@ -34,12 +37,19 @@ export function App({ api, docsApi, boardsApi, githubApi, profileApi }: Props) {
   // Once opened, the profile view stays mounted: leaving it while a change is
   // being applied must not lose that state or re-enable its actions.
   const [profileOpened, setProfileOpened] = useState(false);
-  const tabRefs = useRef<Record<View, HTMLButtonElement | null>>({ docs: null, boards: null, github: null });
+  // Board to bring into view when Tableros opens from Trazabilidad.
+  const [boardFocus, setBoardFocus] = useState<string | null>(null);
+  const tabRefs = useRef<Record<View, HTMLButtonElement | null>>({ docs: null, boards: null, github: null, trace: null });
   // Only the views whose API is available get a tab.
-  const views = useMemo(
-    () => allViews.filter((v) => v.id === "docs" || (v.id === "boards" ? boardsApi : githubApi)),
-    [boardsApi, githubApi],
-  );
+  const views = useMemo(() => {
+    const available: Record<View, unknown> = { docs: true, boards: boardsApi, github: githubApi, trace: traceApi };
+    return allViews.filter((v) => available[v.id]);
+  }, [boardsApi, githubApi, traceApi]);
+
+  function selectView(v: View) {
+    setView(v);
+    setBoardFocus(null);
+  }
 
   // Tabs follow the ARIA pattern: arrows (and Home/End) move and select.
   function onTabKey(e: KeyboardEvent) {
@@ -52,7 +62,7 @@ export function App({ api, docsApi, boardsApi, githubApi, profileApi }: Props) {
       : -1;
     if (next < 0) return;
     e.preventDefault();
-    setView(views[next].id);
+    selectView(views[next].id);
     tabRefs.current[views[next].id]?.focus();
   }
 
@@ -223,7 +233,7 @@ export function App({ api, docsApi, boardsApi, githubApi, profileApi }: Props) {
                     aria-selected={view === v.id}
                     aria-controls="project-view"
                     tabIndex={view === v.id ? 0 : -1}
-                    onClick={() => setView(v.id)}
+                    onClick={() => selectView(v.id)}
                   >
                     {v.label}
                   </button>
@@ -240,9 +250,23 @@ export function App({ api, docsApi, boardsApi, githubApi, profileApi }: Props) {
                 aria-labelledby={views.length > 1 ? `tab-${view}` : undefined}
               >
                 {view === "boards" && boardsApi ? (
-                  <TaskboardsView api={boardsApi} projectId={selected.id} />
+                  <TaskboardsView api={boardsApi} projectId={selected.id} focus={boardFocus ?? undefined} />
                 ) : view === "github" && githubApi ? (
                   <GitHubView api={githubApi} projectId={selected.id} />
+                ) : view === "trace" && traceApi ? (
+                  <TraceView
+                    api={traceApi}
+                    projectId={selected.id}
+                    onOpenDoc={(path) => {
+                      // DocsView reads the document to restore when it mounts.
+                      rememberDoc(selected.id, path);
+                      setView("docs");
+                    }}
+                    onOpenBoard={(path) => {
+                      setBoardFocus(path);
+                      setView("boards");
+                    }}
+                  />
                 ) : (
                   docsApi && (
                     <DocsView

@@ -1,0 +1,181 @@
+import { act, render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { describe, expect, it, vi } from "vitest";
+import { App } from "./App";
+import { TraceView, conventionUrl } from "./Trace";
+import { normalizeGraph, type Board, type DocsApi, type ProjectsApi, type TaskboardsApi, type TraceApi, type TraceGraph, type TracePRs } from "./api";
+
+const graph = (): TraceGraph => ({
+  epics: [{ id: "EP-001", type: "epic", title: "Reservas", status: "ready", path: "docs/product/epics/ep-001.md", epic: "", requirements: [] }],
+  stories: [
+    { id: "US-001", type: "story", title: "Reservar turno", status: "in_progress", path: "docs/product/stories/us-001.md", epic: "EP-001", requirements: ["demo#REQ-001"] },
+  ],
+  problems: [],
+  boards: [
+    { name: "demo", path: "odd/tasks/demo.md", title: "Feature: Demo", traced: true },
+    { name: "legacy", path: "odd/tasks/legacy.md", title: "Legado", traced: false },
+  ],
+  requirements: [
+    { id: "demo#REQ-001", board: "demo", text: "Reservar un turno" },
+    { id: "demo#REQ-002", board: "demo", text: "Cancelar un turno" },
+  ],
+  tasks: [
+    {
+      id: "demo#TASK-001",
+      board: "demo",
+      path: "odd/tasks/demo.md",
+      title: "Reservar",
+      state: "DONE",
+      requirements: ["demo#REQ-001"],
+      evidence: { status: "current", cases: [{ name: "api", kind: "test", status: "passed" }] },
+    },
+    { id: "demo#TASK-002", board: "demo", path: "odd/tasks/demo.md", title: "Cancelar", state: "READY", requirements: ["demo#REQ-002"], evidence: { status: "none" } },
+    { id: "legacy#TASK-001", board: "legacy", path: "odd/tasks/legacy.md", title: "Viejo", state: "DONE", requirements: [], evidence: { status: "stale", cause: "la huella cambió" } },
+  ],
+});
+
+const prs = (extra: Partial<TracePRs> = {}): TracePRs => ({
+  repo: "o/r",
+  read: 3,
+  limit: 200,
+  pullRequests: [{ number: 12, title: "feat: reservar", state: "MERGED", url: "https://github.com/o/r/pull/12", tasks: ["demo#TASK-001"], requirements: [] }],
+  problems: [],
+  problem: null,
+  ...extra,
+});
+
+function traceApi(g: TraceGraph = graph(), p: TracePRs = prs()): TraceApi {
+  return { graph: vi.fn(async () => g), pullRequests: vi.fn(async () => p), openExternal: vi.fn(async () => {}) };
+}
+
+/** The tree item that holds keyboard focus. */
+function focusedItem() {
+  return (document.activeElement as HTMLElement | null)?.closest('[role="treeitem"]');
+}
+
+const item = (name: RegExp) => screen.getByRole("treeitem", { name });
+
+describe("TraceView (v3.1 REQ-005)", () => {
+  it("arma épica → historia → requisito → tarea → PR y deja abierto sólo el primer nivel", async () => {
+    render(<TraceView api={traceApi()} projectId="p1" onOpenDoc={vi.fn()} onOpenBoard={vi.fn()} />);
+    const tree = await screen.findByRole("tree", { name: "Trazabilidad" });
+    const roots = within(tree).getAllByRole("treeitem").filter((el) => el.getAttribute("aria-level") === "1");
+    expect(roots.map((el) => el.getAttribute("aria-label")?.split(" · ")[0])).toEqual(["EP-001 Reservas", "Requisitos sin historia", "Tareas sin requisito"]);
+    expect(item(/^EP-001 Reservas/)).toHaveAttribute("aria-expanded", "true");
+    expect(item(/^US-001 Reservar turno · in_progress/)).toHaveAttribute("aria-level", "2");
+    expect(item(/^US-001/)).toHaveAttribute("aria-expanded", "false");
+    expect(screen.queryByRole("treeitem", { name: /^demo#REQ-001/ })).not.toBeInTheDocument();
+    expect(await screen.findByText(/3 PRs leídos \(tope 200\); 1 con sección de trazabilidad/)).toBeInTheDocument();
+  });
+
+  it("se recorre con flechas, Home y End, y pliega con la flecha izquierda", async () => {
+    render(<TraceView api={traceApi()} projectId="p1" onOpenDoc={vi.fn()} onOpenBoard={vi.fn()} />);
+    await screen.findByText(/PRs leídos/);
+    await userEvent.tab();
+    expect(focusedItem()).toBe(item(/^EP-001/));
+    await userEvent.keyboard("{ArrowDown}");
+    expect(focusedItem()).toBe(item(/^US-001/));
+    await userEvent.keyboard("{ArrowRight}");
+    expect(item(/^US-001/)).toHaveAttribute("aria-expanded", "true");
+    await userEvent.keyboard("{ArrowRight}{ArrowRight}{ArrowRight}");
+    const task = item(/^demo#TASK-001 Reservar · DONE · evidencia vigente · casos: api passed/);
+    expect(focusedItem()).toBe(task);
+    expect(task).toHaveAttribute("aria-level", "4");
+    await userEvent.keyboard("{ArrowRight}{ArrowRight}");
+    expect(focusedItem()).toBe(item(/^#12 feat: reservar · MERGED/));
+    await userEvent.keyboard("{ArrowLeft}");
+    expect(focusedItem()).toBe(task);
+    await userEvent.keyboard("{ArrowLeft}");
+    expect(task).toHaveAttribute("aria-expanded", "false");
+    await userEvent.keyboard("{End}");
+    // The last visible row: groups start open, so it is the board inside the last one.
+    expect(focusedItem()).toBe(item(/^Legado/));
+    await userEvent.keyboard("{Home}");
+    expect(focusedItem()).toBe(item(/^EP-001/));
+    // Only one row is in the tab order (roving tabindex).
+    expect(screen.getByRole("tree").querySelectorAll('[tabindex="0"]')).toHaveLength(1);
+    expect(document.activeElement).toHaveAttribute("role", "treeitem");
+  });
+
+  it("agrupa por tablero lo que no tiene historia o requisito y marca el tablero sin trazabilidad", async () => {
+    render(<TraceView api={traceApi()} projectId="p1" onOpenDoc={vi.fn()} onOpenBoard={vi.fn()} />);
+    await screen.findByRole("tree");
+    await userEvent.click(screen.getByText("Feature: Demo"));
+    expect(item(/^demo#REQ-002 · Cancelar un turno/)).toHaveAttribute("aria-level", "3");
+    await userEvent.click(screen.getByText("Legado"));
+    expect(item(/^Legado · odd\/tasks\/legacy.md · tablero sin trazabilidad/)).toBeInTheDocument();
+    expect(item(/^legacy#TASK-001 Viejo · DONE · evidencia desactualizada \(la huella cambió\)/)).toBeInTheDocument();
+  });
+
+  it("épica e historia abren su documento, la tarea su tablero y el PR el navegador", async () => {
+    const api = traceApi();
+    const onOpenDoc = vi.fn();
+    const onOpenBoard = vi.fn();
+    render(<TraceView api={api} projectId="p1" onOpenDoc={onOpenDoc} onOpenBoard={onOpenBoard} />);
+    await screen.findByText(/PRs leídos/);
+    await userEvent.click(screen.getByText("EP-001 Reservas"));
+    expect(onOpenDoc).toHaveBeenCalledWith("docs/product/epics/ep-001.md");
+    await userEvent.keyboard("{ArrowDown}{Enter}");
+    expect(onOpenDoc).toHaveBeenLastCalledWith("docs/product/stories/us-001.md");
+    await userEvent.keyboard("{ArrowRight}{ArrowRight}{ArrowRight}{ArrowRight}");
+    await userEvent.keyboard("{Enter}");
+    expect(onOpenBoard).toHaveBeenCalledWith("odd/tasks/demo.md");
+    await userEvent.keyboard("{ArrowRight}{ArrowRight}");
+    await userEvent.click(screen.getByText("#12 feat: reservar"));
+    expect(api.openExternal).toHaveBeenCalledWith("https://github.com/o/r/pull/12");
+  });
+
+  it("sin gh muestra la causa y la solución, y el árbol sigue sin PRs", async () => {
+    const problem = { kind: "gh-missing" as const, message: "No se encontró gh.", hint: "Instalá GitHub CLI.", detail: "" };
+    render(<TraceView api={traceApi(graph(), prs({ problem, pullRequests: [], read: 0 }))} projectId="p1" onOpenDoc={vi.fn()} onOpenBoard={vi.fn()} />);
+    const status = await screen.findByRole("status");
+    expect(status).toHaveTextContent("No se encontró gh. Sin PRs vinculados.");
+    expect(status).toHaveTextContent("Instalá GitHub CLI.");
+    expect(screen.getByRole("tree", { name: "Trazabilidad" })).toBeInTheDocument();
+  });
+
+  it("un proyecto sin épicas, historias ni tableros con trazabilidad explica la convención", async () => {
+    const empty = normalizeGraph({ epics: null, stories: null, problems: null, boards: [{ name: "x", path: "odd/tasks/x.md", title: "X", traced: false }], requirements: null, tasks: null } as unknown as TraceGraph);
+    const api = traceApi(empty);
+    render(<TraceView api={api} projectId="p1" onOpenDoc={vi.fn()} onOpenBoard={vi.fn()} />);
+    expect(await screen.findByRole("heading", { name: "Este proyecto todavía no tiene trazabilidad" })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Ver la convención" }));
+    expect(api.openExternal).toHaveBeenCalledWith(conventionUrl);
+    expect(conventionUrl).toMatch(/^https:\/\//);
+  });
+});
+
+describe("App · pestaña Trazabilidad", () => {
+  const project = { id: "p1", name: "demo", path: "/repos/demo", available: true };
+  const projects: ProjectsApi = { list: vi.fn(async () => [project]), add: vi.fn(), remove: vi.fn(), pickFolder: vi.fn() };
+  const docs: DocsApi = {
+    list: vi.fn(async () => [
+      { path: "README.md", dir: "", name: "README.md" },
+      { path: "docs/product/epics/ep-001.md", dir: "docs/product/epics", name: "ep-001.md" },
+    ]),
+    read: vi.fn(async (_id: string, path: string) => ({ path, meta: null, body: path === "README.md" ? "# Inicio" : "# Épica de reservas" })),
+    openExternal: vi.fn(),
+  };
+  const board: Board = { path: "odd/tasks/demo.md", title: "Feature: Demo", approval: "approved", done: 1, active: 2, tasks: [], error: "" };
+  const boards: TaskboardsApi = { list: vi.fn(async () => [board]), check: vi.fn(async () => ({ status: "valid" as const, output: "", cause: "", profile: "Claude Code" })) };
+
+  it("abre el documento de la épica en Documentos y el tablero de la tarea en Tableros", async () => {
+    render(<App api={projects} docsApi={docs} boardsApi={boards} traceApi={traceApi()} />);
+    await userEvent.click(await screen.findByRole("tab", { name: "Trazabilidad" }));
+    await userEvent.click(await screen.findByText("EP-001 Reservas"));
+    expect(screen.getByRole("tab", { name: "Documentos" })).toHaveAttribute("aria-selected", "true");
+    expect(await screen.findByRole("heading", { name: "Épica de reservas" })).toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole("tab", { name: "Trazabilidad" }));
+    await screen.findByRole("tree");
+    // The chevron only folds; the row itself would open the story.
+    await userEvent.click(item(/^US-001/).querySelector(".chevron")!);
+    await userEvent.click(item(/^demo#REQ-001/).querySelector(".chevron")!);
+    act(() => (screen.getByText("demo#TASK-001 Reservar").closest('[role="treeitem"]') as HTMLElement).focus());
+    await userEvent.keyboard("{Enter}");
+    expect(screen.getByRole("tab", { name: "Tableros" })).toHaveAttribute("aria-selected", "true");
+    const card = await screen.findByRole("article", { name: "Feature: Demo" });
+    expect(card).toHaveFocus();
+    expect(within(card).getByText("Tareas (0)").closest("details")).toHaveAttribute("open");
+  });
+});

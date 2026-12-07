@@ -1,9 +1,11 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { errorMessage, type Board, type BoardTask, type TaskboardsApi, type Validity } from "./api";
 
 interface Props {
   api: TaskboardsApi;
   projectId: string;
+  /** Path of a board to open and bring into view (from Trazabilidad). */
+  focus?: string;
 }
 
 function ValidityLine({ validity }: { validity: Validity | undefined }) {
@@ -93,10 +95,16 @@ function Progress({ title, done, active }: { title: string; done: number; active
   );
 }
 
-function BoardCard({ board, validity }: { board: Board; validity: Validity | undefined }) {
+function BoardCard({ board, validity, focused }: { board: Board; validity: Validity | undefined; focused: boolean }) {
   const title = board.title || board.path;
+  const ref = useRef<HTMLElement>(null);
+  useEffect(() => {
+    if (!focused) return;
+    ref.current?.scrollIntoView?.({ block: "start" });
+    ref.current?.focus();
+  }, [focused]);
   return (
-    <article className="board" aria-label={title}>
+    <article ref={ref} className="board" aria-label={title} tabIndex={focused ? -1 : undefined}>
       <header>
         <h2>{title}</h2>
         <p className="path">{board.path}</p>
@@ -109,7 +117,7 @@ function BoardCard({ board, validity }: { board: Board; validity: Validity | und
       {board.error ? (
         <p className="alert">No se pudo leer: {board.error}</p>
       ) : (
-        <details>
+        <details open={focused || undefined}>
           <summary>Tareas ({board.tasks.length})</summary>
           <ul className="board-tasks">
             {board.tasks.map((t) => (
@@ -122,7 +130,7 @@ function BoardCard({ board, validity }: { board: Board; validity: Validity | und
   );
 }
 
-export function TaskboardsView({ api, projectId }: Props) {
+export function TaskboardsView({ api, projectId, focus }: Props) {
   const [boards, setBoards] = useState<Board[] | null>(null);
   const [validity, setValidity] = useState<Record<string, Validity>>({});
   const [error, setError] = useState<string | null>(null);
@@ -173,7 +181,7 @@ export function TaskboardsView({ api, projectId }: Props) {
         </button>
       </div>
       {boards.map((b) => (
-        <BoardCard key={b.path} board={b} validity={validity[b.path]} />
+        <BoardCard key={b.path} board={b} validity={validity[b.path]} focused={b.path === focus} />
       ))}
     </div>
   );

@@ -26,7 +26,7 @@
 - **Issue:** #95 (`status:approved`).
 - **Rama:** `feat/app-v3.1-trace` desde `main`. El primer PR lleva las decisiones de §6.4, el corte de v3.1, esta especificación, este tablero y TASK-001.
 - **Estrategia:** PRs encadenados por tarea, de unas 400 líneas de autoría.
-- **TASK-005 en tres PRs:** (1) servicio `TraceService` y validación de tableros en paralelo; (2) pestaña con árbol navegable con teclado, navegación y estado vacío; (3) panel de huecos, filtro y actualización automática. La tarea pasa a DONE en el tercero. Su `Scope` suma `trace.go` (el grafo real tardaba 4,8 s contra los 2 s de la spec), `main.go` (registro del servicio) y `Taskboards.tsx` (abrir un tablero desde la pestaña).
+- **TASK-005 en tres PRs:** (1) servicio `TraceService` y validación de tableros en paralelo; (2) pestaña con árbol navegable con teclado, navegación y estado vacío; (3) panel de huecos, filtro y actualización automática. La tarea pasa a DONE en el tercero. Su `Scope` suma `trace.go` (el grafo real tardaba 4,8 s contra los 2 s de la spec), `main.go` y `main.tsx` (registro del servicio y de su API) y `Taskboards.tsx` (abrir un tablero desde la pestaña).
 
 ## Tasks
 
@@ -97,7 +97,7 @@
 - **Risk:** standard
 - **Verification:** {"ui-tree":{"kind":"test","target":"app/frontend/src/trace.test.tsx (árbol, teclado, filtro sin acentos, navegación, huecos, estado vacío)"},"services":{"kind":"test","target":"app/services_test.go (TraceService en el inventario)"},"app-run":{"kind":"review","target":"Ejecución real sobre un fixture y sobre este repositorio con checklist por criterio"}}
 - **Acceptance:** La pestaña muestra épica → historia → requisito → tarea con PRs y evidencia; el panel de huecos cuenta y lleva a cada caso; épica o historia abre Documentos, tarea abre Tableros, PR abre el navegador; el árbol se recorre con flechas; un proyecto sin datos muestra el estado vacío con la convención.
-- **Scope:** ["internal/app/trace.go", "app/main.go", "app/services.go", "app/services_test.go", "app/frontend/src/api.ts", "app/frontend/src/App.tsx", "app/frontend/src/App.css", "app/frontend/src/Taskboards.tsx", "app/frontend/src/Trace.tsx", "app/frontend/src/trace.test.tsx"]
+- **Scope:** ["internal/app/trace.go", "app/main.go", "app/services.go", "app/services_test.go", "app/frontend/src/api.ts", "app/frontend/src/main.tsx", "app/frontend/src/App.tsx", "app/frontend/src/App.css", "app/frontend/src/Taskboards.tsx", "app/frontend/src/Trace.tsx", "app/frontend/src/trace.test.tsx"]
 - **Evidence:** none
 - **Blocker:** none
 
