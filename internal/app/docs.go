@@ -42,6 +42,9 @@ type DocMeta struct {
 	Type   string `json:"type"`
 	Title  string `json:"title"`
 	Status string `json:"status"`
+	// Epic and Requirements feed the traceability graph (v3.1 REQ-001).
+	Epic         string   `json:"epic,omitempty"`
+	Requirements []string `json:"requirements,omitempty"`
 }
 
 // Doc is a markdown document split into optional metadata and body.
@@ -158,8 +161,10 @@ func hasExcludedSegment(rel string) bool {
 	return false
 }
 
-// splitFrontmatter separates a leading "---" YAML block. Only the scalar
-// fields of DocMeta are read; anything else is ignored.
+// splitFrontmatter separates a leading "---" YAML block. Only the fields of
+// DocMeta are read: scalars, plus requirements as an inline ([a, b]) or block
+// (- a) list. Anything else is ignored; there is no general YAML parser, so
+// anchors, aliases and tags in untrusted content have no effect (v3.1 T1).
 func splitFrontmatter(text string) (*DocMeta, string) {
 	if !strings.HasPrefix(text, "---\n") {
 		return nil, text
@@ -176,13 +181,33 @@ func splitFrontmatter(text string) (*DocMeta, string) {
 		return nil, text
 	}
 	var meta DocMeta
+	inList := false // reading the block list under "requirements:"
 	for _, line := range strings.Split(block, "\n") {
+		trimmed := strings.TrimSpace(line)
+		if inList {
+			if item, ok := strings.CutPrefix(trimmed, "-"); ok && (item == "" || item[0] == ' ' || item[0] == '\t') {
+				if v := stripYAMLScalar(item); v != "" {
+					meta.Requirements = append(meta.Requirements, v)
+				}
+				continue
+			}
+			if trimmed == "" || strings.HasPrefix(trimmed, "#") {
+				continue
+			}
+			inList = false
+		}
 		key, value, ok := strings.Cut(line, ":")
 		if !ok || strings.HasPrefix(line, " ") || strings.HasPrefix(line, "\t") {
 			continue
 		}
+		key = strings.TrimSpace(key)
+		if key == "requirements" {
+			list, block := parseYAMLList(value)
+			meta.Requirements, inList = list, block
+			continue
+		}
 		value = stripYAMLScalar(value)
-		switch strings.TrimSpace(key) {
+		switch key {
 		case "id":
 			meta.ID = value
 		case "type":
@@ -191,18 +216,56 @@ func splitFrontmatter(text string) (*DocMeta, string) {
 			meta.Title = value
 		case "status":
 			meta.Status = value
+		case "epic":
+			meta.Epic = value
 		}
 	}
-	if meta == (DocMeta{}) {
+	// Without the card fields there is no card to show, as in v3.0; a document
+	// without type does not enter the traceability graph either.
+	if meta.ID == "" && meta.Type == "" && meta.Title == "" && meta.Status == "" {
 		return nil, body
 	}
 	return &meta, body
 }
 
+// parseYAMLList reads the value after "key:". An empty value starts a block
+// list (block is true); "[a, b]" is an inline list; any other scalar counts
+// as a one-item list.
+func parseYAMLList(value string) (items []string, block bool) {
+	v := strings.TrimSpace(value)
+	if !strings.HasPrefix(v, "\"") && !strings.HasPrefix(v, "'") {
+		if i := strings.Index(" "+v, " #"); i >= 0 {
+			v = strings.TrimSpace(v[:i])
+		}
+	}
+	if v == "" {
+		return nil, true
+	}
+	if strings.HasPrefix(v, "[") && strings.HasSuffix(v, "]") {
+		for _, part := range strings.Split(v[1:len(v)-1], ",") {
+			if item := stripYAMLScalar(part); item != "" {
+				items = append(items, item)
+			}
+		}
+		return items, false
+	}
+	if item := stripYAMLScalar(v); item != "" {
+		return []string{item}, false
+	}
+	return nil, false
+}
+
+// stripYAMLScalar trims a scalar value, unquoting it and dropping a trailing
+// " # comment" (also after a quoted value).
 func stripYAMLScalar(v string) string {
 	v = strings.TrimSpace(v)
-	if len(v) >= 2 && (v[0] == '"' && v[len(v)-1] == '"' || v[0] == '\'' && v[len(v)-1] == '\'') {
-		return v[1 : len(v)-1]
+	if len(v) >= 2 && (v[0] == '"' || v[0] == '\'') {
+		if end := strings.IndexByte(v[1:], v[0]); end >= 0 {
+			rest := strings.TrimSpace(v[end+2:])
+			if rest == "" || strings.HasPrefix(rest, "#") {
+				return v[1 : end+1]
+			}
+		}
 	}
 	if i := strings.Index(v, " #"); i >= 0 {
 		v = strings.TrimSpace(v[:i])

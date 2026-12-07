@@ -57,7 +57,7 @@ flowchart LR
 | Entrega | Resultado observable | Depende de |
 | --- | --- | --- |
 | **v3.0 · Visor** | Abrir varios proyectos, leer su documentación y tableros TTP renderizados, ver PRs e issues abiertos y administrar el perfil de Chuli desde la app. | Decisiones 6.1, 6.2 y 6.4 (aprobadas) |
-| **v3.1 · Trazabilidad y entornos** | Grafo épica → historia → requisito → tarea → PR → prueba → entorno; pipeline de promoción, niveles guiados y carril de hotfix. | Convención de documentos estable |
+| **v3.1 · Trazabilidad y entornos** | Dos cortes (decisión del 2026-12-07). **Corte 1 · Trazabilidad:** grafo épica → historia → requisito → tarea → PR → prueba ([especificación](chuli-app-v3.1.md)). **Corte 2 · Entornos:** pipeline de promoción, niveles guiados, carril de hotfix y el eslabón → entorno del grafo; requiere su propio relevamiento. | Convención de documentos (cerrada en 6.4) |
 | **v3.2 · Sesiones de agente** | Lanzar Codex, Claude Code o AGY en terminal embebida, un worktree por sesión. | v3.0 |
 | **v3.3 · Plan en vivo** | Ver el plan del agente, archivos tocados y decisiones pendientes en una bandeja común. | Adaptadores de eventos por cliente |
 | **Posterior** | Edición de documentos en la app; otros proveedores Git. | Demanda comprobada |
@@ -112,6 +112,19 @@ status: in_progress   # draft | ready | in_progress | done | cancelled
 ```
 
 Ubicación sugerida: `docs/product/{epics,stories,requirements}/`, `docs/adr/`, `docs/diagrams/`. Los tableros TTP siguen en `odd/tasks/` y enlazan requisitos por ID. Quedan por cerrar en la especificación de v3.0/v3.1 los detalles de la convención: tipos mínimos, campos obligatorios, cómo se vincula un PR (rama, título o cuerpo con IDs) y cómo se importa un proyecto que ya tiene documentación con otra forma. v3.0 solo necesita leer y renderizar; el grafo de trazabilidad que depende de esos detalles llega en v3.1.
+
+#### Detalles cerrados para v3.1 (2026-12-07)
+
+Relevamiento con la persona responsable; las cuatro decisiones eligen la opción recomendada.
+
+| Decisión | Elegida | Alternativas descartadas |
+| --- | --- | --- |
+| Tipos mínimos | **Épica, historia y requisito.** Las tareas siguen siendo los tableros TTP. ADR y diagrama quedan como tipos opcionales posteriores. | Los cinco tipos desde el inicio; solo requisitos y tareas. |
+| Identificador de requisito | **Calificado por tablero:** `<tablero>#REQ-###` (por ejemplo `chuli-app-visual#REQ-006`), donde `<tablero>` es el nombre de `odd/tasks/<tablero>.md`. Los requisitos se siguen definiendo en el tablero (`Trace mode: requirements-v1`); no se renumera nada. | `REQ-###` global (obliga a renumerar y a coordinar entre ramas: hoy `REQ-001` existe en 6 tableros); un archivo por requisito. |
+| Vínculo PR ↔ trabajo | **IDs en el cuerpo del PR:** una sección de trazabilidad en la plantilla del PR con tareas (`<tablero>#TASK-###`) y requisitos calificados; la app la lee de GitHub con `gh`. El vínculo con el issue sigue siendo `Refs`/`Closes #N`. | Campo `PR` en cada tarea (exige un commit después de abrir el PR); nombre de rama (frágil). |
+| Proyectos existentes | **Sin clasificar + propuesta:** los markdown sin frontmatter se muestran como «sin clasificar» y la app propone el frontmatter de cada uno; lo aplica la persona o un agente. La app no escribe en el proyecto. | Archivo de mapeo `.chuli/docs.yml`; exigir la migración antes de usar la trazabilidad. |
+
+Consecuencias para el ejemplo de arriba: en épicas e historias, `requirements` usa IDs calificados (`requirements: [reservas#REQ-021]`), y `docs/product/requirements/` deja de ser necesario porque los requisitos viven en los tableros. Los campos obligatorios y la validación se fijan en la especificación de v3.1.
 
 ## 7. Criterios de aceptación de v3.0 (borrador)
 
