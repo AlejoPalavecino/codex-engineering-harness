@@ -1,4 +1,4 @@
-import { render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { DocsView } from "./Docs";
@@ -118,6 +118,31 @@ describe("DocsView · lectura (REQ-003)", () => {
     const heading = screen.getByRole("heading", { name: "Uso" });
     expect(scrollIntoView).toHaveBeenCalled();
     expect(heading).toHaveFocus();
+  });
+
+  it("al final de un documento corto conserva marcada la sección elegida mientras siga visible", async () => {
+    const user = userEvent.setup();
+    Element.prototype.scrollIntoView = vi.fn();
+    render(<DocsView api={api(fixture)} projectId="p" renderMermaid={noMermaid} />);
+    const outline = await screen.findByRole("navigation", { name: "En este documento" });
+    const scroller = document.querySelector(".doc-view") as HTMLElement;
+    const at = (el: Element, top: number) =>
+      vi.spyOn(el, "getBoundingClientRect").mockReturnValue({ top, bottom: top + 20, left: 0, right: 0, width: 0, height: 20, x: 0, y: top, toJSON: () => ({}) });
+    at(scroller, 0).mockReturnValue({ top: 0, bottom: 600, left: 0, right: 0, width: 0, height: 600, x: 0, y: 0, toJSON: () => ({}) });
+    // The document cannot scroll further: «Uso» stays low in the pane, «Windows» passed the top.
+    at(screen.getByRole("heading", { name: "Instalación" }), -400);
+    at(screen.getByRole("heading", { name: "Windows" }), 40);
+    const uso = screen.getByRole("heading", { name: "Uso" });
+    const usoAt = at(uso, 300);
+
+    await user.click(within(outline).getByRole("button", { name: "Uso" }));
+    fireEvent.scroll(scroller);
+    expect(within(outline).getByRole("button", { name: "Uso" })).toHaveAttribute("aria-current", "location");
+
+    // Once the chosen section leaves the pane, the position decides again.
+    usoAt.mockReturnValue({ top: 900, bottom: 920, left: 0, right: 0, width: 0, height: 20, x: 0, y: 900, toJSON: () => ({}) });
+    fireEvent.scroll(scroller);
+    expect(within(outline).getByRole("button", { name: "Windows" })).toHaveAttribute("aria-current", "location");
   });
 
   it("sin al menos dos secciones no muestra índice", async () => {
