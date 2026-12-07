@@ -108,8 +108,9 @@ describe("DocsView · cambios en disco (REQ-005)", () => {
       const top = this.textContent === "Inicio" ? -400 : this.textContent === "Diseño" ? 40 + shift() : 900;
       return { top, bottom: top + 20, left: 0, right: 0, width: 0, height: 20, x: 0, y: top, toJSON() {} } as DOMRect;
     });
+    // The document pane scrolls, not the window.
     const scrollBy = vi.fn();
-    window.scrollBy = scrollBy as unknown as typeof window.scrollBy;
+    Element.prototype.scrollBy = scrollBy as unknown as typeof Element.prototype.scrollBy;
     render(<DocsView api={api} projectId="p1" renderMermaid={noMermaid} />);
     await screen.findByRole("heading", { name: "Diseño" });
 

@@ -1,10 +1,10 @@
-import { useEffect, useId, useState, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import ReactMarkdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
 import rehypeRaw from "rehype-raw";
 import rehypeSanitize from "rehype-sanitize";
 import rehypeHighlight from "rehype-highlight";
-import type { Element, Node, Text } from "hast";
+import type { Element, Node, Root, Text } from "hast";
 
 export type MermaidRenderer = (id: string, code: string) => Promise<{ svg: string }>;
 
@@ -13,7 +13,26 @@ let mermaidReady: Promise<typeof import("mermaid").default> | null = null;
 /** Renders with the real Mermaid library, loaded on first use, strict mode. */
 export const defaultMermaidRenderer: MermaidRenderer = async (id, code) => {
   mermaidReady ??= import("mermaid").then(({ default: mermaid }) => {
-    mermaid.initialize({ startOnLoad: false, securityLevel: "strict", theme: "dark" });
+    mermaid.initialize({
+      startOnLoad: false,
+      securityLevel: "strict",
+      theme: "base",
+      themeVariables: {
+        darkMode: true,
+        background: "#0c110d",
+        fontFamily: '"Cascadia Mono", "Cascadia Code", Consolas, ui-monospace, monospace',
+        primaryColor: "#18211a",
+        primaryTextColor: "#e6eee4",
+        primaryBorderColor: "#5fe07c",
+        secondaryColor: "#1f2a21",
+        tertiaryColor: "#121913",
+        lineColor: "#9aab98",
+        textColor: "#e6eee4",
+        noteBkgColor: "#2b2618",
+        noteTextColor: "#e9d8b4",
+        noteBorderColor: "#e9d8b4",
+      },
+    });
     return mermaid;
   });
   const mermaid = await mermaidReady;
@@ -32,31 +51,88 @@ interface Props {
   loadImage?: ImageLoader;
 }
 
+const CALLOUTS: Record<string, string> = {
+  note: "Nota",
+  tip: "Consejo",
+  important: "Importante",
+  warning: "Advertencia",
+  caution: "Precaución",
+};
+
 /**
- * Resolves a link found in docPath to a project-relative .md path, or null
- * when it is not a markdown document inside the project.
+ * Turns GitHub alerts ("> [!WARNING]") into titled callouts. Runs after
+ * sanitizing, so the classes it adds are the app's own.
  */
-export function resolveDocLink(docPath: string, href: string): string | null {
-  const target = href.split("#")[0].split("?")[0];
-  if (!target || target.startsWith("/") || /^[a-z][a-z0-9+.-]*:/i.test(target)) return null;
-  if (!/\.md$/i.test(target)) return null;
-  let decoded: string;
-  try {
-    decoded = decodeURIComponent(target);
-  } catch {
-    return null; // malformed percent-encoding in untrusted content
-  }
-  const parts = docPath.split("/").slice(0, -1);
-  for (const seg of decoded.split("/")) {
-    if (seg === "" || seg === ".") continue;
-    if (seg === "..") {
-      if (parts.length === 0) return null;
-      parts.pop();
-    } else {
-      parts.push(seg);
+export function rehypeCallouts() {
+  return (tree: Root) => {
+    const visit = (node: Root | Element) => {
+      for (const child of node.children) {
+        if (child.type !== "element") continue;
+        if (child.tagName === "blockquote") markCallout(child);
+        visit(child);
+      }
+    };
+    visit(tree);
+  };
+}
+
+function markCallout(quote: Element) {
+  const first = quote.children.find((c): c is Element => c.type === "element");
+  const text = first?.tagName === "p" ? first.children[0] : undefined;
+  if (!first || text?.type !== "text") return;
+  const m = /^\s*\[!(\w+)\][ \t]*\n?/.exec(text.value);
+  const kind = m?.[1].toLowerCase();
+  if (!m || !kind || !Object.hasOwn(CALLOUTS, kind)) return;
+  text.value = text.value.slice(m[0].length);
+  if (text.value === "") first.children.shift();
+  if (first.children[0]?.type === "element" && (first.children[0] as Element).tagName === "br") first.children.shift();
+  if (first.children.length === 0) quote.children.splice(quote.children.indexOf(first), 1);
+  quote.properties = { ...quote.properties, className: ["callout", `callout-${kind}`] };
+  quote.children.unshift({
+    type: "element",
+    tagName: "p",
+    properties: { className: ["callout-title"] },
+    children: [{ type: "text", value: CALLOUTS[kind] }],
+  });
+}
+
+function codeLanguage(node: Element | undefined): string | null {
+  const code = node?.children?.[0] as Element | undefined;
+  const cls = code?.properties?.className;
+  if (!Array.isArray(cls)) return null;
+  const lang = cls.map(String).find((c) => c.startsWith("language-"));
+  return lang ? lang.slice("language-".length) : null;
+}
+
+function CodeBlock({ code, language, children }: { code: string; language: string | null; children: ReactNode }) {
+  const [status, setStatus] = useState("");
+  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  useEffect(() => () => clearTimeout(timer.current), []);
+  const copy = async () => {
+    clearTimeout(timer.current);
+    try {
+      if (!navigator.clipboard) throw new Error("sin portapapeles");
+      await navigator.clipboard.writeText(code);
+      setStatus("Copiado");
+    } catch {
+      setStatus("No se pudo copiar");
     }
-  }
-  return parts.join("/");
+    timer.current = setTimeout(() => setStatus(""), 2500);
+  };
+  return (
+    <div className="code-block">
+      <div className="code-head">
+        <span className="code-lang">{language ?? "texto"}</span>
+        <span role="status" className="code-status">
+          {status}
+        </span>
+        <button type="button" className="code-copy" onClick={copy} aria-label={`Copiar código${language ? ` ${language}` : ""}`}>
+          Copiar
+        </button>
+      </div>
+      <pre>{children}</pre>
+    </div>
+  );
 }
 
 const IMAGE_ERRORS: [RegExp, string][] = [
@@ -104,6 +180,33 @@ function LocalImage({ src, alt, title, width, load }: { src: string; alt: string
       </span>
     </span>
   );
+}
+
+/**
+ * Resolves a link found in docPath to a project-relative .md path, or null
+ * when it is not a markdown document inside the project.
+ */
+export function resolveDocLink(docPath: string, href: string): string | null {
+  const target = href.split("#")[0].split("?")[0];
+  if (!target || target.startsWith("/") || /^[a-z][a-z0-9+.-]*:/i.test(target)) return null;
+  if (!/\.md$/i.test(target)) return null;
+  let decoded: string;
+  try {
+    decoded = decodeURIComponent(target);
+  } catch {
+    return null; // malformed percent-encoding in untrusted content
+  }
+  const parts = docPath.split("/").slice(0, -1);
+  for (const seg of decoded.split("/")) {
+    if (seg === "" || seg === ".") continue;
+    if (seg === "..") {
+      if (parts.length === 0) return null;
+      parts.pop();
+    } else {
+      parts.push(seg);
+    }
+  }
+  return parts.join("/");
 }
 
 function hastText(node: Node | undefined): string {
@@ -161,7 +264,11 @@ export function Markdown({ body, docPath, onNavigate, onOpenExternal, renderMerm
       if (isMermaidPre(node)) {
         return <MermaidBlock code={hastText(node).replace(/\n$/, "")} render={renderMermaid} />;
       }
-      return <pre>{children}</pre>;
+      return (
+        <CodeBlock code={hastText(node).replace(/\n$/, "")} language={codeLanguage(node)}>
+          {children}
+        </CodeBlock>
+      );
     },
     img({ src, alt, title, width }) {
       return <LocalImage src={typeof src === "string" ? src : ""} alt={alt ?? ""} title={title} width={width === undefined ? undefined : String(width)} load={loadImage} />;
@@ -187,7 +294,7 @@ export function Markdown({ body, docPath, onNavigate, onOpenExternal, renderMerm
     <div className="markdown">
       <ReactMarkdown
         remarkPlugins={[remarkGfm]}
-        rehypePlugins={[rehypeRaw, rehypeSanitize, [rehypeHighlight, { plainText: ["mermaid"], detect: false }]]}
+        rehypePlugins={[rehypeRaw, rehypeSanitize, rehypeCallouts, [rehypeHighlight, { plainText: ["mermaid"], detect: false }]]}
         components={components}
       >
         {body}

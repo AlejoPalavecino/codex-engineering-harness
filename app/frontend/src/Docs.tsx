@@ -1,6 +1,8 @@
 import { Component, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { errorMessage, type Doc, type DocEntry, type DocsApi } from "./api";
 import { Markdown, type MermaidRenderer } from "./Markdown";
+import { DocTree } from "./DocTree";
+import { Outline } from "./Outline";
 
 interface Props {
   api: DocsApi;
@@ -82,6 +84,8 @@ export function DocsView({ api, projectId, renderMermaid, initialPath, onOpen }:
   const [revision, setRevision] = useState(0);
 
   const articleRef = useRef<HTMLElement>(null);
+  const scrollerRef = useRef<HTMLDivElement>(null);
+  const [filter, setFilter] = useState("");
   const anchorRef = useRef<ScrollAnchor | null>(null);
   const currentRef = useRef(current);
   currentRef.current = current;
@@ -134,11 +138,16 @@ export function DocsView({ api, projectId, renderMermaid, initialPath, onOpen }:
     const h = findHeading(articleRef.current, anchor.text, anchor.occurrence);
     if (!h) return; // the heading is gone: leave the scroll where it is
     const delta = h.getBoundingClientRect().top - anchor.top;
-    if (delta !== 0) window.scrollBy(0, delta);
+    if (delta !== 0) scrollerRef.current?.scrollBy?.(0, delta);
   }, [doc]);
 
-  // One read per image and document version, however many times it appears.
+  // A different document starts at its top.
   const docPath = doc?.path;
+  useLayoutEffect(() => {
+    if (scrollerRef.current) scrollerRef.current.scrollTop = 0;
+  }, [docPath]);
+
+  // One read per image and document version, however many times it appears.
   const loadImage = useMemo(() => {
     const cache = new Map<string, Promise<string>>();
     return (src: string) => {
@@ -193,12 +202,6 @@ export function DocsView({ api, projectId, renderMermaid, initialPath, onOpen }:
     setCurrent(preferredDoc(docs ?? []));
   }, [docs]);
 
-  const groups = useMemo(() => {
-    const byDir = new Map<string, DocEntry[]>();
-    for (const d of docs ?? []) byDir.set(d.dir, [...(byDir.get(d.dir) ?? []), d]);
-    return [...byDir.entries()].sort(([a], [b]) => a.localeCompare(b));
-  }, [docs]);
-
   const openExternal = useCallback(
     (url: string) => {
       api.openExternal(url).catch((err) => setError(errorMessage(err)));
@@ -223,32 +226,18 @@ export function DocsView({ api, projectId, renderMermaid, initialPath, onOpen }:
     <>
     {watchNotice}
     <div className="docs">
-      <nav className="doc-tree" aria-label="Documentos">
-        {groups.map(([dir, entries]) => (
-          <section key={dir || "."}>
-            <h2 className="doc-dir">{dir || "raíz"}</h2>
-            <ul>
-              {entries.map((d) => (
-                <li key={d.path}>
-                  <button
-                    type="button"
-                    className="doc-item"
-                    aria-current={d.path === current ? "page" : undefined}
-                    onClick={() => {
-                      setDeleted(null);
-                      setCurrent(d.path);
-                    }}
-                    title={d.path}
-                  >
-                    {d.name}
-                  </button>
-                </li>
-              ))}
-            </ul>
-          </section>
-        ))}
-      </nav>
-      <article className="doc-view" aria-label={current ?? "Documento"} ref={articleRef}>
+      <DocTree
+        docs={docs ?? []}
+        current={current}
+        filter={filter}
+        onFilterChange={setFilter}
+        onOpen={(path) => {
+          setDeleted(null);
+          setCurrent(path);
+        }}
+      />
+      <div className="doc-view" ref={scrollerRef}>
+      <article className="doc-body" aria-label={current ?? "Documento"} ref={articleRef}>
         {error && (
           <div role="alert" className="alert">
             {error}
@@ -264,9 +253,15 @@ export function DocsView({ api, projectId, renderMermaid, initialPath, onOpen }:
         )}
         {doc && !deleted && (
           <>
-            <p className="path">{doc.path}</p>
+            <Breadcrumb path={doc.path} onFolder={setFilter} />
             {doc.meta && (
               <dl className="doc-meta" aria-label="Ficha del documento">
+                {doc.meta.title && (
+                  <div className="meta-title">
+                    <dt>Título</dt>
+                    <dd>{doc.meta.title}</dd>
+                  </div>
+                )}
                 {doc.meta.id && (
                   <div>
                     <dt>ID</dt>
@@ -279,14 +274,8 @@ export function DocsView({ api, projectId, renderMermaid, initialPath, onOpen }:
                     <dd>{doc.meta.type}</dd>
                   </div>
                 )}
-                {doc.meta.title && (
-                  <div>
-                    <dt>Título</dt>
-                    <dd>{doc.meta.title}</dd>
-                  </div>
-                )}
                 {doc.meta.status && (
-                  <div>
+                  <div className={`meta-status status-${doc.meta.status.replace(/[^a-z_-]/gi, "")}`}>
                     <dt>Estado</dt>
                     <dd>{doc.meta.status}</dd>
                   </div>
@@ -306,7 +295,35 @@ export function DocsView({ api, projectId, renderMermaid, initialPath, onOpen }:
           </>
         )}
       </article>
+      </div>
+      <Outline scroller={scrollerRef} version={doc?.path} />
     </div>
     </>
+  );
+}
+
+/** Where the open document lives; each folder filters the list to it. */
+function Breadcrumb({ path, onFolder }: { path: string; onFolder(folder: string): void }) {
+  const parts = path.split("/");
+  return (
+    <nav className="breadcrumb" aria-label="Ubicación del documento">
+      <ol>
+        {parts.map((part, i) => {
+          const last = i === parts.length - 1;
+          const folder = parts.slice(0, i + 1).join("/");
+          return (
+            <li key={folder}>
+              {last ? (
+                <span aria-current="page">{part}</span>
+              ) : (
+                <button type="button" onClick={() => onFolder(folder + "/")} title={`Mostrar solo ${folder}/`}>
+                  {part}
+                </button>
+              )}
+            </li>
+          );
+        })}
+      </ol>
+    </nav>
   );
 }
