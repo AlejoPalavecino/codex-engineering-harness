@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"path"
@@ -183,12 +184,13 @@ type TraceRequirement struct {
 // TraceTask is a board task with its qualified ID and the qualified IDs of
 // the requirements it links.
 type TraceTask struct {
-	ID           string   `json:"id"`
-	Board        string   `json:"board"`
-	Path         string   `json:"path"`
-	Title        string   `json:"title"`
-	State        string   `json:"state"`
-	Requirements []string `json:"requirements,omitempty"`
+	ID           string        `json:"id"`
+	Board        string        `json:"board"`
+	Path         string        `json:"path"`
+	Title        string        `json:"title"`
+	State        string        `json:"state"`
+	Requirements []string      `json:"requirements,omitempty"`
+	Evidence     TraceEvidence `json:"evidence"`
 }
 
 // TraceGraph is the traceability of a project: epics and stories from the
@@ -201,8 +203,10 @@ type TraceGraph struct {
 }
 
 // BuildTrace reads the project's boards and documents and links them by
-// qualified ID. Only reads; a board that cannot be read is a problem.
-func BuildTrace(ctx context.Context, root string) (TraceGraph, error) {
+// qualified ID. Only reads; a board that cannot be read is a problem. With
+// a validator, each board is checked once with --current to give every
+// task its evidence state; with nil, no evidence is ever current.
+func BuildTrace(ctx context.Context, root string, v *Validator) (TraceGraph, error) {
 	boards, err := ListBoards(ctx, root)
 	if err != nil {
 		return TraceGraph{}, err
@@ -218,6 +222,11 @@ func BuildTrace(ctx context.Context, root string) (TraceGraph, error) {
 			problems = append(problems, TraceProblem{Path: b.Path, Message: "no se pudo leer el tablero"})
 			continue
 		}
+		var check *boardCheck
+		if v != nil {
+			c := readBoardCheck(v.CheckCurrent(ctx, root, b.Path))
+			check = &c
+		}
 		local := map[string]bool{}
 		if traced {
 			for _, r := range b.Requirements {
@@ -227,7 +236,8 @@ func BuildTrace(ctx context.Context, root string) (TraceGraph, error) {
 			}
 		}
 		for _, t := range b.Tasks {
-			task := TraceTask{ID: name + "#" + t.ID, Board: name, Path: b.Path, Title: t.Title, State: t.State}
+			task := TraceTask{ID: name + "#" + t.ID, Board: name, Path: b.Path, Title: t.Title, State: t.State,
+				Evidence: taskEvidence(t, b.EvidenceMode, check)}
 			if traced {
 				for _, req := range t.Requirements {
 					if !local[req] {
@@ -358,7 +368,7 @@ func LinkPullRequests(g TraceGraph, prs []GitHubPR) ([]TracePullRequest, []Trace
 // graph. Without gh, a session or a remote, the result carries the cause
 // and no PRs; the graph itself never depends on gh.
 func TracePullRequests(ctx context.Context, root string, gh GitHub) (TracePRs, error) {
-	g, err := BuildTrace(ctx, root)
+	g, err := BuildTrace(ctx, root, nil)
 	if err != nil {
 		return TracePRs{}, err
 	}
@@ -370,4 +380,123 @@ func TracePullRequests(ctx context.Context, root string, gh GitHub) (TracePRs, e
 	}
 	res.PullRequests, res.Problems = LinkPullRequests(g, list.PullRequests)
 	return res, nil
+}
+
+// Evidence states of a task (v3.1 REQ-004).
+const (
+	EvidenceNone      = "none"
+	EvidenceCurrent   = "current"
+	EvidenceStale     = "stale"
+	EvidenceUnchecked = "unchecked"
+)
+
+// TraceEvidence is the evidence state of a task, why it is not current, and
+// for quality-v1 boards the declared cases with their recorded status.
+type TraceEvidence struct {
+	Status string      `json:"status"`
+	Cause  string      `json:"cause,omitempty"`
+	Cases  []TraceCase `json:"cases,omitempty"`
+}
+
+// TraceCase is one Verification case of a quality-v1 task.
+type TraceCase struct {
+	Name   string `json:"name"`
+	Kind   string `json:"kind"`
+	Status string `json:"status"`
+}
+
+// boardCheck is what one `check --current` run says about a board: either a
+// cause that leaves every task unchecked, or the tasks with stale evidence.
+type boardCheck struct {
+	stale map[string]bool
+	cause string
+}
+
+// candidateItem is one stale-fingerprint error of taskboard.py; it only
+// reports them once the board passed every structural check.
+var (
+	candidateItem = regexp.MustCompile(`([A-Z][A-Z0-9]*-\d{3,}): candidato(?: o criterio)? cambió; repetir verificación antes de DONE`)
+	candidateOnly = regexp.MustCompile(`^ERROR: (?:[A-Z][A-Z0-9]*-\d{3,}: candidato(?: o criterio)? cambió; repetir verificación antes de DONE(?:; |$))+$`)
+)
+
+// readBoardCheck turns a validator answer into per-task facts. Anything but
+// a clean OK or an answer made only of stale fingerprints leaves the whole
+// board unchecked, so a task is never current by default.
+func readBoardCheck(v Validity) boardCheck {
+	out := strings.TrimSpace(v.Output)
+	switch {
+	case v.Status == Valid:
+		return boardCheck{stale: map[string]bool{}}
+	case v.Status == Invalid && candidateOnly.MatchString(out):
+		c := boardCheck{stale: map[string]bool{}}
+		for _, m := range candidateItem.FindAllStringSubmatch(out, -1) {
+			c.stale[m[1]] = true
+		}
+		return c
+	case v.Status == Invalid:
+		line, _, _ := strings.Cut(out, "\n")
+		return boardCheck{cause: "el tablero no pasa el validador: " + line}
+	default:
+		cause := v.Cause
+		if cause == "" {
+			cause = "no se pudo comprobar el tablero"
+		}
+		return boardCheck{cause: cause}
+	}
+}
+
+// taskEvidence decides a task's evidence state. c is nil when no validator
+// ran. Current needs evidence, a DONE task, a fingerprinting evidence mode
+// and a validator answer that does not flag the task.
+func taskEvidence(t BoardTask, mode string, c *boardCheck) TraceEvidence {
+	var e TraceEvidence
+	if mode == "quality-v1" {
+		e.Cases = qualityCases(t)
+	}
+	ev := strings.TrimSpace(t.Evidence)
+	switch {
+	case ev == "" || strings.EqualFold(ev, "none"):
+		e.Status = EvidenceNone
+	case t.State != "DONE":
+		e.Status, e.Cause = EvidenceStale, "la tarea está en "+t.State+": la evidencia registrada es anterior a su reapertura"
+	case mode != "candidate-v1" && mode != "quality-v1":
+		e.Status, e.Cause = EvidenceUnchecked, "el tablero no registra huellas (Evidence mode candidate-v1 o quality-v1), así que no hay nada que comparar"
+	case c == nil:
+		e.Status, e.Cause = EvidenceUnchecked, "no se comprobó con el validador"
+	case c.cause != "":
+		e.Status, e.Cause = EvidenceUnchecked, c.cause
+	case c.stale[t.ID]:
+		e.Status, e.Cause = EvidenceStale, "la huella cambió: hay que repetir la verificación"
+	default:
+		e.Status = EvidenceCurrent
+	}
+	return e
+}
+
+// qualityCases lists a task's Verification cases, sorted by name, with the
+// status recorded in its Evidence or not-run. Unreadable JSON gives none.
+func qualityCases(t BoardTask) []TraceCase {
+	var declared map[string]struct {
+		Kind string `json:"kind"`
+	}
+	if json.Unmarshal([]byte(t.Verification), &declared) != nil || len(declared) == 0 {
+		return nil
+	}
+	var recorded struct {
+		Runs map[string]struct {
+			Status string `json:"status"`
+		} `json:"runs"`
+	}
+	_ = json.Unmarshal([]byte(t.Evidence), &recorded)
+	cases := make([]TraceCase, 0, len(declared))
+	for name, d := range declared {
+		status := "not-run"
+		switch r := recorded.Runs[name].Status; r {
+		case "passed", "failed", "incomplete":
+			status = r
+		}
+		cases = append(cases, TraceCase{Name: name, Kind: d.Kind, Status: status})
+	}
+	sort.Slice(cases, func(i, j int) bool { return cases[i].Name < cases[j].Name })
+	return cases
 }
