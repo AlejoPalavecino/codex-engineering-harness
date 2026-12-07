@@ -114,6 +114,12 @@ func resolveInside(root, rel string) (string, error) {
 	if !strings.EqualFold(filepath.Ext(rel), ".md") {
 		return "", ErrNotMarkdown
 	}
+	return resolveFileInside(root, rel)
+}
+
+// resolveFileInside returns the native path of rel under root, refusing
+// absolute paths, ".." escapes and any component that is a link.
+func resolveFileInside(root, rel string) (string, error) {
 	native := filepath.FromSlash(rel)
 	if filepath.IsAbs(native) || filepath.VolumeName(native) != "" || strings.HasPrefix(rel, "/") {
 		return "", ErrPathOutsideProject

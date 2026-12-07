@@ -137,6 +137,22 @@ export function DocsView({ api, projectId, renderMermaid, initialPath, onOpen }:
     if (delta !== 0) window.scrollBy(0, delta);
   }, [doc]);
 
+  // One read per image and document version, however many times it appears.
+  const docPath = doc?.path;
+  const loadImage = useMemo(() => {
+    const cache = new Map<string, Promise<string>>();
+    return (src: string) => {
+      if (!api.readImage || !docPath) return Promise.reject(new Error("no se puede leer en esta vista"));
+      let p = cache.get(src);
+      if (!p) {
+        p = api.readImage(projectId, docPath, src);
+        cache.set(src, p);
+      }
+      return p;
+    };
+    // doc changes on every re-read, so an edited document reloads its images.
+  }, [api, projectId, docPath, doc]);
+
   // Live updates: observe this project and refresh what changed (REQ-005).
   useEffect(() => {
     let cancelled = false;
@@ -284,6 +300,7 @@ export function DocsView({ api, projectId, renderMermaid, initialPath, onOpen }:
                 onNavigate={setCurrent}
                 onOpenExternal={openExternal}
                 renderMermaid={renderMermaid}
+                loadImage={loadImage}
               />
             </DocErrorBoundary>
           </>

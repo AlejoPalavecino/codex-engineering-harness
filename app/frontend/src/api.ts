@@ -57,6 +57,8 @@ export interface DocsChanged {
 export interface DocsApi {
   list(projectId: string): Promise<DocEntry[]>;
   read(projectId: string, path: string): Promise<Doc>;
+  /** Reads an image referenced from docPath as a data: URL (inside the project only). */
+  readImage?(projectId: string, docPath: string, src: string): Promise<string>;
   openExternal(url: string): Promise<void>;
   /** Starts observing the project's markdown files (stops the previous one). */
   watch?(projectId: string): Promise<void>;
@@ -69,6 +71,7 @@ const docsService = "main.DocsService";
 export const docsApi: DocsApi = {
   list: async (projectId) => (await Call.ByName(`${docsService}.List`, projectId)) ?? [],
   read: (projectId, path) => Call.ByName(`${docsService}.Read`, projectId, path),
+  readImage: async (projectId, docPath, src) => (await Call.ByName(`${docsService}.ReadImage`, projectId, docPath, src)) ?? "",
   openExternal: (url) => Call.ByName(`${docsService}.OpenExternal`, url),
   watch: (projectId) => Call.ByName(`${docsService}.Watch`, projectId),
   onChanged: (cb) => Events.On("docs:changed", (ev) => cb(ev.data as DocsChanged)),

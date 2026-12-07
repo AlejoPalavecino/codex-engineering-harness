@@ -134,3 +134,8 @@ button.danger { border-color: var(--danger); color: var(--danger); }
 .sidebar-footer { margin-top: auto; }
 .sidebar-footer button { width: 100%; }
 .sidebar-footer button[aria-current="page"] { border-color: var(--accent); background: #1d2a1f; }
+.markdown img { max-width: 100%; height: auto; border-radius: 4px; }
+.image-card { display: inline-flex; flex-direction: column; gap: 0.2rem; max-width: 100%; border: 1px dashed var(--line); border-radius: 6px; padding: 0.6rem 0.9rem; background: var(--panel); font-size: 0.85rem; text-align: left; }
+.image-card.loading { color: var(--muted); }
+.image-alt { color: var(--text); }
+.image-why { color: var(--muted); font-size: 0.8rem; }

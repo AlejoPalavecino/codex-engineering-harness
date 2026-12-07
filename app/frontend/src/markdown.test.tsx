@@ -179,3 +179,33 @@ describe("DocsView · error de render", () => {
 });
 
 type MermaidRendererThatThrows = (id: string, code: string) => never;
+
+describe("Markdown · imágenes locales (REQ-001)", () => {
+  it("pide la imagen relativa al documento y la muestra con su texto alternativo", async () => {
+    const loadImage = vi.fn(async () => "data:image/png;base64,AAAA");
+    renderMd('![Logo de Chuli](../../assets/logo.png)\n\n<img src="assets/x.svg" alt="Crudo" width="320">', { loadImage });
+    const img = await screen.findByRole("img", { name: "Logo de Chuli" });
+    expect(img).toHaveAttribute("src", "data:image/png;base64,AAAA");
+    expect(loadImage).toHaveBeenCalledWith("../../assets/logo.png");
+    const raw = await screen.findByRole("img", { name: "Crudo" });
+    expect(raw).toHaveStyle({ width: "320px" });
+  });
+
+  it("si la imagen no se puede leer muestra una tarjeta con el texto alternativo y el motivo", async () => {
+    const loadImage = vi.fn(async (src: string) => {
+      throw new Error(src.includes("fuera") ? "la ruta sale de la carpeta del proyecto" : "no se pudo abrir falta.png: no existe");
+    });
+    renderMd("![Secreto](../../../fuera.png)\n\n![Falta](falta.png)", { loadImage });
+    expect(await screen.findByRole("img", { name: "Imagen no disponible: Secreto" })).toHaveTextContent("está fuera del proyecto");
+    expect(await screen.findByRole("img", { name: "Imagen no disponible: Falta" })).toHaveTextContent("no se encontró el archivo");
+    expect(document.querySelector("img")).toBeNull();
+  });
+
+  it("no descarga imágenes remotas", async () => {
+    const loadImage = vi.fn(async () => "data:image/png;base64,AAAA");
+    renderMd("![Badge](https://example.com/b.svg)", { loadImage });
+    expect(await screen.findByRole("img", { name: "Imagen no disponible: Badge" })).toHaveTextContent("imagen remota");
+    expect(loadImage).not.toHaveBeenCalled();
+    expect(document.querySelector("img")).toBeNull();
+  });
+});

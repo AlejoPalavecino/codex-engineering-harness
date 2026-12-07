@@ -69,6 +69,7 @@ func readOnlyFixture(t *testing.T) (repo, outside string) {
 	writeFile(t, repo, "odd/tasks/bien.md", fixtureBoard)
 	writeFile(t, repo, "odd/tasks/mal.md", strings.Replace(fixtureBoard, "- **Owner:** chuli_worker\n", "", 1))
 	writeFile(t, repo, ".gitignore", "secreto/\n")
+	writeBytes(t, repo, "assets/logo.png", pngBytes)
 	gitIn(t, repo, "add", "-A")
 	gitIn(t, repo, "-c", "user.name=fixture", "-c", "user.email=fixture@example.com", "commit", "--quiet", "-m", "fixture")
 
@@ -89,6 +90,7 @@ func readOnlyFixture(t *testing.T) (repo, outside string) {
 
 	// A folder inside the project that points outside it.
 	writeFile(t, outside, "robado.md", "# Fuera del proyecto\n")
+	writeBytes(t, outside, "robado.png", pngBytes)
 	writeFile(t, outside, "tablero.md", fixtureBoard)
 	if !linkDir(t, outside, filepath.Join(repo, "enlace")) {
 		t.Log("sin enlaces de carpeta en este sistema: se omiten los casos de enlace")
@@ -284,6 +286,11 @@ func TestEveryReadViewLeavesTheProjectUnchanged(t *testing.T) {
 		}
 	}
 
+	// Images referenced from a document, as the reader shows them.
+	if img, err := ReadImage(repo, "docs/guia.md", "../assets/logo.png"); err != nil || !strings.HasPrefix(img, "data:image/png;base64,") {
+		t.Errorf("imagen del proyecto: %.40q, %v", img, err)
+	}
+
 	// Watcher: observing the open project, as live reload does.
 	stop, err := WatchDocs(ctx, repo, func([]string) {})
 	if err != nil {
@@ -350,6 +357,16 @@ func TestPathsOutsideTheProjectAreRejected(t *testing.T) {
 	for _, rel := range escapes {
 		if doc, err := ReadDoc(repo, rel); !errors.Is(err, ErrPathOutsideProject) {
 			t.Errorf("%q: err = %v, quiero ErrPathOutsideProject (cuerpo %q)", rel, err, doc.Body)
+		}
+	}
+
+	imageEscapes := []string{"../../fuera/robado.png", "../%2e%2e/fuera/robado.png", filepath.Join(outside, "robado.png"), filepath.ToSlash(filepath.Join(outside, "robado.png"))}
+	if hasLink == nil {
+		imageEscapes = append(imageEscapes, "../enlace/robado.png")
+	}
+	for _, src := range imageEscapes {
+		if img, err := ReadImage(repo, "docs/guia.md", src); !errors.Is(err, ErrPathOutsideProject) {
+			t.Errorf("imagen %q: err = %v, quiero ErrPathOutsideProject (%.30q)", src, err, img)
 		}
 	}
 

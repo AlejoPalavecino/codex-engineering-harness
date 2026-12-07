@@ -134,6 +134,16 @@ func (s *DocsService) Read(projectID, path string) (chuliapp.Doc, error) {
 	return chuliapp.ReadDoc(root, path)
 }
 
+// ReadImage returns an image referenced from docPath as a data: URL. src is
+// resolved relative to the document and must stay inside the project.
+func (s *DocsService) ReadImage(projectID, docPath, src string) (string, error) {
+	root, err := s.root(projectID)
+	if err != nil {
+		return "", err
+	}
+	return chuliapp.ReadImage(root, docPath, src)
+}
+
 // OpenExternal opens an http(s) link in the system browser. It is only
 // called after an explicit click in the UI.
 func (s *DocsService) OpenExternal(rawURL string) error {
