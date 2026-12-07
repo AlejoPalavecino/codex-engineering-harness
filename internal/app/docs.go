@@ -220,7 +220,9 @@ func splitFrontmatter(text string) (*DocMeta, string) {
 			meta.Epic = value
 		}
 	}
-	if meta.ID == "" && meta.Type == "" && meta.Title == "" && meta.Status == "" && meta.Epic == "" && len(meta.Requirements) == 0 {
+	// Without the card fields there is no card to show, as in v3.0; a document
+	// without type does not enter the traceability graph either.
+	if meta.ID == "" && meta.Type == "" && meta.Title == "" && meta.Status == "" {
 		return nil, body
 	}
 	return &meta, body
@@ -231,8 +233,10 @@ func splitFrontmatter(text string) (*DocMeta, string) {
 // as a one-item list.
 func parseYAMLList(value string) (items []string, block bool) {
 	v := strings.TrimSpace(value)
-	if i := strings.Index(v, " #"); i >= 0 && !strings.HasPrefix(v, "\"") && !strings.HasPrefix(v, "'") {
-		v = strings.TrimSpace(v[:i])
+	if !strings.HasPrefix(v, "\"") && !strings.HasPrefix(v, "'") {
+		if i := strings.Index(" "+v, " #"); i >= 0 {
+			v = strings.TrimSpace(v[:i])
+		}
 	}
 	if v == "" {
 		return nil, true
@@ -251,10 +255,17 @@ func parseYAMLList(value string) (items []string, block bool) {
 	return nil, false
 }
 
+// stripYAMLScalar trims a scalar value, unquoting it and dropping a trailing
+// " # comment" (also after a quoted value).
 func stripYAMLScalar(v string) string {
 	v = strings.TrimSpace(v)
-	if len(v) >= 2 && (v[0] == '"' && v[len(v)-1] == '"' || v[0] == '\'' && v[len(v)-1] == '\'') {
-		return v[1 : len(v)-1]
+	if len(v) >= 2 && (v[0] == '"' || v[0] == '\'') {
+		if end := strings.IndexByte(v[1:], v[0]); end >= 0 {
+			rest := strings.TrimSpace(v[end+2:])
+			if rest == "" || strings.HasPrefix(rest, "#") {
+				return v[1 : end+1]
+			}
+		}
 	}
 	if i := strings.Index(v, " #"); i >= 0 {
 		v = strings.TrimSpace(v[:i])

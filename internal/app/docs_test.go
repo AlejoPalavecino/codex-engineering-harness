@@ -84,11 +84,13 @@ func TestReadDocParsesRequirementLists(t *testing.T) {
 	writeFile(t, repo, "inline.md", "---\ntype: story\nrequirements: [reservas#REQ-021, 'pagos#REQ-002'] # comentario\n---\n")
 	writeFile(t, repo, "block.md", "---\ntype: story\nrequirements:\n  - reservas#REQ-021\n\n  - \"pagos#REQ-002\"\n- pagos#REQ-003\nstatus: ready\n---\n")
 	writeFile(t, repo, "empty.md", "---\ntype: story\nrequirements: []\n---\n")
+	writeFile(t, repo, "comment.md", "---\ntype: story\nrequirements: # ver tablero\n  - reservas#REQ-021 # principal\n  - \"pagos#REQ-002\" # citado\n---\n")
 
 	cases := map[string][]string{
-		"inline.md": {"reservas#REQ-021", "pagos#REQ-002"},
-		"block.md":  {"reservas#REQ-021", "pagos#REQ-002", "pagos#REQ-003"},
-		"empty.md":  nil,
+		"inline.md":  {"reservas#REQ-021", "pagos#REQ-002"},
+		"block.md":   {"reservas#REQ-021", "pagos#REQ-002", "pagos#REQ-003"},
+		"empty.md":   nil,
+		"comment.md": {"reservas#REQ-021", "pagos#REQ-002"},
 	}
 	for rel, want := range cases {
 		doc, err := ReadDoc(repo, rel)
@@ -102,6 +104,20 @@ func TestReadDocParsesRequirementLists(t *testing.T) {
 	doc, _ := ReadDoc(repo, "block.md")
 	if doc.Meta.Status != "ready" {
 		t.Errorf("la lista en bloque se comió el campo siguiente: %+v", doc.Meta)
+	}
+}
+
+// Only epic or requirements, without the card fields, keeps meta nil as in
+// v3.0, so the document card is not drawn empty.
+func TestReadDocWithoutCardFieldsHasNoMeta(t *testing.T) {
+	repo := newGitRepo(t)
+	writeFile(t, repo, "solo.md", "---\nepic: EP-001\nrequirements: [a#REQ-001]\n---\n# Solo\n")
+	doc, err := ReadDoc(repo, "solo.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if doc.Meta != nil {
+		t.Fatalf("meta = %+v, want nil", doc.Meta)
 	}
 }
 

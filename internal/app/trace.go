@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"regexp"
 	"sort"
@@ -57,7 +58,13 @@ func IndexDocs(ctx context.Context, root string, requirements map[string]bool) (
 	for _, entry := range docs {
 		doc, err := ReadDoc(root, entry.Path)
 		if err != nil {
-			idx.Problems = append(idx.Problems, TraceProblem{Path: entry.Path, Message: err.Error()})
+			// The error may carry an absolute path; the problem names only the
+			// project-relative one.
+			msg := "no se pudo leer el documento"
+			if errors.Is(err, ErrPathOutsideProject) {
+				msg = "el documento pasa por un enlace o sale del proyecto"
+			}
+			idx.Problems = append(idx.Problems, TraceProblem{Path: entry.Path, Message: msg})
 			continue
 		}
 		if doc.Meta == nil || (doc.Meta.Type != "epic" && doc.Meta.Type != "story") {

@@ -26,6 +26,7 @@ Los identificadores `REQ-###` de esta sección son los de este tablero. Fuera de
   - `id` con formato inválido
   - `id` duplicado en A y B
   - épica inexistente
+  - requisito con formato inválido (no sigue `<tablero>#REQ-###`)
   - requisito inexistente
   - `status` desconocido
 - Un documento con problemas igual se muestra en el grafo con los datos válidos que tenga. Nunca hace fallar la pestaña.
