@@ -125,6 +125,29 @@ describe("TraceView (v3.1 REQ-005)", () => {
     expect(api.openExternal).toHaveBeenCalledWith("https://github.com/o/r/pull/12");
   });
 
+  it("documentos con id duplicado o sin id quedan como filas propias y no adoptan historias", async () => {
+    const g = graph();
+    g.epics = [
+      { ...g.epics[0], path: "docs/a.md" },
+      { ...g.epics[0], title: "Reservas bis", path: "docs/b.md" },
+      { id: "", type: "epic", title: "", status: "draft", path: "docs/sin-id.md", epic: "", requirements: [] },
+    ];
+    g.stories = [{ ...g.stories[0], epic: "", requirements: [] }];
+    render(<TraceView api={traceApi(g)} projectId="p1" onOpenDoc={vi.fn()} onOpenBoard={vi.fn()} />);
+    await screen.findByText(/PRs leídos/);
+    const [first, second] = screen.getAllByRole("treeitem", { name: /^EP-001 Reservas/ });
+    expect(second).toHaveAccessibleName(/^EP-001 Reservas bis/);
+    const noId = item(/^\(sin id\) docs\/sin-id\.md/);
+    expect(noId).not.toHaveAttribute("aria-expanded");
+    expect(within(item(/^Historias sin épica/)).getByRole("treeitem", { name: /^US-001/ })).toBeInTheDocument();
+    await userEvent.tab();
+    expect(focusedItem()).toBe(first);
+    await userEvent.keyboard("{ArrowDown}");
+    expect(focusedItem()).toBe(second);
+    await userEvent.keyboard("{ArrowDown}");
+    expect(focusedItem()).toBe(noId);
+  });
+
   it("sin gh muestra la causa y la solución, y el árbol sigue sin PRs", async () => {
     const problem = { kind: "gh-missing" as const, message: "No se encontró gh.", hint: "Instalá GitHub CLI.", detail: "" };
     render(<TraceView api={traceApi(graph(), prs({ problem, pullRequests: [], read: 0 }))} projectId="p1" onOpenDoc={vi.fn()} onOpenBoard={vi.fn()} />);

@@ -45,6 +45,9 @@ function evidenceText(e: TraceEvidence): string {
   return `${evidenceLabel[e.status]}${e.cause ? ` (${e.cause})` : ""}${cases}`;
 }
 
+/** Documents with problems still show: a missing id or title must not hide the row. */
+const docLabel = (d: TraceItem) => `${d.id || "(sin id)"} ${d.title || d.path}`;
+
 function buildTree(g: TraceGraph, prs: TracePRs | null): Node[] {
   const reqs = new Map(g.requirements.map((r) => [r.id, r]));
   const prNode = (prefix: string, t: TraceTask): Node[] =>
@@ -66,12 +69,13 @@ function buildTree(g: TraceGraph, prs: TracePRs | null): Node[] {
     return { key, label: r.id, detail: r.text, action: null, children: g.tasks.filter((t) => t.requirements.includes(r.id)).map((t) => taskNode(key, t)) };
   };
   const storyNode = (prefix: string, s: TraceItem): Node => {
-    const key = `${prefix}/s:${s.id || s.path}`;
+    // Keyed by path: two documents can share an id (reported as a problem).
+    const key = `${prefix}/s:${s.path}`;
     const children = s.requirements.flatMap((id) => {
       const r = reqs.get(id);
       return r ? [reqNode(key, r)] : [];
     });
-    return { key, label: `${s.id} ${s.title}`, chip: s.status, action: { doc: s.path }, children };
+    return { key, label: docLabel(s), chip: s.status, action: { doc: s.path }, children };
   };
   const byBoard = <T extends { board: string }>(prefix: string, items: T[], node: (p: string, it: T) => Node): Node[] =>
     g.boards
@@ -82,10 +86,12 @@ function buildTree(g: TraceGraph, prs: TracePRs | null): Node[] {
         return { key, label: b.title || b.name, detail: b.traced ? b.path : `${b.path} · tablero sin trazabilidad`, action: null, children: list.map((it) => node(key, it)) };
       });
 
-  const epicIds = new Set(g.epics.map((e) => e.id));
+  const epicIds = new Set(g.epics.map((e) => e.id).filter(Boolean));
   const roots: Node[] = g.epics.map((e) => {
-    const key = `e:${e.id || e.path}`;
-    return { key, label: `${e.id} ${e.title}`, chip: e.status, action: { doc: e.path }, children: g.stories.filter((s) => s.epic === e.id).map((s) => storyNode(key, s)) };
+    const key = `e:${e.path}`;
+    // Only a real id links: an epic without one must not adopt stories without one.
+    const stories = e.id ? g.stories.filter((s) => s.epic === e.id) : [];
+    return { key, label: docLabel(e), chip: e.status, action: { doc: e.path }, children: stories.map((s) => storyNode(key, s)) };
   });
   const orphanStories = g.stories.filter((s) => !epicIds.has(s.epic));
   if (orphanStories.length) roots.push({ key: "g:stories", label: "Historias sin épica", action: null, children: orphanStories.map((s) => storyNode("g:stories", s)) });
