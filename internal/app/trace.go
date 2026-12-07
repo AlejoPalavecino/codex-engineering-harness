@@ -249,3 +249,125 @@ func BuildTrace(ctx context.Context, root string) (TraceGraph, error) {
 	sortProblems(g.Problems)
 	return g, nil
 }
+
+// TracePullRequest is a PR whose body has a «## Trazabilidad» section, with
+// the existing qualified IDs it names (v3.1 REQ-003).
+type TracePullRequest struct {
+	Number       int      `json:"number"`
+	Title        string   `json:"title"`
+	State        string   `json:"state"`
+	URL          string   `json:"url"`
+	MergedAt     string   `json:"mergedAt,omitempty"`
+	Tasks        []string `json:"tasks,omitempty"`
+	Requirements []string `json:"requirements,omitempty"`
+}
+
+// TracePRs is what the traceability tab shows about PRs: how many were read
+// out of the limit, the linked ones, their problems, or why there are none.
+type TracePRs struct {
+	Repo         string             `json:"repo"`
+	Read         int                `json:"read"`
+	Limit        int                `json:"limit"`
+	PullRequests []TracePullRequest `json:"pullRequests"`
+	Problems     []TraceProblem     `json:"problems"`
+	Problem      *GitHubProblem     `json:"problem"`
+}
+
+var (
+	htmlComment    = regexp.MustCompile(`(?s)<!--.*?-->`)
+	traceHeading   = regexp.MustCompile(`^##\s+Trazabilidad\s*$`)
+	traceLine      = regexp.MustCompile(`^(?:[-*]\s+)?(?:\*\*)?(Tareas|Requisitos):(?:\*\*)?(.*)$`)
+	qualifiedTrace = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]*#(?:TASK|REQ)-\d{3,}$`)
+	traceNone      = map[string]bool{"none": true, "ninguna": true, "ninguno": true, "-": true}
+)
+
+// parseTraceSection returns the IDs listed in the «Tareas:» and
+// «Requisitos:» lines of a PR body's «## Trazabilidad» section, in order and
+// without repeats. found is false when the body has no such section. HTML
+// comments, such as the template's hints, are ignored.
+func parseTraceSection(body string) (ids []string, found bool) {
+	body = htmlComment.ReplaceAllString(strings.ReplaceAll(body, "\r\n", "\n"), "")
+	seen := map[string]bool{}
+	in := false
+	for _, line := range strings.Split(body, "\n") {
+		line = strings.TrimSpace(line)
+		if traceHeading.MatchString(line) {
+			in, found = true, true
+			continue
+		}
+		if strings.HasPrefix(line, "#") {
+			in = false
+			continue
+		}
+		m := traceLine.FindStringSubmatch(line)
+		if !in || m == nil {
+			continue
+		}
+		for _, tok := range strings.FieldsFunc(m[2], func(r rune) bool { return r == ',' || r == ' ' || r == '\t' }) {
+			tok = strings.Trim(tok, "`*")
+			if tok == "" || traceNone[strings.ToLower(tok)] || seen[tok] {
+				continue
+			}
+			seen[tok] = true
+			ids = append(ids, tok)
+		}
+	}
+	return ids, found
+}
+
+// LinkPullRequests links each PR with a trace section to the tasks and
+// requirements of g. Unknown or malformed IDs become problems of the PR; a
+// PR without the section is left out without a problem.
+func LinkPullRequests(g TraceGraph, prs []GitHubPR) ([]TracePullRequest, []TraceProblem) {
+	tasks, reqs := map[string]bool{}, map[string]bool{}
+	for _, t := range g.Tasks {
+		tasks[t.ID] = true
+	}
+	for _, r := range g.Requirements {
+		reqs[r.ID] = true
+	}
+	links, problems := []TracePullRequest{}, []TraceProblem{}
+	for _, pr := range prs {
+		ids, found := parseTraceSection(pr.Body)
+		if !found {
+			continue
+		}
+		link := TracePullRequest{Number: pr.Number, Title: pr.Title, State: pr.State, URL: pr.URL, MergedAt: pr.MergedAt}
+		problem := func(format string, args ...any) {
+			problems = append(problems, TraceProblem{Path: pr.URL, ID: fmt.Sprintf("#%d", pr.Number), Message: fmt.Sprintf(format, args...)})
+		}
+		for _, id := range ids {
+			switch {
+			case !qualifiedTrace.MatchString(id):
+				problem("ID con formato inválido: %s (se espera <tablero>#TASK-### o <tablero>#REQ-###)", id)
+			case tasks[id]:
+				link.Tasks = append(link.Tasks, id)
+			case reqs[id]:
+				link.Requirements = append(link.Requirements, id)
+			default:
+				problem("ID inexistente: %s", id)
+			}
+		}
+		links = append(links, link)
+	}
+	sortProblems(problems)
+	return links, problems
+}
+
+// TracePullRequests reads the project's PRs with gh and links them to its
+// graph. Without gh, a session or a remote, the result carries the cause
+// and no PRs; the graph itself never depends on gh.
+func TracePullRequests(ctx context.Context, root string, gh GitHub) (TracePRs, error) {
+	g, err := BuildTrace(ctx, root)
+	if err != nil {
+		return TracePRs{}, err
+	}
+	list := gh.AllPullRequests(ctx, root)
+	res := TracePRs{Repo: list.Repo, Read: len(list.PullRequests), Limit: list.Limit,
+		PullRequests: []TracePullRequest{}, Problems: []TraceProblem{}, Problem: list.Problem}
+	if list.Problem != nil {
+		return res, nil
+	}
+	res.PullRequests, res.Problems = LinkPullRequests(g, list.PullRequests)
+	return res, nil
+}

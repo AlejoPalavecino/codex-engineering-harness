@@ -76,32 +76,12 @@ func (g GitHub) Open(ctx context.Context, root string) GitHubView {
 		return view
 	}
 
-	rctx, cancel := context.WithTimeout(ctx, 10*time.Second)
-	out, err := gitCommand(rctx, root, "remote", "get-url", "origin").Output()
-	cancel()
-	remote := strings.TrimSpace(string(out))
-	if err != nil || remote == "" {
-		return fail(GitHubProblem{Kind: ProblemNoRemote,
-			Message: "El proyecto no tiene un remoto origin.",
-			Hint:    "Agregalo con git remote add origin https://github.com/<dueño>/<repo>.git."})
+	gh, repo, problem := ghSetup(ctx, root)
+	view.Repo = repo
+	if problem != nil {
+		return fail(*problem)
 	}
-	view.Repo = githubRepo(remote)
-	if view.Repo == "" {
-		return fail(GitHubProblem{Kind: ProblemNotGitHub,
-			Message: "El remoto origin no es un repositorio de github.com.",
-			Hint:    "Esta vista solo funciona con proyectos alojados en GitHub."})
-	}
-	gh, err := exec.LookPath("gh")
-	if err != nil {
-		return fail(GitHubProblem{Kind: ProblemGhMissing,
-			Message: "No se encontró GitHub CLI (gh).",
-			Hint:    "Instalalo desde https://cli.github.com e iniciá sesión con gh auth login."})
-	}
-
-	timeout := g.Timeout
-	if timeout <= 0 {
-		timeout = ghTimeout
-	}
+	timeout := g.timeout()
 	var wg sync.WaitGroup
 	var prs, issues []GitHubItem
 	var prProblem, issueProblem *GitHubProblem
@@ -119,6 +99,40 @@ func (g GitHub) Open(ctx context.Context, root string) GitHubView {
 	return view
 }
 
+func (g GitHub) timeout() time.Duration {
+	if g.Timeout <= 0 {
+		return ghTimeout
+	}
+	return g.Timeout
+}
+
+// ghSetup checks what every gh call needs: an origin remote on github.com
+// and gh in PATH. It returns the repository even when gh is missing.
+func ghSetup(ctx context.Context, root string) (gh, repo string, problem *GitHubProblem) {
+	rctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	out, err := gitCommand(rctx, root, "remote", "get-url", "origin").Output()
+	cancel()
+	remote := strings.TrimSpace(string(out))
+	if err != nil || remote == "" {
+		return "", "", &GitHubProblem{Kind: ProblemNoRemote,
+			Message: "El proyecto no tiene un remoto origin.",
+			Hint:    "Agregalo con git remote add origin https://github.com/<dueño>/<repo>.git."}
+	}
+	repo = githubRepo(remote)
+	if repo == "" {
+		return "", "", &GitHubProblem{Kind: ProblemNotGitHub,
+			Message: "El remoto origin no es un repositorio de github.com.",
+			Hint:    "Esta vista solo funciona con proyectos alojados en GitHub."}
+	}
+	gh, err = exec.LookPath("gh")
+	if err != nil {
+		return "", repo, &GitHubProblem{Kind: ProblemGhMissing,
+			Message: "No se encontró GitHub CLI (gh).",
+			Hint:    "Instalalo desde https://cli.github.com e iniciá sesión con gh auth login."}
+	}
+	return gh, repo, nil
+}
+
 type ghItem struct {
 	Number int    `json:"number"`
 	Title  string `json:"title"`
@@ -133,9 +147,28 @@ type ghItem struct {
 }
 
 func runGhList(ctx context.Context, gh, root, kind string, timeout time.Duration) ([]GitHubItem, *GitHubProblem) {
+	var raw []ghItem
+	if problem := runGhJSON(ctx, gh, root, timeout, &raw, kind, "list", "--json", ghFields); problem != nil {
+		return nil, problem
+	}
+	items := make([]GitHubItem, 0, len(raw))
+	for _, r := range raw {
+		labels := make([]string, 0, len(r.Labels))
+		for _, l := range r.Labels {
+			labels = append(labels, l.Name)
+		}
+		items = append(items, GitHubItem{Number: r.Number, Title: r.Title, Author: r.Author.Login,
+			Labels: labels, UpdatedAt: r.UpdatedAt, URL: r.URL})
+	}
+	return items, nil
+}
+
+// runGhJSON runs gh with args in the project folder and decodes its JSON
+// output into dst.
+func runGhJSON(ctx context.Context, gh, root string, timeout time.Duration, dst any, args ...string) *GitHubProblem {
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, gh, kind, "list", "--json", ghFields)
+	cmd := exec.CommandContext(ctx, gh, args...)
 	cmd.Dir = root
 	cmd.WaitDelay = time.Second
 	// gh calls git in the (untrusted) project folder: keep fsmonitor off
@@ -148,29 +181,19 @@ func runGhList(ctx context.Context, gh, root, kind string, timeout time.Duration
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr
 	err := cmd.Run()
 	if ctx.Err() == context.DeadlineExceeded {
-		return nil, &GitHubProblem{Kind: ProblemNetwork,
+		return &GitHubProblem{Kind: ProblemNetwork,
 			Message: fmt.Sprintf("GitHub no respondió en %s.", timeout),
 			Hint:    "Revisá la conexión a internet y volvé a intentar."}
 	}
 	if err != nil {
-		return nil, classifyGhError(err, strings.TrimSpace(stderr.String()))
+		return classifyGhError(err, strings.TrimSpace(stderr.String()))
 	}
-	var raw []ghItem
-	if err := json.Unmarshal(stdout.Bytes(), &raw); err != nil {
-		return nil, &GitHubProblem{Kind: ProblemError,
+	if err := json.Unmarshal(stdout.Bytes(), dst); err != nil {
+		return &GitHubProblem{Kind: ProblemError,
 			Message: "gh devolvió una respuesta que no se pudo leer.",
 			Hint:    "Actualizá GitHub CLI y volvé a intentar.", Detail: err.Error()}
 	}
-	items := make([]GitHubItem, 0, len(raw))
-	for _, r := range raw {
-		labels := make([]string, 0, len(r.Labels))
-		for _, l := range r.Labels {
-			labels = append(labels, l.Name)
-		}
-		items = append(items, GitHubItem{Number: r.Number, Title: r.Title, Author: r.Author.Login,
-			Labels: labels, UpdatedAt: r.UpdatedAt, URL: r.URL})
-	}
-	return items, nil
+	return nil
 }
 
 var ghNetworkError = regexp.MustCompile(`(?i)dial tcp|no such host|connectex|connection refused|network is unreachable|i/o timeout|tls handshake|error connecting to|could not resolve`)
@@ -225,4 +248,55 @@ func githubRepo(remote string) string {
 		return ""
 	}
 	return parts[0] + "/" + parts[1]
+}
+
+// prTraceLimit bounds how many PRs the traceability tab reads (v3.1 T3).
+const prTraceLimit = 200
+
+// GitHubPR is a pull request in any state, with its body, for traceability.
+type GitHubPR struct {
+	Number   int    `json:"number"`
+	Title    string `json:"title"`
+	State    string `json:"state"`
+	URL      string `json:"url"`
+	MergedAt string `json:"mergedAt"`
+	Body     string `json:"body"`
+}
+
+// GitHubPRs is the outcome of reading PRs: the list or the problem that
+// prevented it, with the same causes as the GitHub view.
+type GitHubPRs struct {
+	Repo         string         `json:"repo"`
+	Limit        int            `json:"limit"`
+	PullRequests []GitHubPR     `json:"pullRequests"`
+	Problem      *GitHubProblem `json:"problem"`
+}
+
+// AllPullRequests runs `gh pr list --state all` for the most recent
+// prTraceLimit PRs of the project, open, merged or closed (v3.1 REQ-003).
+func (g GitHub) AllPullRequests(ctx context.Context, root string) GitHubPRs {
+	res := GitHubPRs{Limit: prTraceLimit, PullRequests: []GitHubPR{}}
+	gh, repo, problem := ghSetup(ctx, root)
+	res.Repo = repo
+	if problem != nil {
+		res.Problem = problem
+		return res
+	}
+	var raw []struct {
+		GitHubPR
+		MergedAt *string `json:"mergedAt"`
+	}
+	if problem := runGhJSON(ctx, gh, root, g.timeout(), &raw, "pr", "list", "--state", "all",
+		"--limit", fmt.Sprint(prTraceLimit), "--json", "number,title,state,url,body,mergedAt"); problem != nil {
+		res.Problem = problem
+		return res
+	}
+	for _, r := range raw {
+		pr := r.GitHubPR
+		if r.MergedAt != nil {
+			pr.MergedAt = *r.MergedAt
+		}
+		res.PullRequests = append(res.PullRequests, pr)
+	}
+	return res
 }
