@@ -55,6 +55,11 @@ function focusedItem() {
 
 const item = (name: RegExp) => screen.getByRole("treeitem", { name });
 
+/** Enters the tree the way Tab does: on its one row with tabindex 0. */
+function focusTree() {
+  act(() => (screen.getByRole("tree").querySelector('[tabindex="0"]') as HTMLElement).focus());
+}
+
 describe("TraceView (v3.1 REQ-005)", () => {
   it("arma épica → historia → requisito → tarea → PR y deja abierto sólo el primer nivel", async () => {
     render(<TraceView api={traceApi()} projectId="p1" onOpenDoc={vi.fn()} onOpenBoard={vi.fn()} />);
@@ -71,7 +76,7 @@ describe("TraceView (v3.1 REQ-005)", () => {
   it("se recorre con flechas, Home y End, y pliega con la flecha izquierda", async () => {
     render(<TraceView api={traceApi()} projectId="p1" onOpenDoc={vi.fn()} onOpenBoard={vi.fn()} />);
     await screen.findByText(/PRs leídos/);
-    await userEvent.tab();
+    focusTree();
     expect(focusedItem()).toBe(item(/^EP-001/));
     await userEvent.keyboard("{ArrowDown}");
     expect(focusedItem()).toBe(item(/^US-001/));
@@ -140,7 +145,7 @@ describe("TraceView (v3.1 REQ-005)", () => {
     const noId = item(/^\(sin id\) docs\/sin-id\.md/);
     expect(noId).not.toHaveAttribute("aria-expanded");
     expect(within(item(/^Historias sin épica/)).getByRole("treeitem", { name: /^US-001/ })).toBeInTheDocument();
-    await userEvent.tab();
+    focusTree();
     expect(focusedItem()).toBe(first);
     await userEvent.keyboard("{ArrowDown}");
     expect(focusedItem()).toBe(second);
@@ -165,6 +170,105 @@ describe("TraceView (v3.1 REQ-005)", () => {
     await userEvent.click(screen.getByRole("button", { name: "Ver la convención" }));
     expect(api.openExternal).toHaveBeenCalledWith(conventionUrl);
     expect(conventionUrl).toMatch(/^https:\/\//);
+  });
+});
+
+/** Same project with one of each gap: a story without requirements, a requirement
+ * without tasks, a DONE task without PR and with stale evidence, and a problem. */
+function gapsGraph(): TraceGraph {
+  const g = graph();
+  g.stories.push({ id: "US-002", type: "story", title: "Cancelar turno", status: "", path: "docs/product/stories/us-002.md", epic: "EP-001", requirements: [] });
+  g.requirements.push({ id: "demo#REQ-003", board: "demo", text: "Avisar por correo" });
+  g.problems = [{ path: "docs/product/stories/us-002.md", id: "US-002", message: "falta el campo status" }];
+  return g;
+}
+
+describe("TraceView · huecos, filtro y actualización (v3.1 REQ-005)", () => {
+  it("cuenta cada hueco y cada uno lleva a su fila, abriendo lo necesario", async () => {
+    render(<TraceView api={traceApi(gapsGraph())} projectId="p1" onOpenDoc={vi.fn()} onOpenBoard={vi.fn()} />);
+    const panel = await screen.findByRole("region", { name: "Huecos" });
+    expect(await within(panel).findByRole("heading", { name: "Huecos (5)" })).toBeInTheDocument();
+    expect(within(panel).getByText("Historias sin requisitos (1)")).toBeInTheDocument();
+    expect(within(panel).getByText("Requisitos sin tareas (1)")).toBeInTheDocument();
+    expect(within(panel).getByText("Tareas DONE sin PR vinculado (1)")).toBeInTheDocument();
+    expect(within(panel).getByText("Tareas DONE con evidencia desactualizada o sin evidencia (1)")).toBeInTheDocument();
+    expect(within(panel).getByText("Problemas (1)")).toBeInTheDocument();
+
+    // The requirement sits inside a closed board row: going there opens it.
+    expect(screen.queryByRole("treeitem", { name: /^demo#REQ-003/ })).not.toBeInTheDocument();
+    await userEvent.click(within(panel).getByRole("button", { name: /^demo#REQ-003/ }));
+    expect(focusedItem()).toBe(item(/^demo#REQ-003 · Avisar por correo/));
+
+    await userEvent.click(within(panel).getByRole("button", { name: /^US-002 · falta el campo status/ }));
+    expect(focusedItem()).toBe(item(/^US-002 Cancelar turno/));
+  });
+
+  it("sin PRs leídos no inventa tareas DONE sin PR: dice que no se puede comprobar", async () => {
+    const problem = { kind: "auth" as const, message: "gh no tiene sesión.", hint: "Corré gh auth login.", detail: "" };
+    render(<TraceView api={traceApi(gapsGraph(), prs({ problem, pullRequests: [] }))} projectId="p1" onOpenDoc={vi.fn()} onOpenBoard={vi.fn()} />);
+    const panel = await screen.findByRole("region", { name: "Huecos" });
+    expect(await within(panel).findByText("Tareas DONE sin PR vinculado: no se puede comprobar (gh no tiene sesión.)")).toBeInTheDocument();
+    expect(within(panel).getByRole("heading", { name: "Huecos (4)" })).toBeInTheDocument();
+  });
+
+  it("filtra por ID y título sin distinguir acentos, y Escape lo limpia", async () => {
+    render(<TraceView api={traceApi()} projectId="p1" onOpenDoc={vi.fn()} onOpenBoard={vi.fn()} />);
+    await screen.findByRole("tree");
+    const filter = screen.getByRole("searchbox", { name: "Filtrar por ID o título" });
+    await userEvent.type(filter, "RESERVÁR TURNO");
+    expect(item(/^US-001 Reservar turno/)).toBeInTheDocument();
+    expect(screen.queryByRole("treeitem", { name: /^legacy#TASK-001/ })).not.toBeInTheDocument();
+    await userEvent.clear(filter);
+    await userEvent.type(filter, "zzz");
+    expect(screen.getByText("Nada coincide con «zzz».")).toBeInTheDocument();
+    await userEvent.type(filter, "{Escape}");
+    expect(filter).toHaveValue("");
+    expect(item(/^Tareas sin requisito/)).toBeInTheDocument();
+  });
+
+  it("se actualiza sola al cambiar un documento o tablero, sin apilar lecturas", async () => {
+    let notify: (e: { projectId: string; paths: string[] }) => void = () => {};
+    const releases: (() => void)[] = [];
+    let title = "Reservas";
+    const api: TraceApi = {
+      ...traceApi(),
+      graph: vi.fn(async () => {
+        if (releases.length < 99 && (api.graph as ReturnType<typeof vi.fn>).mock.calls.length > 1) await new Promise<void>((r) => releases.push(r));
+        const g = graph();
+        g.epics[0].title = title;
+        return g;
+      }),
+      watch: vi.fn(async () => {}),
+      onChanged: vi.fn((cb) => {
+        notify = cb;
+        return () => {};
+      }),
+    };
+    render(<TraceView api={api} projectId="p1" onOpenDoc={vi.fn()} onOpenBoard={vi.fn()} />);
+    await screen.findByRole("tree");
+    expect(api.watch).toHaveBeenCalledWith("p1");
+    title = "Reservas online";
+    act(() => {
+      notify({ projectId: "otro", paths: ["x.md"] });
+      notify({ projectId: "p1", paths: ["odd/tasks/demo.md"] });
+      notify({ projectId: "p1", paths: ["odd/tasks/demo.md"] });
+      notify({ projectId: "p1", paths: ["docs/product/epics/ep-001.md"] });
+    });
+    // One read in flight and one pending, whatever the burst size.
+    expect(api.graph).toHaveBeenCalledTimes(2);
+    await act(async () => releases.shift()?.());
+    await vi.waitFor(() => expect(api.graph).toHaveBeenCalledTimes(3));
+    await act(async () => releases.shift()?.());
+    expect(await screen.findByText("EP-001 Reservas online")).toBeInTheDocument();
+    expect(api.graph).toHaveBeenCalledTimes(3);
+  });
+
+  it("«Actualizar» vuelve a leer los PRs", async () => {
+    const api = traceApi();
+    render(<TraceView api={api} projectId="p1" onOpenDoc={vi.fn()} onOpenBoard={vi.fn()} />);
+    await screen.findByText(/PRs leídos/);
+    await userEvent.click(screen.getByRole("button", { name: "Actualizar PRs" }));
+    await vi.waitFor(() => expect(api.pullRequests).toHaveBeenCalledTimes(2));
   });
 });
 

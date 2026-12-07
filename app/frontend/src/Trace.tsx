@@ -29,8 +29,15 @@ interface Node {
   label: string;
   detail?: string;
   chip?: string;
+  /** Text the filter looks in when it is more than the label (a requirement's text). */
+  search?: string;
   action: Action;
   children: Node[];
+}
+
+/** Same accent-insensitive rule as the document tree. */
+function normalize(s: string): string {
+  return s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
 }
 
 const evidenceLabel: Record<TraceEvidence["status"], string> = {
@@ -66,7 +73,7 @@ function buildTree(g: TraceGraph, prs: TracePRs | null): Node[] {
   };
   const reqNode = (prefix: string, r: TraceRequirement): Node => {
     const key = `${prefix}/r:${r.id}`;
-    return { key, label: r.id, detail: r.text, action: null, children: g.tasks.filter((t) => t.requirements.includes(r.id)).map((t) => taskNode(key, t)) };
+    return { key, label: r.id, detail: r.text, search: `${r.id} ${r.text}`, action: null, children: g.tasks.filter((t) => t.requirements.includes(r.id)).map((t) => taskNode(key, t)) };
   };
   const storyNode = (prefix: string, s: TraceItem): Node => {
     // Keyed by path: two documents can share an id (reported as a problem).
@@ -103,6 +110,32 @@ function buildTree(g: TraceGraph, prs: TracePRs | null): Node[] {
   return roots;
 }
 
+/** Rows that match, or that lead to one. Rows kept only for a match below are opened. */
+function filterTree(nodes: Node[], q: string, open: Set<string>): Node[] {
+  return nodes.flatMap((n) => {
+    if (normalize(n.search ?? n.label).includes(q)) return [n];
+    const children = filterTree(n.children, q, open);
+    if (!children.length) return [];
+    open.add(n.key);
+    return [{ ...n, children }];
+  });
+}
+
+/** Keys from a root to the first row whose key matches. */
+function findPath(nodes: Node[], match: (key: string) => boolean): string[] | null {
+  for (const n of nodes) {
+    if (match(n.key)) return [n.key];
+    const below = findPath(n.children, match);
+    if (below) return [n.key, ...below];
+  }
+  return null;
+}
+
+interface Gap {
+  label: string;
+  go(): void;
+}
+
 /** Visible rows in order, with their level and parent, for keyboard moves. */
 function flatten(nodes: Node[], open: Set<string>, level = 1, parent: string | null = null): { node: Node; level: number; parent: string | null }[] {
   return nodes.flatMap((node) => [
@@ -117,38 +150,156 @@ export function TraceView({ api, projectId, onOpenDoc, onOpenBoard }: Props) {
   const [error, setError] = useState<string | null>(null);
   const [open, setOpen] = useState<Set<string> | null>(null);
   const [focus, setFocus] = useState<string | null>(null);
+  const [filter, setFilter] = useState("");
+  const [watchError, setWatchError] = useState<string | null>(null);
   const rows = useRef<Record<string, HTMLLIElement | null>>({});
+  // A row to focus once it is rendered (after a gap opened its ancestors).
+  const pendingFocus = useRef<string | null>(null);
+  // At most one graph read in flight and one pending, whatever the burst of changes.
+  const reads = useRef({ alive: true, inFlight: false, pending: false });
 
-  useEffect(() => {
-    let cancelled = false;
+  const loadGraph = useCallback(() => {
+    const r = reads.current;
+    if (r.inFlight) {
+      r.pending = true;
+      return;
+    }
+    r.inFlight = true;
     api
       .graph(projectId)
-      .then((g) => !cancelled && setGraph(g))
-      .catch((err) => !cancelled && setError(errorMessage(err)));
-    // PRs come later and never block the tree.
-    api
-      .pullRequests(projectId)
-      .then((p) => !cancelled && setPrs(p))
-      .catch((err) => !cancelled && setPrs({ repo: "", read: 0, limit: 0, pullRequests: [], problems: [], problem: { kind: "error", message: "No se pudieron leer los PRs.", hint: errorMessage(err), detail: "" } }));
-    return () => {
-      cancelled = true;
-    };
+      .then((g) => r.alive && setGraph(g))
+      .catch((err) => r.alive && setError(errorMessage(err)))
+      .finally(() => {
+        r.inFlight = false;
+        if (r.alive && r.pending) {
+          r.pending = false;
+          loadGraph();
+        }
+      });
   }, [api, projectId]);
 
-  const tree = useMemo(() => (graph ? buildTree(graph, prs) : []), [graph, prs]);
-  // Top-level rows start open; the rest, closed.
-  const expanded = useMemo(() => open ?? new Set(tree.map((n) => n.key)), [open, tree]);
+  const loadPRs = useCallback(() => {
+    const r = reads.current;
+    setPrs(null);
+    api
+      .pullRequests(projectId)
+      .then((p) => r.alive && setPrs(p))
+      .catch((err) => r.alive && setPrs({ repo: "", read: 0, limit: 0, pullRequests: [], problems: [], problem: { kind: "error", message: "No se pudieron leer los PRs.", hint: errorMessage(err), detail: "" } }));
+  }, [api, projectId]);
+
+  useEffect(() => {
+    const r = { alive: true, inFlight: false, pending: false };
+    reads.current = r;
+    loadGraph();
+    // PRs come later and never block the tree; only «Actualizar PRs» reads them again.
+    loadPRs();
+    // Documents and boards are markdown: the same observer as Documentos refreshes the graph.
+    api.watch?.(projectId).catch((err) => r.alive && setWatchError(errorMessage(err)));
+    const off = api.onChanged?.((e) => e.projectId === projectId && loadGraph());
+    return () => {
+      r.alive = false;
+      off?.();
+    };
+  }, [api, projectId, loadGraph, loadPRs]);
+
+  const fullTree = useMemo(() => (graph ? buildTree(graph, prs) : []), [graph, prs]);
+  const query = normalize(filter.trim());
+  const filtered = useMemo(() => {
+    if (!query) return null;
+    const open = new Set<string>();
+    return { tree: filterTree(fullTree, query, open), open };
+  }, [fullTree, query]);
+  const tree = filtered?.tree ?? fullTree;
+  // Top-level rows start open; the rest, closed. A filter opens the way to each match.
+  const expanded = useMemo(() => filtered?.open ?? open ?? new Set(fullTree.map((n) => n.key)), [filtered, open, fullTree]);
   const visible = useMemo(() => flatten(tree, expanded), [tree, expanded]);
+
+  useEffect(() => {
+    const key = pendingFocus.current;
+    if (!key || !rows.current[key]) return;
+    pendingFocus.current = null;
+    rows.current[key]?.scrollIntoView?.({ block: "nearest" });
+    rows.current[key]?.focus();
+  });
+
+  /** Brings a row into view: clears the filter and opens its ancestors. */
+  const goTo = useCallback(
+    (match: (key: string) => boolean): boolean => {
+      const path = findPath(fullTree, match);
+      if (!path) return false;
+      setFilter("");
+      setOpen((prev) => {
+        const next = new Set(prev ?? fullTree.map((n) => n.key));
+        path.slice(0, -1).forEach((k) => next.add(k));
+        return next;
+      });
+      const key = path[path.length - 1];
+      setFocus(key);
+      pendingFocus.current = key;
+      return true;
+    },
+    [fullTree],
+  );
+
+  const gaps = useMemo(() => {
+    if (!graph) return null;
+    const done = graph.tasks.filter((t) => t.state === "DONE");
+    const linked = new Set((prs?.pullRequests ?? []).flatMap((p) => p.tasks));
+    const toTask = (id: string) => () => goTo((k) => k.endsWith(`/t:${id}`));
+    const groups: { title: string; items: Gap[] }[] = [
+      {
+        title: "Historias sin requisitos",
+        items: graph.stories.filter((s) => s.requirements.length === 0).map((s) => ({ label: docLabel(s), go: () => goTo((k) => k.endsWith(`/s:${s.path}`)) })),
+      },
+      {
+        title: "Requisitos sin tareas",
+        items: graph.requirements
+          .filter((r) => !graph.tasks.some((t) => t.requirements.includes(r.id)))
+          .map((r) => ({ label: `${r.id} · ${r.text}`, go: () => goTo((k) => k.endsWith(`/r:${r.id}`)) })),
+      },
+    ];
+    // Without PRs read, every DONE task would look unlinked: say it can't be checked.
+    let prNote: string | null = null;
+    if (prs === null) prNote = "Tareas DONE sin PR vinculado: esperando los PRs…";
+    else if (prs.problem) prNote = `Tareas DONE sin PR vinculado: no se puede comprobar (${prs.problem.message})`;
+    else groups.push({ title: "Tareas DONE sin PR vinculado", items: done.filter((t) => !linked.has(t.id)).map((t) => ({ label: `${t.id} ${t.title}`, go: toTask(t.id) })) });
+    groups.push({
+      title: "Tareas DONE con evidencia desactualizada o sin evidencia",
+      items: done
+        .filter((t) => t.evidence.status === "stale" || t.evidence.status === "none")
+        .map((t) => ({ label: `${t.id} ${t.title} · ${evidenceLabel[t.evidence.status]}`, go: toTask(t.id) })),
+    });
+    const problems = [...graph.problems, ...(prs?.problems ?? [])];
+    groups.push({
+      title: "Problemas",
+      items: problems.map((p) => ({
+        label: `${p.id || p.path} · ${p.message}`,
+        go: () => {
+          // A PR problem points to the PR; the rest, to its row or else to its file.
+          if (/^https?:\/\//.test(p.path)) return void api.openExternal(p.path).catch((err) => setError(errorMessage(err)));
+          if (goTo((k) => k.endsWith(`:${p.path}`) || (!!p.id && k.endsWith(`/t:${p.id}`)))) return;
+          if (p.path.startsWith("odd/tasks/")) onOpenBoard(p.path);
+          else onOpenDoc(p.path);
+        },
+      })),
+    });
+    const shown = groups.filter((g) => g.items.length > 0);
+    return { groups: shown, total: shown.reduce((n, g) => n + g.items.length, 0), prNote };
+  }, [graph, prs, goTo, api, onOpenBoard, onOpenDoc]);
   const current = visible.some((r) => r.node.key === focus) ? focus : visible[0]?.node.key ?? null;
 
-  const toggle = useCallback((key: string, to?: boolean) => {
-    setOpen((prev) => {
-      const next = new Set(prev ?? tree.map((n) => n.key));
-      if (to ?? !next.has(key)) next.add(key);
-      else next.delete(key);
-      return next;
-    });
-  }, [tree]);
+  const toggle = useCallback(
+    (key: string, to?: boolean) => {
+      if (filtered) return; // while filtering, every way to a match stays open
+      setOpen((prev) => {
+        const next = new Set(prev ?? fullTree.map((n) => n.key));
+        if (to ?? !next.has(key)) next.add(key);
+        else next.delete(key);
+        return next;
+      });
+    },
+    [fullTree, filtered],
+  );
 
   const activate = useCallback(
     (node: Node) => {
@@ -262,6 +413,7 @@ export function TraceView({ api, projectId, onOpenDoc, onOpenBoard }: Props) {
   const empty = graph.epics.length === 0 && graph.stories.length === 0 && !graph.boards.some((b) => b.traced);
   return (
     <div className="trace">
+      {watchError && <p className="muted watch-notice">No se actualiza sola: {watchError}. Cambiá de proyecto y volvé para recargar.</p>}
       <div className="boards-toolbar">
         {prs === null ? (
           <p className="muted">Consultando PRs…</p>
@@ -277,6 +429,9 @@ export function TraceView({ api, projectId, onOpenDoc, onOpenBoard }: Props) {
             {prs.read} PRs leídos (tope {prs.limit}); {prs.pullRequests.length} con sección de trazabilidad.
           </p>
         )}
+        <button type="button" onClick={loadPRs} disabled={prs === null}>
+          Actualizar PRs
+        </button>
       </div>
       {empty ? (
         <section className="trace-empty" aria-label="Sin trazabilidad">
@@ -290,6 +445,47 @@ export function TraceView({ api, projectId, onOpenDoc, onOpenBoard }: Props) {
           </button>
         </section>
       ) : null}
+      {gaps && !empty && (
+        <section className="trace-gaps" aria-label="Huecos">
+          <h2 aria-live="polite">Huecos ({gaps.total})</h2>
+          {gaps.total === 0 && !gaps.prNote && <p className="muted">Sin huecos: todo está vinculado y con evidencia.</p>}
+          {gaps.prNote && <p className="muted">{gaps.prNote}</p>}
+          {gaps.groups.map((g) => (
+            <details key={g.title} open={g.items.length <= 10 || undefined}>
+              <summary>
+                {g.title} ({g.items.length})
+              </summary>
+              <ul>
+                {g.items.map((it, i) => (
+                  <li key={i}>
+                    <button type="button" className="gap-item" onClick={it.go}>
+                      {it.label}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </details>
+          ))}
+        </section>
+      )}
+      {fullTree.length > 0 && (
+        <div className="doc-filter">
+          <label htmlFor="trace-filter" className="sr-only">
+            Filtrar por ID o título
+          </label>
+          <input
+            id="trace-filter"
+            type="search"
+            placeholder="Filtrar por ID o título…"
+            value={filter}
+            onChange={(e) => setFilter(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Escape") setFilter("");
+            }}
+          />
+        </div>
+      )}
+      {filtered && tree.length === 0 && <p className="muted">Nada coincide con «{filter.trim()}».</p>}
       {tree.length > 0 && (
         <ul role="tree" aria-label="Trazabilidad" className="trace-tree" onKeyDown={onKey}>
           {tree.map((n) => renderNode(n, 1))}

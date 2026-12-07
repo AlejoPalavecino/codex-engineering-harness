@@ -239,6 +239,9 @@ export interface TraceApi {
   graph(projectId: string): Promise<TraceGraph>;
   pullRequests(projectId: string): Promise<TracePRs>;
   openExternal(url: string): Promise<void>;
+  /** Same observer as DocsApi: boards are markdown too. */
+  watch?(projectId: string): Promise<void>;
+  onChanged?(cb: (e: DocsChanged) => void): () => void;
 }
 
 // Go sends empty slices as null and omits empty optional fields.
@@ -270,6 +273,8 @@ export const traceApi: TraceApi = {
   graph: async (projectId) => normalizeGraph(await Call.ByName(`${traceService}.Graph`, projectId)),
   pullRequests: async (projectId) => normalizePRs(await Call.ByName(`${traceService}.PullRequests`, projectId)),
   openExternal: (url) => Call.ByName(`${docsService}.OpenExternal`, url),
+  watch: docsApi.watch,
+  onChanged: docsApi.onChanged,
 };
 
 export interface ProfilePreset {
