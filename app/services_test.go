@@ -39,6 +39,10 @@ var serviceInventory = map[string]map[string]string{
 	"GitHubService": {
 		"Open": "gh pr list / gh issue list en el proyecto; solo lectura",
 	},
+	"TraceService": {
+		"Graph":        "lee documentos y tableros, y corre taskboard.py check --current del perfil; solo lectura",
+		"PullRequests": "gh pr list --state all en el proyecto; solo lectura",
+	},
 	"ProfileService": {
 		"Clients":         "lee el estado del perfil del usuario",
 		"Doctor":          "verificador de solo lectura del perfil",
@@ -50,7 +54,7 @@ var serviceInventory = map[string]map[string]string{
 }
 
 func TestServicesExposeNoProjectWrites(t *testing.T) {
-	services := []any{&ProjectsService{}, &DocsService{}, &TaskboardsService{}, &GitHubService{}, &ProfileService{}}
+	services := []any{&ProjectsService{}, &DocsService{}, &TaskboardsService{}, &GitHubService{}, &TraceService{}, &ProfileService{}}
 	seen := map[string]bool{}
 	for _, svc := range services {
 		typ := reflect.TypeOf(svc)
