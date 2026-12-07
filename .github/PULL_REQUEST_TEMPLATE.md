@@ -22,6 +22,16 @@
 | Superficie | Cambio |
 | --- | --- |
 
+## Trazabilidad
+
+<!-- Si el trabajo tiene tablero (odd/tasks/<tablero>.md), listar las tareas y
+     requisitos con su ID calificado por tablero. Chuli App vincula el PR con
+     cada ID que existe. Sin tablero, borrar esta sección.
+     Ejemplo: Tareas: <tablero>#TASK-001, <tablero>#TASK-002 -->
+
+Tareas:
+Requisitos:
+
 ## Validación y evidencia
 
 <!-- Comandos y resultados reales, CI del head, pruebas omitidas y justificación.

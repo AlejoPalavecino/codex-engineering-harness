@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"reflect"
 	"runtime"
 	"strings"
 	"testing"
@@ -48,6 +49,18 @@ func fakeGh(mode string, args []string) int {
 				"updatedAt": "2026-11-30T09:00:00Z", "author": map[string]any{"login": "beto"}, "labels": []any{}})
 		}
 		_ = json.NewEncoder(os.Stdout).Encode(items)
+		return 0
+	case "prs":
+		// Only the all-states query of the traceability tab is answered.
+		if strings.Join(args, " ") != "pr list --state all --limit 200 --json number,title,state,url,body,mergedAt" {
+			fmt.Fprintln(os.Stderr, "argumentos inesperados: "+strings.Join(args, " "))
+			return 1
+		}
+		_ = json.NewEncoder(os.Stdout).Encode([]map[string]any{
+			{"number": 12, "title": "Reservas", "state": "MERGED", "url": "https://github.com/acme/demo/pull/12", "mergedAt": "2026-12-01T10:00:00Z",
+				"body": "## Trazabilidad\r\n\r\nTareas: reservas#TASK-001\r\nRequisitos: reservas#REQ-404\r\n"},
+			{"number": 13, "title": "Abierto sin sección", "state": "OPEN", "url": "https://github.com/acme/demo/pull/13", "mergedAt": nil, "body": "Sin trazabilidad"},
+		})
 		return 0
 	case "auth":
 		fmt.Fprintln(os.Stderr, "To get started with GitHub CLI, please run:  gh auth login")
@@ -246,5 +259,68 @@ func TestGitHubRepoFromRemote(t *testing.T) {
 		if got := githubRepo(remote); got != want {
 			t.Errorf("%s → %q, quiero %q", remote, got, want)
 		}
+	}
+}
+
+// v3.1 REQ-003: the traceability tab reads PRs in every state, up to 200,
+// with their bodies, and keeps the GitHub view's problems.
+func TestGitHubListsAllPullRequestsForTrace(t *testing.T) {
+	installFakeGh(t, "prs")
+	root := repoWithOrigin(t, "https://github.com/acme/demo.git")
+	got := GitHub{}.AllPullRequests(context.Background(), root)
+	if got.Problem != nil {
+		t.Fatalf("problema inesperado: %+v", got.Problem)
+	}
+	if got.Repo != "acme/demo" || got.Limit != 200 || len(got.PullRequests) != 2 {
+		t.Fatalf("respuesta = %+v", got)
+	}
+	want := GitHubPR{Number: 12, Title: "Reservas", State: "MERGED", URL: "https://github.com/acme/demo/pull/12", MergedAt: "2026-12-01T10:00:00Z",
+		Body: "## Trazabilidad\r\n\r\nTareas: reservas#TASK-001\r\nRequisitos: reservas#REQ-404\r\n"}
+	if got.PullRequests[0] != want || got.PullRequests[1].MergedAt != "" {
+		t.Fatalf("PRs = %+v", got.PullRequests)
+	}
+
+	for mode, kind := range map[string]GitHubProblemKind{"auth": ProblemAuth, "network": ProblemNetwork} {
+		installFakeGh(t, mode)
+		got := GitHub{}.AllPullRequests(context.Background(), root)
+		if got.Problem == nil || got.Problem.Kind != kind || got.Problem.Hint == "" || len(got.PullRequests) != 0 {
+			t.Errorf("%s: %+v", mode, got)
+		}
+	}
+	t.Setenv("PATH", gitOnlyPath(t))
+	if got := (GitHub{}).AllPullRequests(context.Background(), root); got.Problem == nil || got.Problem.Kind != ProblemGhMissing {
+		t.Errorf("sin gh: %+v", got.Problem)
+	}
+	if got := (GitHub{}).AllPullRequests(context.Background(), repoWithOrigin(t, "")); got.Problem == nil || got.Problem.Kind != ProblemNoRemote {
+		t.Errorf("sin remoto: %+v", got.Problem)
+	}
+}
+
+// v3.1 REQ-003: the PRs of the project are linked against its graph.
+func TestTracePullRequestsLinksAgainstTheProject(t *testing.T) {
+	installFakeGh(t, "prs")
+	root := traceFixture(t)
+	if out, err := exec.Command("git", "-C", root, "remote", "add", "origin", "https://github.com/acme/demo.git").CombinedOutput(); err != nil {
+		t.Fatalf("git remote add: %v %s", err, out)
+	}
+	got, err := TracePullRequests(context.Background(), root, GitHub{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Problem != nil || got.Read != 2 || got.Limit != 200 || len(got.PullRequests) != 1 {
+		t.Fatalf("resultado = %+v", got)
+	}
+	if pr := got.PullRequests[0]; pr.Number != 12 || !reflect.DeepEqual(pr.Tasks, []string{"reservas#TASK-001"}) || pr.Requirements != nil {
+		t.Fatalf("PR = %+v", pr)
+	}
+	if len(got.Problems) != 1 || got.Problems[0].Message != "ID inexistente: reservas#REQ-404" {
+		t.Fatalf("problemas = %+v", got.Problems)
+	}
+
+	// Without gh the result carries the cause and no PRs, never an error.
+	t.Setenv("PATH", gitOnlyPath(t))
+	got, err = TracePullRequests(context.Background(), root, GitHub{})
+	if err != nil || got.Problem == nil || got.Problem.Kind != ProblemGhMissing || len(got.PullRequests) != 0 {
+		t.Fatalf("sin gh = %+v, %v", got, err)
 	}
 }

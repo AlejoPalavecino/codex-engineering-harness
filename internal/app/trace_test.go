@@ -2,6 +2,8 @@ package app
 
 import (
 	"context"
+	"os"
+	"path/filepath"
 	"reflect"
 	"strings"
 	"testing"
@@ -173,5 +175,69 @@ func TestBuildTraceReportsUnknownRequirements(t *testing.T) {
 	}
 	if !reflect.DeepEqual(g.Problems, want) {
 		t.Fatalf("problemas:\n got %s\nwant %s", fmtProblems(g.Problems), fmtProblems(want))
+	}
+}
+
+// v3.1 REQ-003: the PR body section lists qualified IDs; HTML comments,
+// other sections and decorations are ignored.
+func TestParseTraceSection(t *testing.T) {
+	cases := []struct {
+		name, body string
+		want       []string
+		found      bool
+	}{
+		{"válida", "## Resultado\n\nTareas: x#TASK-009\n\n## Trazabilidad\n\nTareas: a#TASK-001, b#TASK-002\nRequisitos: a#REQ-001\n\n## Riesgos\n\nTareas: c#TASK-003\n", []string{"a#TASK-001", "b#TASK-002", "a#REQ-001"}, true},
+		{"decorada y CRLF", "## Trazabilidad\r\n\r\n- **Tareas:** `a#TASK-001` `a#TASK-002`\r\n- Requisitos: none\r\n", []string{"a#TASK-001", "a#TASK-002"}, true},
+		{"comentario de la plantilla", "## Trazabilidad\n\n<!-- Ejemplo:\nTareas: ejemplo#TASK-001\n-->\nTareas: a#TASK-001\n", []string{"a#TASK-001"}, true},
+		{"sin sección", "## Resultado\n\nTareas: a#TASK-001\n", nil, false},
+	}
+	for _, c := range cases {
+		ids, found := parseTraceSection(c.body)
+		if found != c.found || !reflect.DeepEqual(ids, c.want) {
+			t.Errorf("%s: ids = %#v, found = %v; want %#v, %v", c.name, ids, found, c.want, c.found)
+		}
+	}
+}
+
+// v3.1 REQ-003: each existing ID is linked to the PR; an unknown or
+// malformed ID is a problem of the PR; a PR without the section is left out.
+func TestLinkPullRequests(t *testing.T) {
+	g, err := BuildTrace(context.Background(), traceFixture(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	prs := []GitHubPR{
+		{Number: 12, Title: "Reservas", State: "MERGED", URL: "https://github.com/acme/demo/pull/12", MergedAt: "2026-12-01T10:00:00Z",
+			Body: "## Trazabilidad\n\nTareas: reservas#TASK-001, reservas#TASK-099, TASK-002\nRequisitos: reservas#REQ-001, reservas#REQ-001\n"},
+		{Number: 13, Title: "Sin sección", State: "OPEN", URL: "https://github.com/acme/demo/pull/13", Body: "## Resultado\n\nTareas: reservas#TASK-001\n"},
+		{Number: 14, Title: "Legado", State: "CLOSED", URL: "https://github.com/acme/demo/pull/14", Body: "## Trazabilidad\nTareas: legado#TASK-001\n"},
+	}
+	links, problems := LinkPullRequests(g, prs)
+	want := []TracePullRequest{
+		{Number: 12, Title: "Reservas", State: "MERGED", URL: "https://github.com/acme/demo/pull/12", MergedAt: "2026-12-01T10:00:00Z", Tasks: []string{"reservas#TASK-001"}, Requirements: []string{"reservas#REQ-001"}},
+		{Number: 14, Title: "Legado", State: "CLOSED", URL: "https://github.com/acme/demo/pull/14", Tasks: []string{"legado#TASK-001"}},
+	}
+	if !reflect.DeepEqual(links, want) {
+		t.Fatalf("vínculos:\n got %+v\nwant %+v", links, want)
+	}
+	wantProblems := []TraceProblem{
+		{Path: "https://github.com/acme/demo/pull/12", ID: "#12", Message: "ID con formato inválido: TASK-002 (se espera <tablero>#TASK-### o <tablero>#REQ-###)"},
+		{Path: "https://github.com/acme/demo/pull/12", ID: "#12", Message: "ID inexistente: reservas#TASK-099"},
+	}
+	if !reflect.DeepEqual(problems, wantProblems) {
+		t.Fatalf("problemas:\n got %s\nwant %s", fmtProblems(problems), fmtProblems(wantProblems))
+	}
+}
+
+// v3.1 REQ-003: this repository's PR template has the section, and its
+// commented example never becomes a link.
+func TestPullRequestTemplateHasTraceSection(t *testing.T) {
+	data, err := os.ReadFile(filepath.Join("..", "..", ".github", "PULL_REQUEST_TEMPLATE.md"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	ids, found := parseTraceSection(string(data))
+	if !found || len(ids) != 0 {
+		t.Fatalf("plantilla: found = %v, ids = %v", found, ids)
 	}
 }
