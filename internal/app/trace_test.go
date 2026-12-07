@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"reflect"
 	"strings"
@@ -132,7 +133,7 @@ func traceFixture(t *testing.T) string {
 // v3.1 REQ-002: boards with Trace mode contribute qualified requirements
 // and tasks linked to them; a board without it contributes tasks only.
 func TestBuildTraceQualifiesBoardIDs(t *testing.T) {
-	g, err := BuildTrace(context.Background(), traceFixture(t))
+	g, err := BuildTrace(context.Background(), traceFixture(t), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -148,10 +149,10 @@ func TestBuildTraceQualifiesBoardIDs(t *testing.T) {
 		t.Fatalf("requisitos = %+v", g.Requirements)
 	}
 	wantTasks := []TraceTask{
-		{ID: "legado#TASK-001", Board: "legado", Path: "odd/tasks/legado.md", Title: "Tarea vieja", State: "DONE"},
-		{ID: "reservas#TASK-001", Board: "reservas", Path: "odd/tasks/reservas.md", Title: "Reservar un turno", State: "DONE", Requirements: []string{"reservas#REQ-001"}},
-		{ID: "reservas#TASK-002", Board: "reservas", Path: "odd/tasks/reservas.md", Title: "Sin requisitos", State: "PLANNED"},
-		{ID: "reservas#TASK-003", Board: "reservas", Path: "odd/tasks/reservas.md", Title: "Requisito ajeno", State: "READY", Requirements: []string{"reservas#REQ-002"}},
+		{ID: "legado#TASK-001", Board: "legado", Path: "odd/tasks/legado.md", Title: "Tarea vieja", State: "DONE", Evidence: TraceEvidence{Status: "none"}},
+		{ID: "reservas#TASK-001", Board: "reservas", Path: "odd/tasks/reservas.md", Title: "Reservar un turno", State: "DONE", Evidence: TraceEvidence{Status: "none"}, Requirements: []string{"reservas#REQ-001"}},
+		{ID: "reservas#TASK-002", Board: "reservas", Path: "odd/tasks/reservas.md", Title: "Sin requisitos", State: "PLANNED", Evidence: TraceEvidence{Status: "none"}},
+		{ID: "reservas#TASK-003", Board: "reservas", Path: "odd/tasks/reservas.md", Title: "Requisito ajeno", State: "READY", Evidence: TraceEvidence{Status: "none"}, Requirements: []string{"reservas#REQ-002"}},
 	}
 	if !reflect.DeepEqual(g.Tasks, wantTasks) {
 		t.Fatalf("tareas:\n got %+v\nwant %+v", g.Tasks, wantTasks)
@@ -164,7 +165,7 @@ func TestBuildTraceQualifiesBoardIDs(t *testing.T) {
 // v3.1 REQ-001 and REQ-002: a task naming a requirement its board does not
 // define, and a story naming a requirement no board defines, are problems.
 func TestBuildTraceReportsUnknownRequirements(t *testing.T) {
-	g, err := BuildTrace(context.Background(), traceFixture(t))
+	g, err := BuildTrace(context.Background(), traceFixture(t), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -202,7 +203,7 @@ func TestParseTraceSection(t *testing.T) {
 // v3.1 REQ-003: each existing ID is linked to the PR; an unknown or
 // malformed ID is a problem of the PR; a PR without the section is left out.
 func TestLinkPullRequests(t *testing.T) {
-	g, err := BuildTrace(context.Background(), traceFixture(t))
+	g, err := BuildTrace(context.Background(), traceFixture(t), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -239,5 +240,196 @@ func TestPullRequestTemplateHasTraceSection(t *testing.T) {
 	ids, found := parseTraceSection(string(data))
 	if !found || len(ids) != 0 {
 		t.Fatalf("plantilla: found = %v, ids = %v", found, ids)
+	}
+}
+
+// v3.1 REQ-004: the evidence state comes only from the validator's answer;
+// quality-v1 cases show their recorded status.
+func TestTaskEvidenceStates(t *testing.T) {
+	quality := BoardTask{ID: "TASK-001", State: "DONE",
+		Verification: `{"unit":{"kind":"test","target":"a_test.go"},"neg":{"kind":"negative","target":"x"},"rev":{"kind":"review","target":"y"},"lint":{"kind":"static","target":"z"}}`,
+		Evidence:     `{"candidate":"sha256:1","runs":{"unit":{"status":"passed"},"neg":{"status":"failed"},"rev":{"status":"incomplete"}}}`}
+	wantCases := []TraceCase{{Name: "lint", Kind: "static", Status: "not-run"}, {Name: "neg", Kind: "negative", Status: "failed"}, {Name: "rev", Kind: "review", Status: "incomplete"}, {Name: "unit", Kind: "test", Status: "passed"}}
+	current := boardCheck{stale: map[string]bool{}}
+	stale := boardCheck{stale: map[string]bool{"TASK-001": true}}
+	broken := boardCheck{cause: "el tablero no pasa el validador: ERROR: falta Owner"}
+
+	cases := []struct {
+		name  string
+		task  BoardTask
+		mode  string
+		check *boardCheck
+		want  string
+	}{
+		{"sin evidencia", BoardTask{ID: "TASK-001", State: "PLANNED", Evidence: "none"}, "quality-v1", &current, "none"},
+		{"vigente", quality, "quality-v1", &current, "current"},
+		{"desactualizada", quality, "quality-v1", &stale, "stale"},
+		{"tablero roto", quality, "quality-v1", &broken, "unchecked"},
+		{"sin validador", quality, "quality-v1", nil, "unchecked"},
+		{"sin huellas", BoardTask{ID: "TASK-001", State: "DONE", Evidence: "go test OK"}, "", &current, "unchecked"},
+		{"reabierta", BoardTask{ID: "TASK-001", State: "READY", Evidence: `{"candidate":"sha256:1","runs":{}}`}, "quality-v1", &current, "stale"},
+	}
+	for _, c := range cases {
+		got := taskEvidence(c.task, c.mode, c.check)
+		if got.Status != c.want {
+			t.Errorf("%s: estado = %+v, quiero %s", c.name, got, c.want)
+		}
+		if c.want != "none" && c.want != "current" && got.Cause == "" {
+			t.Errorf("%s: falta la causa: %+v", c.name, got)
+		}
+	}
+	if got := taskEvidence(quality, "quality-v1", &current); !reflect.DeepEqual(got.Cases, wantCases) {
+		t.Errorf("casos = %+v", got.Cases)
+	}
+	if got := taskEvidence(quality, "quality-v1", &broken); got.Cause != broken.cause {
+		t.Errorf("causa = %q", got.Cause)
+	}
+}
+
+// v3.1 REQ-004: a validator answer is read per task. Only candidate errors
+// (stale fingerprints) keep the other tasks current; any other error makes
+// every task unchecked.
+func TestReadBoardCheck(t *testing.T) {
+	ok := readBoardCheck(Validity{Status: Valid, Output: "OK: 3 tareas válidas"})
+	if ok.cause != "" || len(ok.stale) != 0 {
+		t.Fatalf("válido = %+v", ok)
+	}
+	staleOut := "ERROR: TASK-002: candidato o criterio cambió; repetir verificación antes de DONE; TASK-010: candidato cambió; repetir verificación antes de DONE"
+	st := readBoardCheck(Validity{Status: Invalid, Output: staleOut})
+	if st.cause != "" || !reflect.DeepEqual(st.stale, map[string]bool{"TASK-002": true, "TASK-010": true}) {
+		t.Fatalf("desactualizado = %+v", st)
+	}
+	broken := readBoardCheck(Validity{Status: Invalid, Output: "ERROR: TASK-001: DONE requiere evidencia; TASK-002: candidato cambió; repetir verificación antes de DONE"})
+	if broken.cause == "" || !strings.Contains(broken.cause, "DONE requiere evidencia") {
+		t.Fatalf("estructural = %+v", broken)
+	}
+	unchecked := readBoardCheck(Validity{Status: Unchecked, Cause: "no se encontró Python"})
+	if unchecked.cause != "no se encontró Python" {
+		t.Fatalf("sin comprobar = %+v", unchecked)
+	}
+}
+
+// qualityBoard is a quality-v1 board whose evidence placeholders are filled
+// with real fingerprints by evidenceFixture.
+const qualityBoard = `# Evidencia
+
+- **Spec:** docs/spec.md
+- **Design:** docs/spec.md
+- **Approval:** approved
+- **Evidence mode:** quality-v1
+- **Trace mode:** requirements-v1
+- **REQ-001:** Reservar un turno.
+
+### TASK-001 — Uno
+- **State:** VERIFYING
+- **Depends on:** none
+- **Owner:** chuli_worker
+- **Requirements:** REQ-001
+- **Acceptance:** Uno funciona.
+- **Scope:** ["a.go"]
+- **Risk:** standard
+- **Verification:** {"unit":{"kind":"test","target":"a_test.go"}}
+- **Evidence:** none
+- **Blocker:** none
+
+### TASK-002 — Dos
+- **State:** VERIFYING
+- **Depends on:** none
+- **Owner:** chuli_worker
+- **Requirements:** REQ-001
+- **Acceptance:** Dos funciona.
+- **Scope:** ["b.go"]
+- **Risk:** standard
+- **Verification:** {"unit":{"kind":"test","target":"b_test.go"}}
+- **Evidence:** none
+- **Blocker:** none
+
+### TASK-003 — Tres
+- **State:** PLANNED
+- **Depends on:** none
+- **Owner:** chuli_worker
+- **Requirements:** REQ-001
+- **Acceptance:** Tres funciona.
+- **Scope:** ["c.go"]
+- **Risk:** standard
+- **Verification:** {"unit":{"kind":"test","target":"c_test.go"}}
+- **Evidence:** none
+- **Blocker:** none
+`
+
+// evidenceFixture writes qualityBoard with TASK-001 and TASK-002 DONE and
+// fingerprinted by the repository's taskboard.py, then changes b.go so
+// that TASK-002's evidence is stale.
+func evidenceFixture(t *testing.T) (string, Validator) {
+	t.Helper()
+	python := realPython(t)
+	script, err := filepath.Abs(filepath.Join("..", "..", "scripts", "taskboard.py"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	root := newGitRepo(t)
+	for _, f := range []string{"docs/spec.md", "a.go", "b.go", "c.go"} {
+		writeFile(t, root, f, "uno\n")
+	}
+	board := filepath.Join(root, "odd", "tasks", "evidencia.md")
+	writeFile(t, root, "odd/tasks/evidencia.md", qualityBoard)
+	text := qualityBoard
+	for _, id := range []string{"TASK-001", "TASK-002"} {
+		out, err := exec.Command(python[0], append(python[1:], "-I", "-X", "utf8", script, "fingerprint", board, id, "--root", root)...).CombinedOutput()
+		if err != nil {
+			t.Fatalf("fingerprint %s: %v %s", id, err, out)
+		}
+		ev := `{"candidate":"` + strings.TrimSpace(string(out)) + `","runs":{"unit":{"status":"passed","command":"go test","result":"ok","version":"go","observed_at":"2026-12-07T10:00:00Z"}}}`
+		i := strings.Index(text, "### "+id)
+		block := text[i:]
+		block = strings.Replace(block, "- **State:** VERIFYING", "- **State:** DONE", 1)
+		block = strings.Replace(block, "- **Evidence:** none", "- **Evidence:** "+ev, 1)
+		text = text[:i] + block
+	}
+	writeFile(t, root, "odd/tasks/evidencia.md", text)
+	writeFile(t, root, "b.go", "dos\n")
+	return root, Validator{Command: python, Script: script, Profile: "repo"}
+}
+
+// v3.1 REQ-004 with the real validator: one current, one stale, one
+// without evidence, and the quality-v1 cases of each.
+func TestBuildTraceEvidenceWithTheValidator(t *testing.T) {
+	root, v := evidenceFixture(t)
+	g, err := BuildTrace(context.Background(), root, &v)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := map[string]TraceEvidence{}
+	for _, task := range g.Tasks {
+		got[task.ID] = task.Evidence
+	}
+	if e := got["evidencia#TASK-001"]; e.Status != "current" || !reflect.DeepEqual(e.Cases, []TraceCase{{Name: "unit", Kind: "test", Status: "passed"}}) {
+		t.Errorf("TASK-001 = %+v", e)
+	}
+	if e := got["evidencia#TASK-002"]; e.Status != "stale" || e.Cause == "" {
+		t.Errorf("TASK-002 = %+v", e)
+	}
+	if e := got["evidencia#TASK-003"]; e.Status != "none" || !reflect.DeepEqual(e.Cases, []TraceCase{{Name: "unit", Kind: "test", Status: "not-run"}}) {
+		t.Errorf("TASK-003 = %+v", e)
+	}
+}
+
+// v3.1 REQ-004: without Python or taskboard.py nothing is ever current.
+func TestBuildTraceEvidenceWithoutValidatorIsNeverCurrent(t *testing.T) {
+	root, _ := evidenceFixture(t)
+	noPython := LocateValidator([]Profile{{Name: "Codex", Home: t.TempDir()}}, func(string) (string, error) { return "", exec.ErrNotFound })
+	for _, v := range []*Validator{&noPython, nil} {
+		g, err := BuildTrace(context.Background(), root, v)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, task := range g.Tasks {
+			if task.Evidence.Status == "current" {
+				t.Fatalf("%s vigente sin validador: %+v", task.ID, task.Evidence)
+			}
+			if task.ID != "evidencia#TASK-003" && (task.Evidence.Status != "unchecked" || task.Evidence.Cause == "") {
+				t.Fatalf("%s = %+v", task.ID, task.Evidence)
+			}
+		}
 	}
 }

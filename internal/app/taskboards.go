@@ -37,6 +37,7 @@ type BoardTask struct {
 	Blocker    string `json:"blocker"`
 	// Requirements are the board-local REQ IDs the task lists (v3.1 REQ-002).
 	Requirements []string `json:"requirements,omitempty"`
+	Verification string   `json:"verification,omitempty"`
 }
 
 // BoardRequirement is a REQ-### defined by a board with Trace mode.
@@ -53,6 +54,7 @@ type Board struct {
 	Approval string `json:"approval"`
 	// TraceMode and Requirements are set only for boards with Trace mode.
 	TraceMode    string             `json:"traceMode,omitempty"`
+	EvidenceMode string             `json:"evidenceMode,omitempty"`
 	Requirements []BoardRequirement `json:"requirements,omitempty"`
 	Tasks        []BoardTask        `json:"tasks"`
 	// Done counts DONE tasks; Active counts every task except CANCELLED.
@@ -65,7 +67,8 @@ var (
 	boardTitle  = regexp.MustCompile(`(?m)^# +(.+?)\s*$`)
 	boardHeader = regexp.MustCompile(`(?m)^### ([A-Z][A-Z0-9]*-\d{3,}) [—-] (.+?)\s*$`)
 	boardMeta   = regexp.MustCompile(`(?m)^- \*\*Approval:\*\* (.*?)\s*$`)
-	boardField  = regexp.MustCompile(`(?m)^- \*\*(State|Depends on|Owner|Acceptance|Evidence|Blocker|Requirements):\*\* (.*?)\s*$`)
+	boardField  = regexp.MustCompile(`(?m)^- \*\*(State|Depends on|Owner|Acceptance|Evidence|Blocker|Requirements|Verification):\*\* (.*?)\s*$`)
+	boardMode   = regexp.MustCompile(`(?m)^- \*\*Evidence mode:\*\* (.*?)\s*$`)
 	boardTrace  = regexp.MustCompile(`(?m)^- \*\*Trace mode:\*\* (.*?)\s*$`)
 	boardReq    = regexp.MustCompile(`(?m)^- \*\*(REQ-\d{3,}):\*\*[ 	]*(.*?)\s*$`)
 )
@@ -85,6 +88,9 @@ func ParseBoard(path, text string) Board {
 	}
 	if m := boardMeta.FindStringSubmatch(head); m != nil {
 		b.Approval = m[1]
+	}
+	if m := boardMode.FindStringSubmatch(head); m != nil {
+		b.EvidenceMode = m[1]
 	}
 	if m := boardTrace.FindStringSubmatch(head); m != nil {
 		b.TraceMode = m[1]
@@ -112,6 +118,8 @@ func ParseBoard(path, text string) Board {
 				task.Evidence = f[2]
 			case "Blocker":
 				task.Blocker = f[2]
+			case "Verification":
+				task.Verification = f[2]
 			case "Requirements":
 				for _, id := range strings.Split(f[2], ",") {
 					if id = strings.TrimSpace(id); id != "" && id != "none" {
@@ -239,6 +247,16 @@ func LocateValidator(profiles []Profile, lookPath func(string) (string, error)) 
 
 // Check runs `taskboard.py check` on one board of the project at root.
 func (v Validator) Check(ctx context.Context, root, rel string) Validity {
+	return v.run(ctx, root, rel)
+}
+
+// CheckCurrent runs `taskboard.py check --current`, which also compares each
+// DONE task's recorded fingerprint with the files as they are now (v3.1 T2).
+func (v Validator) CheckCurrent(ctx context.Context, root, rel string) Validity {
+	return v.run(ctx, root, rel, "--current")
+}
+
+func (v Validator) run(ctx context.Context, root, rel string, extra ...string) Validity {
 	unchecked := func(cause string) Validity {
 		return Validity{Status: Unchecked, Cause: cause, Profile: v.Profile}
 	}
@@ -261,6 +279,7 @@ func (v Validator) Check(ctx context.Context, root, rel string) Validity {
 	// -I keeps the project folder off sys.path and ignores PYTHON* variables;
 	// -X utf8 avoids the Windows console code page in the output.
 	args := append(append([]string{}, v.Command[1:]...), "-I", "-X", "utf8", v.Script, "check", full, "--root", root)
+	args = append(args, extra...)
 	cmd := exec.CommandContext(ctx, v.Command[0], args...)
 	cmd.Dir = root
 	cmd.WaitDelay = time.Second
