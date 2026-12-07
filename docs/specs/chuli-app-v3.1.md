@@ -1,6 +1,6 @@
 # Chuli App v3.1 · Corte 1 · Trazabilidad — Especificación
 
-**Estado:** borrador para aprobación. La convención de documentos quedó cerrada en la [visión v3 §6.4](chuli-app-v3.md#64-convención-de-documentos) el 2026-12-07, junto con el corte de v3.1 en dos partes. Esta especificación todavía no autoriza la implementación: antes hay que aprobar los requisitos de la sección 2 y las decisiones técnicas de la sección 4.
+**Estado:** aprobada el 2026-12-07, con los requisitos de la sección 2 y las decisiones T1–T5 de la sección 4; implementación autorizada. La convención de documentos quedó cerrada en la [visión v3 §6.4](chuli-app-v3.md#64-convención-de-documentos) el mismo día, junto con el corte de v3.1 en dos partes.
 **Tablero:** [odd/tasks/chuli-app-v3.1.md](../../odd/tasks/chuli-app-v3.1.md)
 
 ## 1. Resultado de la entrega
