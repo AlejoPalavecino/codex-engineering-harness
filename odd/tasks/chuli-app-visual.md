@@ -32,7 +32,8 @@ Se excluyen: tema claro, fuentes descargadas, edición de documentos.
 - **Estrategia:** dos PRs encadenados, cada uno con código, pruebas y su estado en este tablero.
   1. #92 · `feat/app-local-images` → `main`: TASK-001 (imágenes locales; backend, renderizado y caché).
   2. #93 · `feat/app-visual-docs` → `feat/app-local-images`: TASK-002…005 (sistema visual y lectura de documentos). Vuelve a registrar la evidencia de TASK-001 porque comparte `Markdown.tsx`, `Docs.tsx` y sus pruebas.
-- **Próximo paso:** revisión de ambos PRs, en orden. TASK-006 (Corte 2) después de integrarlos.
+- **Integración:** #92 y #93 mergeados en `main` el 2026-12-07 (merge commits 7d46625 y 4460490).
+- **Corte 2:** TASK-006 en la rama `feat/app-visual-rest`; cierra #91.
 
 ## Tasks
 
@@ -55,8 +56,9 @@ Se excluyen: tema claro, fuentes descargadas, edición de documentos.
 - **Verification:** app/frontend/src/App.test.tsx, contraste calculado de la paleta y recorrido real de la app
 - **Acceptance:** La barra lateral y el encabezado del proyecto no se desplazan al bajar en un documento; los colores de texto cumplen AA sobre su fondo; «Quitar proyecto…» queda como acción secundaria y conserva su confirmación.
 - **Scope:** ["app/frontend/src/App.css", "app/frontend/src/App.tsx", "app/frontend/src/App.test.tsx", "app/frontend/src/projects.test.tsx"]
-- **Evidence:** {"command": "npx vitest run (app/frontend: 8 archivos) + contraste WCAG calculado de la paleta + chuli-app.exe real maximizado en Windows 11", "result": "65 pruebas OK (App y projects incluidas: el orden de foco empieza en Agregar proyecto y Quitar proyecto conserva su confirmación). Contraste de texto/muted/verde/beige/ámbar/rojo entre 6.8:1 y 16.5:1 sobre bg, surface, surface-2 y sunken; texto sobre botón verde 10.1:1. App real: al saltar a la sección 4 de una spec larga, barra lateral, nombre del proyecto y pestañas quedan fijos y solo el documento se desplaza; Quitar proyecto pasó a acción secundaria a la derecha del encabezado. No probado: macOS/Linux ni ventanas menores a 860 px.", "candidate": "sha256:9639fbf075d80905be7199c94f7dffdaac28aa2a389e5c49608b20a06c651046"}
+- **Evidence:** {"command":"cd app/frontend && npx tsc --noEmit && npx vitest run && npm run build; chuli-app.exe real (Documentos y barra lateral) tras el Corte 2","result":"Reverificaci\u00f3n tras el Corte 2, que solo cambi\u00f3 las reglas de Tableros, GitHub y Perfil en App.css y quit\u00f3 los alias --panel/--accent/--warn/--danger sin usos (grep sin resultados). tsc OK, 70 pruebas OK (incluidas las de TASK-002), build OK. App real (Windows 11, maximizada): barra lateral, marca y vista Documentos del README igual que en el Corte 1 (marco fijo, \u00e1rbol, \u00edndice, imagen y estilos de lectura).","candidate":"sha256:eaa8e2bd974714cdd7ef864ecffb03dfbaf0ee81d143f8232c5e6225a5f49e1c"}
 - **Blocker:** none
+- **Reopen reason:** Corte 2 cambió App.css (vistas de Tableros, GitHub y Perfil; sin alias de compatibilidad); repetir verificación
 
 ### TASK-003 — Leer documentos largos con índice y columna de lectura
 - **State:** DONE
@@ -66,9 +68,10 @@ Se excluyen: tema claro, fuentes descargadas, edición de documentos.
 - **Verification:** app/frontend/src/docs-reading.test.tsx y recorrido real con teclado
 - **Acceptance:** Un documento con frontmatter muestra su título y la ruta navegable; el índice lista sus `##`/`###`, activar una entrada lleva a esa sección y la entrada visible queda marcada con `aria-current`.
 - **Scope:** ["app/frontend/src/Docs.tsx", "app/frontend/src/Outline.tsx", "app/frontend/src/docs-reading.test.tsx", "app/frontend/src/live.test.tsx", "app/frontend/src/App.css"]
-- **Evidence:** {"command": "npx vitest run (app/frontend, 8 archivos) + chuli-app.exe real maximizado en Windows 11", "result": "67 pruebas OK; docs-reading.test.tsx: ruta navegable con aria-current y carpeta que filtra el árbol, título del frontmatter en la ficha, índice con ## y ### que salta (scrollIntoView), enfoca el título y marca aria-current=location, sin índice con menos de dos secciones; live.test.tsx conserva la posición desplazando el panel del documento. Mutación: sin setActive al pulsar, falla. App real: docs/specs/chuli-app-v3.0.md muestra docs › specs › archivo, índice lateral con 25 entradas; pulsar 4. Diseño técnico salta a la sección y la marca. No probado: ventanas menores a 1180 px (el índice se oculta por CSS). Revalidado tras la caché de imágenes de TASK-001 (Docs.tsx y docs-reading.test.tsx): 68 pruebas OK.", "candidate": "sha256:2c9a943e56f832fb4b431c7bd5ae52ca597c3721e041627b702a341e12d12d9a"}
+- **Evidence:** {"command":"cd app/frontend && npx tsc --noEmit && npx vitest run && npm run build; chuli-app.exe real (Documentos y barra lateral) tras el Corte 2","result":"Reverificaci\u00f3n tras el Corte 2, que solo cambi\u00f3 las reglas de Tableros, GitHub y Perfil en App.css y quit\u00f3 los alias --panel/--accent/--warn/--danger sin usos (grep sin resultados). tsc OK, 70 pruebas OK (incluidas las de TASK-003), build OK. App real (Windows 11, maximizada): barra lateral, marca y vista Documentos del README igual que en el Corte 1 (marco fijo, \u00e1rbol, \u00edndice, imagen y estilos de lectura).","candidate":"sha256:dea686454125314a6f4a2a02f70758b282a398a4cc0ffeebf68ed601b0ff06f6"}
 - **Blocker:** none
 - **Reopen reason:** TASK-001 cambió Docs.tsx (caché de imágenes) y docs-reading.test.tsx
+- **Reopen reason:** Corte 2 cambió App.css (vistas de Tableros, GitHub y Perfil; sin alias de compatibilidad); repetir verificación
 
 ### TASK-004 — Encontrar documentos en un árbol plegable con filtro
 - **State:** DONE
@@ -78,9 +81,10 @@ Se excluyen: tema claro, fuentes descargadas, edición de documentos.
 - **Verification:** app/frontend/src/docs-reading.test.tsx
 - **Acceptance:** Plegar una carpeta oculta sus documentos y lo anuncia con `aria-expanded`; filtrar muestra solo los documentos que coinciden y un mensaje cuando no hay ninguno; el documento actual lleva `aria-current` y un marcador visible.
 - **Scope:** ["app/frontend/src/Docs.tsx", "app/frontend/src/DocTree.tsx", "app/frontend/src/docs-reading.test.tsx", "app/frontend/src/projects.test.tsx", "app/frontend/src/App.css"]
-- **Evidence:** {"command": "npx vitest run (app/frontend, 8 archivos) + chuli-app.exe real maximizado en Windows 11", "result": "67 pruebas OK; docs-reading.test.tsx: plegar y desplegar con clic y con Enter anuncia aria-expanded y oculta/muestra documentos; filtro por nombre o ruta sin distinguir acentos, mensaje sin coincidencias y Escape limpia; documento abierto con aria-current=page. Las carpetas arrancan abiertas para conservar la lista completa que esperan las pruebas de v3.0 (projects.test.tsx solo excluye los botones de carpeta). Mutaciones: sin plegar y sin quitar acentos fallan. App real: filtrar chuli-app-v3.0 deja docs/specs y odd/tasks con un documento cada uno; el actual lleva marcador ▸. Revalidado tras la caché de imágenes de TASK-001 (Docs.tsx y docs-reading.test.tsx): 68 pruebas OK.", "candidate": "sha256:60d33291710f624135a2d8a7de8187593e124704cde4d2da898f3174070b8fd5"}
+- **Evidence:** {"command":"cd app/frontend && npx tsc --noEmit && npx vitest run && npm run build; chuli-app.exe real (Documentos y barra lateral) tras el Corte 2","result":"Reverificaci\u00f3n tras el Corte 2, que solo cambi\u00f3 las reglas de Tableros, GitHub y Perfil en App.css y quit\u00f3 los alias --panel/--accent/--warn/--danger sin usos (grep sin resultados). tsc OK, 70 pruebas OK (incluidas las de TASK-004), build OK. App real (Windows 11, maximizada): barra lateral, marca y vista Documentos del README igual que en el Corte 1 (marco fijo, \u00e1rbol, \u00edndice, imagen y estilos de lectura).","candidate":"sha256:4af218ca051761e816ebafec9e40d03933de7f28eae64af56c41cbd00a118203"}
 - **Blocker:** none
 - **Reopen reason:** TASK-001 cambió Docs.tsx (caché de imágenes) y docs-reading.test.tsx
+- **Reopen reason:** Corte 2 cambió App.css (vistas de Tableros, GitHub y Perfil; sin alias de compatibilidad); repetir verificación
 
 ### TASK-005 — Copiar código y distinguir avisos en los documentos
 - **State:** DONE
@@ -90,16 +94,17 @@ Se excluyen: tema claro, fuentes descargadas, edición de documentos.
 - **Verification:** app/frontend/src/markdown.test.tsx
 - **Acceptance:** Un bloque ```go muestra «go» y al pulsar «Copiar» el portapapeles recibe el código y se anuncia «Copiado»; un fallo del portapapeles se anuncia; `> [!WARNING]` se muestra como recuadro «Advertencia» sin el marcador literal.
 - **Scope:** ["app/frontend/src/Markdown.tsx", "app/frontend/src/markdown.test.tsx", "app/frontend/src/App.css"]
-- **Evidence:** {"command": "npx vitest run (app/frontend, 8 archivos) + chuli-app.exe real en Windows 11 (README, bloque sh) + Get-Clipboard", "result": "67 pruebas OK; markdown.test.tsx: etiqueta de lenguaje, Copiar entrega el código exacto y anuncia Copiado en role=status, un fallo del portapapeles anuncia No se pudo copiar; avisos NOTE/WARNING con título y sin el marcador; marcadores desconocidos o heredados de Object ([!constructor]) quedan como cita común. Mutaciones: sin rehypeCallouts y con kind in CALLOUTS fallan. App real (WebView2): el bloque sh muestra sh y Copiar; al pulsarlo aparece Copiado y Get-Clipboard devuelve las dos primeras líneas exactas del bloque. Mermaid en la app real: el diagrama de docs/specs/chuli-app-v3.md (sección 4) se dibuja con bordes verdes, fondo hundido y texto monoespaciado. No probado en la app real: avisos (ningún .md del repo los usa), cubiertos por pruebas.", "candidate": "sha256:780dd942395677f05f0a3aa8522f8c926e90ac6de0fcd20026ec6361b0ab12ee"}
+- **Evidence:** {"command":"cd app/frontend && npx tsc --noEmit && npx vitest run && npm run build; chuli-app.exe real (Documentos y barra lateral) tras el Corte 2","result":"Reverificaci\u00f3n tras el Corte 2, que solo cambi\u00f3 las reglas de Tableros, GitHub y Perfil en App.css y quit\u00f3 los alias --panel/--accent/--warn/--danger sin usos (grep sin resultados). tsc OK, 70 pruebas OK (incluidas las de TASK-005), build OK. App real (Windows 11, maximizada): barra lateral, marca y vista Documentos del README igual que en el Corte 1 (marco fijo, \u00e1rbol, \u00edndice, imagen y estilos de lectura).","candidate":"sha256:a120bb19a0e9681804aa535bc0d42557544a23aa02139d1b119ec69d4b258161"}
 - **Blocker:** none
+- **Reopen reason:** Corte 2 cambió App.css (vistas de Tableros, GitHub y Perfil; sin alias de compatibilidad); repetir verificación
 
 ### TASK-006 — Tableros, GitHub y Perfil con el mismo sistema visual
-- **State:** PLANNED
+- **State:** DONE
 - **Depends on:** TASK-002
 - **Owner:** chuli_worker
 - **Requirements:** REQ-006
 - **Verification:** app/frontend/src/taskboards.test.tsx, app/frontend/src/github.test.tsx, app/frontend/src/profile.test.tsx y recorrido real
 - **Acceptance:** Las tres vistas usan los roles de color y tipografía de REQ-002; Revertir se distingue visualmente como acción de riesgo y conserva su confirmación.
-- **Scope:** ["app/frontend/src/Taskboards.tsx", "app/frontend/src/GitHub.tsx", "app/frontend/src/Profile.tsx", "app/frontend/src/App.css"]
-- **Evidence:** none
+- **Scope:** ["app/frontend/src/Taskboards.tsx", "app/frontend/src/GitHub.tsx", "app/frontend/src/Profile.tsx", "app/frontend/src/App.css", "app/frontend/src/taskboards.test.tsx", "app/frontend/src/github.test.tsx", "app/frontend/src/profile.test.tsx"]
+- **Evidence:** {"command":"cd app/frontend && npx tsc --noEmit && npx vitest run && npm run build; chuli-app.exe real en Windows 11 (maximizada) sobre este repositorio","result":"tsc OK, 70 pruebas OK (8 archivos), build OK. RED previo: taskboards.test (no exist\u00eda la barra de progreso) y profile.test (Actualizar sin clase primary). Mutaciones detectadas: sin el aviso de Revertir, sin la clase risk del plan y sin la clase danger de Revertir. App real: Tableros muestra t\u00edtulo beige, barra de progreso con \u00abN de M tareas hechas\u00bb, validez con \u2713 y chips de estado (DONE verde, PLANNED gris); GitHub lista el issue #91 con n\u00famero verde y etiqueta; Perfil muestra Actualizar como acci\u00f3n principal y Revertir aparte con borde rojo; al pulsar Revertir el plan (DRY-RUN, 0 archivos) tiene borde rojo, el aviso \u00abRevertir reemplaza el perfil actual por la instalaci\u00f3n anterior.\u00bb y Confirmar en rojo; Cancelar lo cierra sin aplicar. No probado: estado BLOCKED/IN_PROGRESS en la app real (cubierto por la prueba de chips) y GitHub con problema de gh.","candidate":"sha256:fee992fe1da01ed4959f7ec653f4de482a745695ff02769af5c2742ba2416813"}
 - **Blocker:** none
