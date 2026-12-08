@@ -4,8 +4,6 @@ import (
 	"context"
 	"fmt"
 	"path"
-	"regexp"
-	"strconv"
 	"strings"
 )
 
@@ -49,12 +47,28 @@ type PipelinePR struct {
 	Stages      []StageMark `json:"stages"`
 	Current     string      `json:"current"`
 	Named       []string    `json:"named,omitempty"`
+	Hotfix      *HotfixLine `json:"hotfix,omitempty"`
 }
+
+// PipelineGap is something the pipeline lacks (v3.1 Corte 2 REQ-004): a
+// hotfix that has not come back to an earlier stage. Task is the back-merge
+// task proposed for the board, ready to copy.
+type PipelineGap struct {
+	Kind  string `json:"kind"`
+	PR    int    `json:"pr"`
+	Stage string `json:"stage"`
+	Task  string `json:"task"`
+}
+
+// GapHotfixBackMerge is a hotfix missing from a stage before the one it
+// declares.
+const GapHotfixBackMerge = "hotfix-sin-back-merge"
 
 // Pipeline is where every merged PR stands across the project's stages.
 type Pipeline struct {
 	Stages       []StageHead    `json:"stages"`
 	PullRequests []PipelinePR   `json:"pullRequests"`
+	Gaps         []PipelineGap  `json:"gaps"`
 	Problems     []TraceProblem `json:"problems"`
 }
 
@@ -69,7 +83,7 @@ const fetchHint = "Traé los cambios del remoto con git fetch origin y actualiz�
 // stages; it never fetches. A stage it cannot compare stays unchecked, and
 // every PR is unchecked there: presence is never guessed.
 func BuildPipeline(ctx context.Context, root string, env Environments, prs []GitHubPR, deploy DeploymentLookup) Pipeline {
-	p := Pipeline{Stages: make([]StageHead, len(env.Stages)), PullRequests: []PipelinePR{}, Problems: []TraceProblem{}}
+	p := Pipeline{Stages: make([]StageHead, len(env.Stages)), PullRequests: []PipelinePR{}, Gaps: []PipelineGap{}, Problems: []TraceProblem{}}
 	for i, s := range env.Stages {
 		ref := s.Branch
 		switch s.Signal {
@@ -109,6 +123,7 @@ func BuildPipeline(ctx context.Context, root string, env Environments, prs []Git
 		}
 	}
 	p.PullRequests = placePRs(p.Stages, reach, prs)
+	p.Gaps, p.Problems = hotfixes(p.Stages, p.PullRequests, prs)
 	return p
 }
 
@@ -218,47 +233,6 @@ func short(sha string) string {
 	return sha
 }
 
-// namedLine matches «Promoción: #N» and «Back-merge: #N» lines of a trace
-// section, with the same decorations parseTraceSection accepts.
-var namedLine = regexp.MustCompile(`(?i)^[-*\s]*\**\s*(promoci[oó]n|back-merge)\s*:?\**\s*:?\s*(.*)$`)
-var prNumber = regexp.MustCompile(`#(\d+)`)
-
-// namedPRs returns the PRs named by «Promoción:» and «Back-merge:» lines
-// inside the «## Trazabilidad» section of body, as normalised lines and
-// numbers. HTML comments and other sections are ignored.
-func namedPRs(body string) (lines []string, numbers []int) {
-	body = htmlComment.ReplaceAllString(strings.ReplaceAll(body, "\r\n", "\n"), "")
-	in := false
-	for _, line := range strings.Split(body, "\n") {
-		line = strings.TrimSpace(line)
-		if traceHeading.MatchString(line) {
-			in = true
-			continue
-		}
-		if strings.HasPrefix(line, "#") {
-			in = false
-			continue
-		}
-		m := namedLine.FindStringSubmatch(line)
-		if !in || m == nil {
-			continue
-		}
-		kind := "Promoción"
-		if strings.EqualFold(m[1], "back-merge") {
-			kind = "Back-merge"
-		}
-		for _, n := range prNumber.FindAllStringSubmatch(m[2], -1) {
-			num, err := strconv.Atoi(n[1])
-			if err != nil {
-				continue
-			}
-			lines = append(lines, kind+": #"+n[1])
-			numbers = append(numbers, num)
-		}
-	}
-	return lines, numbers
-}
-
 // placePRs marks every merged PR in every stage. A PR is in a stage when
 // its merge commit is reachable from the stage, or when a PR that is in the
 // stage names it (E5); the second rule is applied until nothing changes, so
@@ -271,9 +245,9 @@ func placePRs(stages []StageHead, reach []map[string]bool, prs []GitHubPR) []Pip
 		if pr.MergeCommit == "" {
 			continue // open, closed unmerged, or unknown commit
 		}
-		lines, nums := namedPRs(pr.Body)
+		d := parseTraceDirectives(pr.Body)
 		pp := PipelinePR{Number: pr.Number, Title: pr.Title, URL: pr.URL, MergedAt: pr.MergedAt,
-			MergeCommit: pr.MergeCommit, Base: pr.BaseRef, Named: lines, Stages: make([]StageMark, len(stages))}
+			MergeCommit: pr.MergeCommit, Base: pr.BaseRef, Named: d.Named, Stages: make([]StageMark, len(stages))}
 		for i, s := range stages {
 			status := StageUnchecked
 			if s.Checked && reach[i] != nil {
@@ -286,7 +260,7 @@ func placePRs(stages []StageHead, reach []map[string]bool, prs []GitHubPR) []Pip
 		}
 		index[pr.Number] = len(out)
 		out = append(out, pp)
-		names = append(names, nums)
+		names = append(names, d.NamedNumbers)
 	}
 	for changed := true; changed; {
 		changed = false
@@ -341,4 +315,80 @@ func (p Pipeline) StageOfAll(numbers []int) string {
 		}
 	}
 	return best
+}
+
+// hotfixes marks each merged PR's valid hotfix line and lists a back-merge
+// gap for every earlier stage it is known to be missing from. A stage that
+// could not be checked is never a gap: it is already shown as unchecked.
+// Invalid lines, and Promoción or Back-merge lines naming a PR that was not
+// read, are problems of the PR.
+func hotfixes(stages []StageHead, placed []PipelinePR, prs []GitHubPR) ([]PipelineGap, []TraceProblem) {
+	gaps, problems := []PipelineGap{}, []TraceProblem{}
+	stageIndex := map[string]int{}
+	for i, s := range stages {
+		stageIndex[s.Name] = i
+	}
+	read := map[int]bool{}
+	for _, pr := range prs {
+		read[pr.Number] = true
+	}
+	byNumber := map[int]int{}
+	for i, pp := range placed {
+		byNumber[pp.Number] = i
+	}
+	for _, pr := range prs {
+		problem := func(msg string) {
+			problems = append(problems, TraceProblem{Path: pr.URL, ID: fmt.Sprintf("#%d", pr.Number), Message: msg})
+		}
+		d := parseTraceDirectives(pr.Body)
+		var valid *HotfixLine
+		for _, h := range d.Hotfixes {
+			_, known := stageIndex[h.Stage]
+			switch {
+			case h.Reason == "":
+				problem("Hotfix sin motivo: se espera «Hotfix: <etapa> — <motivo>»")
+			case !known:
+				problem("Hotfix con una etapa que no existe: " + h.Stage)
+			case valid == nil:
+				h := h
+				valid = &h
+			}
+		}
+		for i, n := range d.NamedNumbers {
+			if !read[n] {
+				problem(d.Named[i] + " nombra un PR que no está entre los PRs leídos")
+			}
+		}
+		j, merged := byNumber[pr.Number]
+		if valid == nil || !merged {
+			continue
+		}
+		placed[j].Hotfix = valid
+		for s := 0; s < stageIndex[valid.Stage]; s++ {
+			if placed[j].Stages[s].Status == StageAbsent {
+				gaps = append(gaps, PipelineGap{Kind: GapHotfixBackMerge, PR: pr.Number, Stage: stages[s].Name,
+					Task: backMergeTask(pr, stages[s].Name)})
+			}
+		}
+	}
+	return gaps, problems
+}
+
+// backMergeTask proposes the TTP task that brings a hotfix back to a stage.
+// The PR title is untrusted: it is flattened to one line so it can never
+// open a heading or a field of its own.
+func backMergeTask(pr GitHubPR, stage string) string {
+	title := strings.Join(strings.Fields(pr.Title), " ")
+	if r := []rune(title); len(r) > 120 {
+		title = string(r[:120]) + "…"
+	}
+	return fmt.Sprintf(`### TASK-XXX — Back-merge del hotfix #%[1]d a %[2]s
+- **State:** READY
+- **Depends on:** none
+- **Owner:** chuli_worker
+- **Verification:** {"back-merge":{"kind":"review","target":"pestaña Entornos de Chuli App: el hotfix #%[1]d figura en %[2]s"}}
+- **Acceptance:** El cambio del hotfix #%[1]d (%[3]s) está en la etapa %[2]s.
+- **Evidence:** none
+- **Blocker:** none
+`, pr.Number, stage, title)
 }

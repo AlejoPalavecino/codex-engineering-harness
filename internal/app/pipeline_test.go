@@ -292,3 +292,95 @@ func TestBuildPipelinePerformance(t *testing.T) {
 		t.Fatalf("ubicar los PRs tardó %s, el umbral es 2 s", placing)
 	}
 }
+
+// v3.1 Corte 2 REQ-004: a hotfix that reached prod without passing through
+// dev and preprod has a back-merge gap per missing stage, with a task to
+// copy; the gap closes by ancestry or by «Back-merge: #N». Bad lines are
+// problems of the PR.
+func TestBuildPipelineTracksHotfixBackMerges(t *testing.T) {
+	repo, c := stagedRepo(t)
+	// h1 is a hotfix committed straight on main (prod).
+	gitIn(t, repo, "checkout", "--quiet", "main")
+	h1 := commitAt(t, repo, "h1 hotfix", 1_700_000_600)
+	gitIn(t, repo, "checkout", "--quiet", "develop")
+	hotfix := "## Trazabilidad\n\nHotfix: prod — Caída del login\n"
+	prs := []GitHubPR{
+		mergedPR(1, c[1], "develop", ""),
+		mergedPR(20, h1, "main", hotfix),
+	}
+	prs[1].Title = "Arreglar login\ncon salto"
+	p := BuildPipeline(context.Background(), repo, branchStages, prs, noDeployments)
+	hf := p.PullRequests[1]
+	if hf.Hotfix == nil || *hf.Hotfix != (HotfixLine{Stage: "prod", Reason: "Caída del login"}) || hf.Current != "prod" {
+		t.Fatalf("hotfix = %+v, etapa %q", hf.Hotfix, hf.Current)
+	}
+	var gaps []string
+	for _, g := range p.Gaps {
+		gaps = append(gaps, fmt.Sprintf("%s #%d %s", g.Kind, g.PR, g.Stage))
+	}
+	if want := []string{"hotfix-sin-back-merge #20 dev", "hotfix-sin-back-merge #20 preprod"}; !reflect.DeepEqual(gaps, want) {
+		t.Fatalf("huecos = %q, quiero %q", gaps, want)
+	}
+	task := p.Gaps[0].Task
+	for _, part := range []string{"### TASK-XXX — Back-merge del hotfix #20 a dev", "- **State:** READY",
+		"Arreglar login con salto", `"kind":"review"`, "- **Evidence:** none"} {
+		if !strings.Contains(task, part) {
+			t.Errorf("la tarea propuesta no tiene %q:\n%s", part, task)
+		}
+	}
+	if strings.Count(task, "\n### ") != 0 || !strings.HasPrefix(task, "### TASK-XXX") {
+		t.Errorf("el título del PR no puede abrir otra tarea:\n%s", task)
+	}
+
+	// Merging main into release closes the preprod gap by ancestry; a
+	// cherry-pick onto develop named with Back-merge closes the dev one.
+	gitIn(t, repo, "checkout", "--quiet", "release")
+	gitIn(t, repo, "-c", "user.name=t", "-c", "user.email=t@example.invalid", "merge", "--quiet", "--no-edit", "main")
+	gitIn(t, repo, "checkout", "--quiet", "develop")
+	pick := commitAt(t, repo, "cherry-pick de h1", 1_700_000_700)
+	prs = append(prs, mergedPR(21, pick, "develop", "## Trazabilidad\n\nBack-merge: #20\n"))
+	p = BuildPipeline(context.Background(), repo, branchStages, prs, noDeployments)
+	if len(p.Gaps) != 0 {
+		t.Fatalf("huecos tras el back-merge: %+v", p.Gaps)
+	}
+	if got := marks(p.PullRequests[1]); got != "dev=present preprod=present prod=present" {
+		t.Errorf("hotfix tras el back-merge: %s", got)
+	}
+}
+
+// v3.1 Corte 2 REQ-004: a hotfix without a reason or with an unknown stage,
+// and a Promoción or Back-merge naming a PR that was not read, are problems
+// of the PR; an unchecked stage never becomes a gap.
+func TestBuildPipelineReportsBadHotfixLines(t *testing.T) {
+	repo, c := stagedRepo(t)
+	prs := []GitHubPR{
+		mergedPR(2, c[2], "develop", "## Trazabilidad\n\nHotfix: preprod\n"),
+		mergedPR(3, c[3], "develop", "## Trazabilidad\n\nHotfix: staging — no existe\nBack-merge: #404\nPromoción: #2\n"),
+	}
+	p := BuildPipeline(context.Background(), repo, branchStages, prs, noDeployments)
+	want := []TraceProblem{
+		{Path: "https://github.com/acme/demo/pull/2", ID: "#2", Message: "Hotfix sin motivo: se espera «Hotfix: <etapa> — <motivo>»"},
+		{Path: "https://github.com/acme/demo/pull/3", ID: "#3", Message: "Hotfix con una etapa que no existe: staging"},
+		{Path: "https://github.com/acme/demo/pull/3", ID: "#3", Message: "Back-merge: #404 nombra un PR que no está entre los PRs leídos"},
+	}
+	if !reflect.DeepEqual(p.Problems, want) {
+		t.Fatalf("problemas:\n got %s\nwant %s", fmtProblems(p.Problems), fmtProblems(want))
+	}
+	if p.PullRequests[0].Hotfix != nil || p.PullRequests[1].Hotfix != nil {
+		t.Errorf("una línea Hotfix inválida no marca el PR: %+v", p.PullRequests)
+	}
+
+	// With dev unchecked, a prod hotfix has a gap only for preprod.
+	gitIn(t, repo, "checkout", "--quiet", "main")
+	h := commitAt(t, repo, "h", 1_700_000_800)
+	gitIn(t, repo, "checkout", "--quiet", "develop")
+	env := stages(
+		Stage{Name: "dev", Signal: "branch", Branch: "no-existe"},
+		Stage{Name: "preprod", Signal: "branch", Branch: "release"},
+		Stage{Name: "prod", Signal: "branch", Branch: "main"},
+	)
+	p = BuildPipeline(context.Background(), repo, env, []GitHubPR{mergedPR(30, h, "main", "## Trazabilidad\n\nHotfix: prod — urgente\n")}, noDeployments)
+	if len(p.Gaps) != 1 || p.Gaps[0].Stage != "preprod" {
+		t.Fatalf("huecos = %+v (dev sin comprobar no es un hueco)", p.Gaps)
+	}
+}
