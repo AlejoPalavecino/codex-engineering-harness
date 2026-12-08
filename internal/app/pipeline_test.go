@@ -154,8 +154,9 @@ func TestBuildPipelineRecognisesNamedPromotions(t *testing.T) {
 // date; a deployment stage is the commit of its last successful deployment.
 func TestBuildPipelineResolvesTagAndDeploymentStages(t *testing.T) {
 	repo, c := stagedRepo(t)
-	gitIn(t, repo, "tag", "v1.0", c[2])                        // newer commit
-	gitIn(t, repo, "tag", "-a", "v0.9", "-m", "anotado", c[1]) // older, annotated
+	gitIn(t, repo, "tag", "v1.0", c[2]) // newer commit
+	// Annotated tags need a tagger: CI machines have no git identity.
+	gitIn(t, repo, "-c", "user.name=t", "-c", "user.email=t@example.invalid", "tag", "-a", "v0.9", "-m", "anotado", c[1]) // older, annotated
 	gitIn(t, repo, "tag", "otra", c[4])
 	env := stages(
 		Stage{Name: "dev", Signal: "branch", Branch: "develop"},
