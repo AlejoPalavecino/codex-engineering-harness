@@ -477,3 +477,75 @@ func TestSnapshotSeesWrites(t *testing.T) {
 		t.Fatalf("la huella no incluye .git: %v", keys[:min(5, len(keys))])
 	}
 }
+
+// v3.1 REQ-007: going through the Trazabilidad tab (graph with the real
+// validator, PRs through gh, unclassified proposals) leaves the project
+// exactly as it was, on the same fixture and traps as REQ-010.
+func TestTraceTabLeavesTheProjectUnchanged(t *testing.T) {
+	python := findPython() // before installFakeGh narrows PATH
+	repo, _ := readOnlyFixture(t)
+	// Traceability content: a traced board, a legacy one, an epic and a
+	// story, all uncommitted like work in progress. docs/guia.md and
+	// notas.md have no type, so they get a proposal.
+	writeFile(t, repo, "odd/tasks/reservas.md", tracedBoard)
+	writeFile(t, repo, "odd/tasks/legado.md", legacyBoard)
+	writeFile(t, repo, "docs/epics/EP-001.md", "---\nid: EP-001\ntype: epic\ntitle: Reservas\nstatus: in_progress\n---\n# Reservas\n")
+	writeFile(t, repo, "docs/stories/US-001.md", "---\nid: US-001\ntype: story\ntitle: Reservar\nstatus: ready\nepic: EP-001\nrequirements: [reservas#REQ-001]\n---\n")
+	// A board with fingerprinted evidence, so check --current really
+	// recomputes fingerprints over the project: one task current, one stale.
+	var v *Validator
+	if python == nil {
+		t.Log("Python no está disponible: el grafo se arma sin validar evidencia")
+	} else {
+		rv := repoValidator(t, python)
+		v = &rv
+		writeEvidenceBoard(t, repo, rv)
+	}
+	installFakeGhKeepingShell(t, "prs")
+	requireArmedTrap(t, repo)
+	before := snapshot(t, repo)
+	ctx := context.Background()
+
+	g, err := BuildTrace(ctx, repo, v)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The graph really read everything, so the comparison below means something.
+	if len(g.Epics) != 1 || len(g.Stories) != 1 || len(g.Requirements) == 0 {
+		t.Fatalf("grafo incompleto: %+v", g)
+	}
+	tasks := map[string]TraceEvidence{}
+	for _, task := range g.Tasks {
+		tasks[task.ID] = task.Evidence
+	}
+	if _, ok := tasks["reservas#TASK-001"]; !ok {
+		t.Fatalf("tareas = %v", tasks)
+	}
+	if _, ok := tasks["legado#TASK-001"]; !ok {
+		t.Fatalf("tareas = %v", tasks)
+	}
+	if python != nil {
+		if e := tasks["evidencia#TASK-001"]; e.Status != "current" {
+			t.Errorf("evidencia#TASK-001 = %+v: el validador no confirmó la huella", e)
+		}
+		if e := tasks["evidencia#TASK-002"]; e.Status != "stale" {
+			t.Errorf("evidencia#TASK-002 = %+v: el validador no vio el cambio de b.go", e)
+		}
+	}
+	unclassified := map[string]bool{}
+	for _, u := range g.Unclassified {
+		unclassified[u.Path] = true
+	}
+	if !unclassified["docs/guia.md"] || !unclassified["notas.md"] {
+		t.Fatalf("sin clasificar = %+v", g.Unclassified)
+	}
+	prs, err := TracePullRequests(ctx, repo, GitHub{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if prs.Problem != nil || len(prs.PullRequests) != 1 || prs.PullRequests[0].Number != 12 {
+		t.Fatalf("PRs = %+v", prs)
+	}
+
+	requireUnchanged(t, before, snapshot(t, repo))
+}

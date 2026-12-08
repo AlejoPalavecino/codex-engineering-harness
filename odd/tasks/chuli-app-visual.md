@@ -45,7 +45,7 @@ Se excluyen: tema claro, fuentes descargadas, edición de documentos.
 - **Verification:** internal/app/images_test.go, internal/app/readonly_test.go, app/services_test.go, app/frontend/src/markdown.test.tsx
 - **Acceptance:** Una imagen png/svg dentro del proyecto se muestra en el documento; `../` (también percent-encoded), rutas absolutas, URLs remotas, enlaces que salen del proyecto, las carpetas `.git`/`node_modules`/`vendor` bajo cualquier nombre equivalente, extensiones no admitidas y archivos de más de 8 MiB se rechazan con un motivo visible; la huella del proyecto no cambia tras leer imágenes.
 - **Scope:** ["internal/app/images.go", "internal/app/images_test.go", "internal/app/docs.go", "internal/app/readonly_test.go", "app/services.go", "app/services_test.go", "app/frontend/src/api.ts", "app/frontend/src/Markdown.tsx", "app/frontend/src/Docs.tsx", "app/frontend/src/markdown.test.tsx", "app/frontend/src/docs-reading.test.tsx"]
-- **Evidence:** {"command":"go test -count=1 ./internal/app/; cd app && go vet . && go test -count=1 .; cd app/frontend && npx tsc --noEmit && npx vitest run && npm run build","result":"Reverificaci\u00f3n tras v3.1 TASK-006 (lista \u00abSin clasificar\u00bb con propuesta de frontmatter y Copiar en Trace.tsx; tipo UnclassifiedDoc en api.ts; reglas .trace-unclassified y .proposal en App.css; propuestas en IndexDocs de trace.go). go test ./internal/app/ y el m\u00f3dulo app/ OK. tsc, 89 pruebas de vitest y build del frontend OK.","candidate":"sha256:2fd4357e9013b5b51f6363a5a6ab2aca7f65d79821b17d1526f4a19b0f76db63"}
+- **Evidence:** {"command":"go test -count=1 ./internal/app/; cd app && go vet . && go test -count=1 .; cd app/frontend && npx tsc --noEmit && npx vitest run && npm run build","result":"Reverificaci\u00f3n tras v3.1 TASK-007 (s\u00f3lo pruebas: TestTraceTabLeavesTheProjectUnchanged en readonly_test.go; writeEvidenceBoard extra\u00eddo de evidenceFixture en trace_test.go; sin cambios de producci\u00f3n). go test ./internal/app/ y el m\u00f3dulo app/ OK. tsc, 89 pruebas de vitest y build del frontend OK.","candidate":"sha256:48ff7eb6554dd4410c50cfb81261fbda872b1c2ae5e39034417d21912a06c4ef"}
 - **Blocker:** none
 - **Reopen reason:** 3d6617d cambió Outline.tsx y docs-reading.test.tsx (arreglo del índice); repetir verificación
 - **Reopen reason:** Reverificación tras v3.1 TASK-001: docs.go suma epic y listas de requirements al parser de frontmatter
@@ -53,6 +53,7 @@ Se excluyen: tema claro, fuentes descargadas, edición de documentos.
 - **Reopen reason:** Cambiaron archivos de su Scope con v3.1 TASK-005 (PR 2)
 - **Reopen reason:** Cambiaron archivos de su Scope con v3.1 TASK-005 (PR 3)
 - **Reopen reason:** Reverificar tras v3.1 TASK-006 (cambios en trace.go, Trace.tsx, api.ts y App.css)
+- **Reopen reason:** Reverificar tras v3.1 TASK-007 (sólo pruebas: readonly_test.go y trace_test.go)
 
 ### TASK-002 — Usar la app con el sistema visual Fósforo refinado
 - **State:** DONE

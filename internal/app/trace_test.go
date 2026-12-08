@@ -363,11 +363,26 @@ const qualityBoard = `# Evidencia
 func evidenceFixture(t *testing.T) (string, Validator) {
 	t.Helper()
 	python := realPython(t)
+	root := newGitRepo(t)
+	v := Validator{Command: python, Script: repoScript(t), Profile: "repo"}
+	writeEvidenceBoard(t, root, v)
+	return root, v
+}
+
+func repoScript(t *testing.T) string {
+	t.Helper()
 	script, err := filepath.Abs(filepath.Join("..", "..", "scripts", "taskboard.py"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	root := newGitRepo(t)
+	return script
+}
+
+// writeEvidenceBoard writes odd/tasks/evidencia.md with TASK-001 DONE and
+// current, TASK-002 DONE but stale (b.go changed after its fingerprint) and
+// TASK-003 without evidence, fingerprinted with the real validator.
+func writeEvidenceBoard(t *testing.T, root string, v Validator) {
+	t.Helper()
 	for _, f := range []string{"docs/spec.md", "a.go", "b.go", "c.go"} {
 		writeFile(t, root, f, "uno\n")
 	}
@@ -375,7 +390,7 @@ func evidenceFixture(t *testing.T) (string, Validator) {
 	writeFile(t, root, "odd/tasks/evidencia.md", qualityBoard)
 	text := qualityBoard
 	for _, id := range []string{"TASK-001", "TASK-002"} {
-		out, err := exec.Command(python[0], append(python[1:], "-I", "-X", "utf8", script, "fingerprint", board, id, "--root", root)...).CombinedOutput()
+		out, err := exec.Command(v.Command[0], append(v.Command[1:], "-I", "-X", "utf8", v.Script, "fingerprint", board, id, "--root", root)...).CombinedOutput()
 		if err != nil {
 			t.Fatalf("fingerprint %s: %v %s", id, err, out)
 		}
@@ -388,7 +403,6 @@ func evidenceFixture(t *testing.T) (string, Validator) {
 	}
 	writeFile(t, root, "odd/tasks/evidencia.md", text)
 	writeFile(t, root, "b.go", "dos\n")
-	return root, Validator{Command: python, Script: script, Profile: "repo"}
 }
 
 // v3.1 REQ-004 with the real validator: one current, one stale, one
