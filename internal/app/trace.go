@@ -8,6 +8,7 @@ import (
 	"path"
 	"regexp"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 )
@@ -38,6 +39,19 @@ type DocIndex struct {
 	Epics    []TraceItem    `json:"epics"`
 	Stories  []TraceItem    `json:"stories"`
 	Problems []TraceProblem `json:"problems"`
+	// Unclassified lists the markdown without a type, with a proposal
+	// (v3.1 REQ-006).
+	Unclassified []UnclassifiedDoc `json:"unclassified"`
+}
+
+// UnclassifiedDoc is a markdown file without a type and the frontmatter
+// proposed for it. Block is the exact text to copy; the app never writes it.
+type UnclassifiedDoc struct {
+	Path  string `json:"path"`
+	Type  string `json:"type"`
+	ID    string `json:"id"`
+	Title string `json:"title"`
+	Block string `json:"block"`
 }
 
 var (
@@ -58,7 +72,9 @@ func IndexDocs(ctx context.Context, root string, requirements map[string]bool) (
 	if err != nil {
 		return DocIndex{}, err
 	}
-	idx := DocIndex{Epics: []TraceItem{}, Stories: []TraceItem{}, Problems: []TraceProblem{}}
+	idx := DocIndex{Epics: []TraceItem{}, Stories: []TraceItem{}, Problems: []TraceProblem{}, Unclassified: []UnclassifiedDoc{}}
+	var untyped []Doc
+	usedIDs := map[string]int{} // id prefix → highest number in use
 	for _, entry := range docs {
 		doc, err := ReadDoc(root, entry.Path)
 		if err != nil {
@@ -71,8 +87,20 @@ func IndexDocs(ctx context.Context, root string, requirements map[string]bool) (
 			idx.Problems = append(idx.Problems, TraceProblem{Path: entry.Path, Message: msg})
 			continue
 		}
-		if doc.Meta == nil || (doc.Meta.Type != "epic" && doc.Meta.Type != "story") {
+		if doc.Meta != nil {
+			if m := proposalID.FindStringSubmatch(doc.Meta.ID); m != nil {
+				n, _ := strconv.Atoi(m[2])
+				usedIDs[m[1]] = max(usedIDs[m[1]], n)
+			}
+		}
+		if doc.Meta == nil || doc.Meta.Type == "" {
+			if !excludedFromProposals(doc.Path) {
+				untyped = append(untyped, doc)
+			}
 			continue
+		}
+		if doc.Meta.Type != "epic" && doc.Meta.Type != "story" {
+			continue // type: doc and other types stay out of the graph
 		}
 		m := doc.Meta
 		item := TraceItem{ID: m.ID, Type: m.Type, Title: m.Title, Status: m.Status, Path: doc.Path}
@@ -149,7 +177,99 @@ func IndexDocs(ctx context.Context, root string, requirements map[string]bool) (
 		}
 	}
 	sortProblems(idx.Problems)
+	for _, doc := range untyped { // already in path order
+		idx.Unclassified = append(idx.Unclassified, propose(doc, usedIDs))
+	}
 	return idx, nil
+}
+
+var (
+	proposalID     = regexp.MustCompile(`^(EP|US|DOC)-(\d{3,})$`)
+	proposalPrefix = map[string]string{"epic": "EP", "story": "US", "doc": "DOC"}
+	excludedNames  = map[string]bool{"readme.md": true, "changelog.md": true, "agents.md": true, "claude.md": true, "contributing.md": true}
+	// A plain YAML scalar the frontmatter parser reads back unchanged.
+	plainTitle = regexp.MustCompile(`^[^\s\-?:,\[\]{}#&*!|>'"%@` + "`" + `][^#:]*$`)
+)
+
+// excludedFromProposals reports files REQ-006 never lists as unclassified:
+// boards and the usual repository files, in any folder.
+func excludedFromProposals(rel string) bool {
+	name := strings.ToLower(path.Base(rel))
+	return strings.HasPrefix(rel, "odd/tasks/") || excludedNames[name] || strings.HasPrefix(name, "license")
+}
+
+// propose builds the frontmatter for an untyped document: type by the
+// nearest epics/ or stories/ folder (doc otherwise), the next free id of that
+// type, the first «# » heading or the file name as title, and status draft.
+func propose(doc Doc, used map[string]int) UnclassifiedDoc {
+	typ := "doc"
+	dirs := strings.Split(path.Dir(doc.Path), "/")
+	for i := len(dirs) - 1; i >= 0; i-- {
+		if d := strings.ToLower(dirs[i]); d == "epics" || d == "stories" {
+			typ = map[string]string{"epics": "epic", "stories": "story"}[d]
+			break
+		}
+	}
+	prefix := proposalPrefix[typ]
+	used[prefix]++
+	id := fmt.Sprintf("%s-%03d", prefix, used[prefix])
+	file := strings.TrimSuffix(path.Base(doc.Path), path.Ext(doc.Path))
+	title := firstHeading(doc.Body)
+	if title == "" {
+		title = file
+	}
+	quoted := yamlTitle(title)
+	if quoted == "" {
+		title, quoted = file, yamlTitle(file)
+		if quoted == "" {
+			title, quoted = id, id
+		}
+	}
+	block := fmt.Sprintf("---\ntype: %s\nid: %s\ntitle: %s\nstatus: draft\n---", typ, id, quoted)
+	return UnclassifiedDoc{Path: doc.Path, Type: typ, ID: id, Title: title, Block: block}
+}
+
+// firstHeading returns the text of the first level-1 ATX heading outside
+// fenced code, without closing hashes.
+func firstHeading(body string) string {
+	fence := ""
+	for _, line := range strings.Split(body, "\n") {
+		t := strings.TrimSpace(line)
+		if fence != "" {
+			if strings.HasPrefix(t, fence) {
+				fence = ""
+			}
+			continue
+		}
+		if strings.HasPrefix(t, "```") || strings.HasPrefix(t, "~~~") {
+			fence = t[:3]
+			continue
+		}
+		if h, ok := strings.CutPrefix(line, "# "); ok {
+			h = strings.TrimSpace(h)
+			if trimmed := strings.TrimRight(h, "#"); trimmed != h && (trimmed == "" || strings.HasSuffix(trimmed, " ")) {
+				h = strings.TrimSpace(trimmed)
+			}
+			if h != "" {
+				return h
+			}
+		}
+	}
+	return ""
+}
+
+// yamlTitle writes title as a scalar that both YAML and the frontmatter
+// parser read back as title, or "" if it cannot (both quote kinds inside).
+func yamlTitle(title string) string {
+	switch {
+	case plainTitle.MatchString(title) && strings.TrimSpace(title) == title:
+		return title
+	case !strings.ContainsAny(title, `"\`):
+		return `"` + title + `"`
+	case !strings.Contains(title, "'"):
+		return "'" + title + "'"
+	}
+	return ""
 }
 
 // sortProblems orders problems by path, then ID, then message.

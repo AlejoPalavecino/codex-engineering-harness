@@ -32,6 +32,7 @@ const graph = (): TraceGraph => ({
     { id: "demo#TASK-002", board: "demo", path: "odd/tasks/demo.md", title: "Cancelar", state: "READY", requirements: ["demo#REQ-002"], evidence: { status: "none" } },
     { id: "legacy#TASK-001", board: "legacy", path: "odd/tasks/legacy.md", title: "Viejo", state: "DONE", requirements: [], evidence: { status: "stale", cause: "la huella cambió" } },
   ],
+  unclassified: [],
 });
 
 const prs = (extra: Partial<TracePRs> = {}): TracePRs => ({
@@ -288,6 +289,53 @@ describe("TraceView · huecos, filtro y actualización (v3.1 REQ-005)", () => {
     await screen.findByText(/PRs leídos/);
     await userEvent.click(screen.getByRole("button", { name: "Actualizar PRs" }));
     await vi.waitFor(() => expect(api.pullRequests).toHaveBeenCalledTimes(2));
+  });
+});
+
+describe("TraceView · sin clasificar (v3.1 REQ-006)", () => {
+  const block = "---\ntype: doc\nid: DOC-001\ntitle: Guía de estilo\nstatus: draft\n---";
+  const withUnclassified = (): TraceGraph => ({
+    ...graph(),
+    unclassified: [{ path: "docs/guia.md", type: "doc", id: "DOC-001", title: "Guía de estilo", block }],
+  });
+
+  it("lista cada documento con su propuesta, Copiar entrega el bloque exacto y lo anuncia", async () => {
+    const user = userEvent.setup();
+    const writeText = vi.spyOn(navigator.clipboard, "writeText").mockResolvedValue();
+    const onOpenDoc = vi.fn();
+    render(<TraceView api={traceApi(withUnclassified())} projectId="p1" onOpenDoc={onOpenDoc} onOpenBoard={vi.fn()} />);
+    const section = await screen.findByRole("region", { name: "Sin clasificar" });
+    expect(within(section).getByRole("heading", { name: "Sin clasificar (1)" })).toBeInTheDocument();
+    expect(section.querySelector("pre")?.textContent).toBe(block);
+    await user.click(within(section).getByRole("button", { name: "Copiar la propuesta para docs/guia.md" }));
+    expect(writeText).toHaveBeenCalledWith(block);
+    expect(await within(section).findByRole("status")).toHaveTextContent("Copiado");
+    await user.click(within(section).getByRole("button", { name: "docs/guia.md" }));
+    expect(onOpenDoc).toHaveBeenCalledWith("docs/guia.md");
+  });
+
+  it("anuncia si no pudo copiar, y sin documentos sin clasificar no muestra la sección", async () => {
+    const user = userEvent.setup();
+    vi.spyOn(navigator.clipboard, "writeText").mockRejectedValue(new Error("denegado"));
+    const { unmount } = render(<TraceView api={traceApi(withUnclassified())} projectId="p1" onOpenDoc={vi.fn()} onOpenBoard={vi.fn()} />);
+    const section = await screen.findByRole("region", { name: "Sin clasificar" });
+    await user.click(within(section).getByRole("button", { name: /^Copiar la propuesta/ }));
+    expect(await within(section).findByRole("status")).toHaveTextContent("No se pudo copiar");
+    unmount();
+    render(<TraceView api={traceApi()} projectId="p1" onOpenDoc={vi.fn()} onOpenBoard={vi.fn()} />);
+    await screen.findByRole("tree");
+    expect(screen.queryByRole("region", { name: "Sin clasificar" })).not.toBeInTheDocument();
+  });
+
+  it("se muestra aunque el proyecto todavía no tenga trazabilidad", async () => {
+    const g: TraceGraph = { ...withUnclassified(), epics: [], stories: [], boards: [], requirements: [], tasks: [] };
+    render(<TraceView api={traceApi(g)} projectId="p1" onOpenDoc={vi.fn()} onOpenBoard={vi.fn()} />);
+    expect(await screen.findByRole("heading", { name: "Este proyecto todavía no tiene trazabilidad" })).toBeInTheDocument();
+    expect(screen.getByRole("region", { name: "Sin clasificar" })).toBeInTheDocument();
+  });
+
+  it("normaliza la lista nula que manda Go", () => {
+    expect(normalizeGraph({ ...graph(), unclassified: null } as unknown as TraceGraph).unclassified).toEqual([]);
   });
 });
 

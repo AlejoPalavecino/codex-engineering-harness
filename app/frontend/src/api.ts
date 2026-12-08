@@ -207,6 +207,16 @@ export interface TraceTask {
   evidence: TraceEvidence;
 }
 
+/** A markdown file without type and the frontmatter proposed for it (v3.1 REQ-006). */
+export interface UnclassifiedDoc {
+  path: string;
+  type: string;
+  id: string;
+  title: string;
+  /** The exact text that Copiar puts on the clipboard. */
+  block: string;
+}
+
 export interface TraceGraph {
   epics: TraceItem[];
   stories: TraceItem[];
@@ -214,6 +224,7 @@ export interface TraceGraph {
   boards: TraceBoard[];
   requirements: TraceRequirement[];
   tasks: TraceTask[];
+  unclassified: UnclassifiedDoc[];
 }
 
 export interface TracePullRequest {
@@ -255,6 +266,7 @@ export function normalizeGraph(g: TraceGraph): TraceGraph {
     boards: g.boards ?? [],
     requirements: g.requirements ?? [],
     tasks: (g.tasks ?? []).map((t) => ({ ...t, requirements: t.requirements ?? [] })),
+    unclassified: g.unclassified ?? [],
   };
 }
 

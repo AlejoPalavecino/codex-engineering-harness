@@ -347,3 +347,11 @@ button:disabled { opacity: 0.5; cursor: not-allowed; }
 .trace-gaps ul { list-style: none; margin: 0.25rem 0 0.5rem; padding: 0 0 0 0.9rem; max-height: 14rem; overflow: auto; }
 .gap-item { border: none; padding: 0.15rem 0.4rem; text-align: left; color: var(--text); font-size: 0.85rem; }
 .gap-item:hover { color: var(--phosphor); background: transparent; }
+.trace-unclassified { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 0.75rem 1rem; }
+.trace-unclassified h2 { margin: 0 0 0.5rem; font-family: var(--mono); font-size: 0.95rem; color: var(--beige); }
+.trace-unclassified summary { cursor: pointer; font-family: var(--mono); font-size: 0.85rem; color: var(--beige); }
+.trace-unclassified ul { list-style: none; margin: 0.25rem 0 0; padding: 0; }
+.proposal { margin: 0.5rem 0; }
+.proposal-head { display: flex; align-items: center; gap: 0.5rem; }
+.proposal-head .gap-item { flex: 1; font-family: var(--mono); }
+.proposal pre { margin: 0.25rem 0 0; padding: 0.5rem 0.75rem; background: var(--bg); border: 1px solid var(--line); border-radius: var(--radius); font-size: 0.8rem; overflow-x: auto; }
