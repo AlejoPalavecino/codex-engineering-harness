@@ -261,6 +261,10 @@ type GitHubPR struct {
 	URL      string `json:"url"`
 	MergedAt string `json:"mergedAt"`
 	Body     string `json:"body"`
+	// MergeCommit is the commit GitHub reports for a merged PR, whatever
+	// the merge method; BaseRef is the branch it targets (v3.1 Corte 2).
+	MergeCommit string `json:"mergeCommit"`
+	BaseRef     string `json:"baseRefName"`
 }
 
 // GitHubPRs is the outcome of reading PRs: the list or the problem that
@@ -284,10 +288,13 @@ func (g GitHub) AllPullRequests(ctx context.Context, root string) GitHubPRs {
 	}
 	var raw []struct {
 		GitHubPR
-		MergedAt *string `json:"mergedAt"`
+		MergedAt    *string `json:"mergedAt"`
+		MergeCommit *struct {
+			Oid string `json:"oid"`
+		} `json:"mergeCommit"`
 	}
 	if problem := runGhJSON(ctx, gh, root, g.timeout(), &raw, "pr", "list", "--state", "all",
-		"--limit", fmt.Sprint(prTraceLimit), "--json", "number,title,state,url,body,mergedAt"); problem != nil {
+		"--limit", fmt.Sprint(prTraceLimit), "--json", "number,title,state,url,body,mergedAt,mergeCommit,baseRefName"); problem != nil {
 		res.Problem = problem
 		return res
 	}
@@ -296,7 +303,62 @@ func (g GitHub) AllPullRequests(ctx context.Context, root string) GitHubPRs {
 		if r.MergedAt != nil {
 			pr.MergedAt = *r.MergedAt
 		}
+		if r.MergeCommit != nil {
+			pr.MergeCommit = r.MergeCommit.Oid
+		}
 		res.PullRequests = append(res.PullRequests, pr)
 	}
 	return res
+}
+
+// deploymentLookback bounds how many recent deployments of an environment
+// are inspected for a successful one.
+const deploymentLookback = 10
+
+// DeploymentHead is the commit an environment runs, from its last
+// successful deployment, or the cause it could not be known.
+type DeploymentHead struct {
+	Commit string `json:"commit,omitempty"`
+	Cause  string `json:"cause,omitempty"`
+}
+
+// DeploymentHeads finds, for each GitHub Environment, the commit of its
+// newest deployment whose newest status is success (v3.1 Corte 2 REQ-002).
+// Every failure is a cause; the commit is never guessed.
+func (g GitHub) DeploymentHeads(ctx context.Context, root string, envs []string) map[string]DeploymentHead {
+	out := map[string]DeploymentHead{}
+	gh, repo, problem := ghSetup(ctx, root)
+	cause := func(p *GitHubProblem) string { return strings.TrimSpace(p.Message + " " + p.Hint) }
+	for _, env := range envs {
+		if problem != nil {
+			out[env] = DeploymentHead{Cause: cause(problem)}
+			continue
+		}
+		var deployments []struct {
+			ID  int64  `json:"id"`
+			Sha string `json:"sha"`
+		}
+		query := fmt.Sprintf("repos/%s/deployments?environment=%s&per_page=%d", repo, url.QueryEscape(env), deploymentLookback)
+		if p := runGhJSON(ctx, gh, root, g.timeout(), &deployments, "api", query); p != nil {
+			out[env] = DeploymentHead{Cause: cause(p)}
+			continue
+		}
+		head := DeploymentHead{Cause: fmt.Sprintf("ningún deployment exitoso en «%s» entre los %d más recientes", env, deploymentLookback)}
+		for _, d := range deployments {
+			var statuses []struct {
+				State string `json:"state"`
+			}
+			q := fmt.Sprintf("repos/%s/deployments/%d/statuses?per_page=1", repo, d.ID)
+			if p := runGhJSON(ctx, gh, root, g.timeout(), &statuses, "api", q); p != nil {
+				head = DeploymentHead{Cause: cause(p)}
+				break
+			}
+			if len(statuses) > 0 && statuses[0].State == "success" {
+				head = DeploymentHead{Commit: d.Sha}
+				break
+			}
+		}
+		out[env] = head
+	}
+	return out
 }

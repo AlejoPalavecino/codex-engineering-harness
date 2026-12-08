@@ -52,15 +52,33 @@ func fakeGh(mode string, args []string) int {
 		return 0
 	case "prs":
 		// Only the all-states query of the traceability tab is answered.
-		if strings.Join(args, " ") != "pr list --state all --limit 200 --json number,title,state,url,body,mergedAt" {
+		if strings.Join(args, " ") != "pr list --state all --limit 200 --json number,title,state,url,body,mergedAt,mergeCommit,baseRefName" {
 			fmt.Fprintln(os.Stderr, "argumentos inesperados: "+strings.Join(args, " "))
 			return 1
 		}
 		_ = json.NewEncoder(os.Stdout).Encode([]map[string]any{
 			{"number": 12, "title": "Reservas", "state": "MERGED", "url": "https://github.com/acme/demo/pull/12", "mergedAt": "2026-12-01T10:00:00Z",
+				"mergeCommit": map[string]any{"oid": "0123456789abcdef0123456789abcdef01234567"}, "baseRefName": "main",
 				"body": "## Trazabilidad\r\n\r\nTareas: reservas#TASK-001\r\nRequisitos: reservas#REQ-404\r\n"},
-			{"number": 13, "title": "Abierto sin sección", "state": "OPEN", "url": "https://github.com/acme/demo/pull/13", "mergedAt": nil, "body": "Sin trazabilidad"},
+			{"number": 13, "title": "Abierto sin sección", "state": "OPEN", "url": "https://github.com/acme/demo/pull/13", "mergedAt": nil, "mergeCommit": nil, "baseRefName": "main", "body": "Sin trazabilidad"},
 		})
+		return 0
+	case "deployments":
+		// Deployments newest first, then the newest status of each one.
+		answers := map[string]any{
+			"api repos/acme/demo/deployments?environment=production&per_page=10":    []map[string]any{{"id": 2, "sha": "bbbb"}, {"id": 1, "sha": "aaaa"}},
+			"api repos/acme/demo/deployments/2/statuses?per_page=1":                 []map[string]any{{"state": "failure"}},
+			"api repos/acme/demo/deployments/1/statuses?per_page=1":                 []map[string]any{{"state": "success"}},
+			"api repos/acme/demo/deployments?environment=qa+y+m%C3%A1s&per_page=10": []map[string]any{{"id": 3, "sha": "cccc"}},
+			"api repos/acme/demo/deployments/3/statuses?per_page=1":                 []map[string]any{{"state": "in_progress"}},
+			"api repos/acme/demo/deployments?environment=vacio&per_page=10":         []map[string]any{},
+		}
+		answer, ok := answers[strings.Join(args, " ")]
+		if !ok {
+			fmt.Fprintln(os.Stderr, "argumentos inesperados: "+strings.Join(args, " "))
+			return 1
+		}
+		_ = json.NewEncoder(os.Stdout).Encode(answer)
 		return 0
 	case "auth":
 		fmt.Fprintln(os.Stderr, "To get started with GitHub CLI, please run:  gh auth login")
@@ -275,8 +293,9 @@ func TestGitHubListsAllPullRequestsForTrace(t *testing.T) {
 		t.Fatalf("respuesta = %+v", got)
 	}
 	want := GitHubPR{Number: 12, Title: "Reservas", State: "MERGED", URL: "https://github.com/acme/demo/pull/12", MergedAt: "2026-12-01T10:00:00Z",
+		MergeCommit: "0123456789abcdef0123456789abcdef01234567", BaseRef: "main",
 		Body: "## Trazabilidad\r\n\r\nTareas: reservas#TASK-001\r\nRequisitos: reservas#REQ-404\r\n"}
-	if got.PullRequests[0] != want || got.PullRequests[1].MergedAt != "" {
+	if got.PullRequests[0] != want || got.PullRequests[1].MergedAt != "" || got.PullRequests[1].MergeCommit != "" {
 		t.Fatalf("PRs = %+v", got.PullRequests)
 	}
 
@@ -322,5 +341,29 @@ func TestTracePullRequestsLinksAgainstTheProject(t *testing.T) {
 	got, err = TracePullRequests(context.Background(), root, GitHub{})
 	if err != nil || got.Problem == nil || got.Problem.Kind != ProblemGhMissing || len(got.PullRequests) != 0 {
 		t.Fatalf("sin gh = %+v, %v", got, err)
+	}
+}
+
+// v3.1 Corte 2 REQ-002: a deployment stage is the commit of the newest
+// deployment whose newest status is success; the environment name is
+// escaped in the query, and no success is a cause, not a guess.
+func TestGitHubDeploymentHeads(t *testing.T) {
+	installFakeGh(t, "deployments")
+	root := repoWithOrigin(t, "https://github.com/acme/demo.git")
+	got := GitHub{}.DeploymentHeads(context.Background(), root, []string{"production", "qa y más", "vacio"})
+	want := map[string]DeploymentHead{
+		"production": {Commit: "aaaa"},
+		"qa y más":   {Cause: "ningún deployment exitoso en «qa y más» entre los 10 más recientes"},
+		"vacio":      {Cause: "ningún deployment exitoso en «vacio» entre los 10 más recientes"},
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("got  %+v\nwant %+v", got, want)
+	}
+
+	installFakeGh(t, "auth")
+	for env, head := range (GitHub{}).DeploymentHeads(context.Background(), root, []string{"production"}) {
+		if head.Commit != "" || !strings.Contains(head.Cause, "gh auth login") {
+			t.Errorf("%s sin sesión: %+v", env, head)
+		}
 	}
 }
