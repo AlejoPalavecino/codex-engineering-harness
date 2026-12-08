@@ -226,6 +226,25 @@ describe("TraceView · huecos, filtro y actualización (v3.1 REQ-005)", () => {
     expect(item(/^Tareas sin requisito/)).toBeInTheDocument();
   });
 
+  it("una fila que coincide no esconde coincidencias debajo, y se puede desplegar mientras se filtra", async () => {
+    render(<TraceView api={traceApi()} projectId="p1" onOpenDoc={vi.fn()} onOpenBoard={vi.fn()} />);
+    await screen.findByText(/PRs leídos/);
+    const filter = screen.getByRole("searchbox", { name: "Filtrar por ID o título" });
+    // US-001 coincide y también su requisito y su tarea: el camino queda abierto.
+    await userEvent.type(filter, "reservar");
+    expect(item(/^US-001 Reservar turno/)).toHaveAttribute("aria-expanded", "true");
+    expect(item(/^demo#TASK-001 Reservar/)).toBeInTheDocument();
+    // «turno» coincide con REQ-001 pero no con su tarea: la fila queda plegada y se abre igual.
+    await userEvent.clear(filter);
+    await userEvent.type(filter, "turno");
+    const req = item(/^demo#REQ-001 · Reservar un turno/);
+    expect(req).toHaveAttribute("aria-expanded", "false");
+    act(() => req.focus());
+    await userEvent.keyboard("{ArrowRight}");
+    expect(req).toHaveAttribute("aria-expanded", "true");
+    expect(item(/^demo#TASK-001 Reservar/)).toBeInTheDocument();
+  });
+
   it("se actualiza sola al cambiar un documento o tablero, sin apilar lecturas", async () => {
     let notify: (e: { projectId: string; paths: string[] }) => void = () => {};
     const releases: (() => void)[] = [];

@@ -110,14 +110,16 @@ function buildTree(g: TraceGraph, prs: TracePRs | null): Node[] {
   return roots;
 }
 
-/** Rows that match, or that lead to one. Rows kept only for a match below are opened. */
+/** Rows that match, or that lead to one. A row with a match below is opened and keeps only
+ * the way to it; a matching row with nothing below keeps all its children, closed. */
 function filterTree(nodes: Node[], q: string, open: Set<string>): Node[] {
   return nodes.flatMap((n) => {
-    if (normalize(n.search ?? n.label).includes(q)) return [n];
     const children = filterTree(n.children, q, open);
-    if (!children.length) return [];
-    open.add(n.key);
-    return [{ ...n, children }];
+    if (children.length) {
+      open.add(n.key);
+      return [{ ...n, children }];
+    }
+    return normalize(n.search ?? n.label).includes(q) ? [n] : [];
   });
 }
 
@@ -210,8 +212,15 @@ export function TraceView({ api, projectId, onOpenDoc, onOpenBoard }: Props) {
     return { tree: filterTree(fullTree, query, open), open };
   }, [fullTree, query]);
   const tree = filtered?.tree ?? fullTree;
+  // Rows opened or closed by hand while filtering; they last until the query changes.
+  const [filterToggles, setFilterToggles] = useState<{ query: string; open: Map<string, boolean> }>({ query: "", open: new Map() });
   // Top-level rows start open; the rest, closed. A filter opens the way to each match.
-  const expanded = useMemo(() => filtered?.open ?? open ?? new Set(fullTree.map((n) => n.key)), [filtered, open, fullTree]);
+  const expanded = useMemo(() => {
+    if (!filtered) return open ?? new Set(fullTree.map((n) => n.key));
+    const next = new Set(filtered.open);
+    if (filterToggles.query === query) filterToggles.open.forEach((isOpen, key) => (isOpen ? next.add(key) : next.delete(key)));
+    return next;
+  }, [filtered, filterToggles, query, open, fullTree]);
   const visible = useMemo(() => flatten(tree, expanded), [tree, expanded]);
 
   useEffect(() => {
@@ -290,7 +299,15 @@ export function TraceView({ api, projectId, onOpenDoc, onOpenBoard }: Props) {
 
   const toggle = useCallback(
     (key: string, to?: boolean) => {
-      if (filtered) return; // while filtering, every way to a match stays open
+      if (filtered) {
+        // Kept apart from the unfiltered state: clearing the filter restores the tree as it was.
+        setFilterToggles((prev) => {
+          const next = new Map(prev.query === query ? prev.open : []);
+          next.set(key, to ?? !expanded.has(key));
+          return { query, open: next };
+        });
+        return;
+      }
       setOpen((prev) => {
         const next = new Set(prev ?? fullTree.map((n) => n.key));
         if (to ?? !next.has(key)) next.add(key);
@@ -298,7 +315,7 @@ export function TraceView({ api, projectId, onOpenDoc, onOpenBoard }: Props) {
         return next;
       });
     },
-    [fullTree, filtered],
+    [fullTree, filtered, query, expanded],
   );
 
   const activate = useCallback(
