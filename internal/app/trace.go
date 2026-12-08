@@ -446,21 +446,11 @@ var (
 // without repeats. found is false when the body has no such section. HTML
 // comments, such as the template's hints, are ignored.
 func parseTraceSection(body string) (ids []string, found bool) {
-	body = htmlComment.ReplaceAllString(strings.ReplaceAll(body, "\r\n", "\n"), "")
+	lines, found := traceSectionLines(body)
 	seen := map[string]bool{}
-	in := false
-	for _, line := range strings.Split(body, "\n") {
-		line = strings.TrimSpace(line)
-		if traceHeading.MatchString(line) {
-			in, found = true, true
-			continue
-		}
-		if strings.HasPrefix(line, "#") {
-			in = false
-			continue
-		}
+	for _, line := range lines {
 		m := traceLine.FindStringSubmatch(line)
-		if !in || m == nil {
+		if m == nil {
 			continue
 		}
 		for _, tok := range strings.FieldsFunc(m[2], func(r rune) bool { return r == ',' || r == ' ' || r == '\t' }) {
@@ -649,4 +639,86 @@ func qualityCases(t BoardTask) []TraceCase {
 	}
 	sort.Slice(cases, func(i, j int) bool { return cases[i].Name < cases[j].Name })
 	return cases
+}
+
+// HotfixLine is a «Hotfix: <etapa> — <motivo>» line of a PR's trace
+// section (v3.1 Corte 2 REQ-004). Reason is empty when the line has none.
+type HotfixLine struct {
+	Stage  string `json:"stage"`
+	Reason string `json:"reason"`
+}
+
+// TraceDirectives are the environment lines of a PR's trace section:
+// hotfixes, and the PRs named by «Promoción: #N» and «Back-merge: #N»
+// (v3.1 Corte 2 E5), as normalised lines and numbers.
+type TraceDirectives struct {
+	Hotfixes     []HotfixLine
+	Named        []string
+	NamedNumbers []int
+}
+
+var (
+	directiveLine = regexp.MustCompile(`(?i)^(?:[-*]\s+)?(?:\*\*)?(hotfix|promoci[oó]n|back-merge):(?:\*\*)?(.*)$`)
+	prNumber      = regexp.MustCompile(`#(\d+)`)
+	// The reason follows an em dash, an en dash or a spaced hyphen.
+	hotfixSeparator = regexp.MustCompile(`\s*[—–]\s*|\s+-\s+`)
+)
+
+// traceSectionLines returns the trimmed lines of body's «## Trazabilidad»
+// section without HTML comments, and whether the section exists.
+func traceSectionLines(body string) (lines []string, found bool) {
+	body = htmlComment.ReplaceAllString(strings.ReplaceAll(body, "\r\n", "\n"), "")
+	in := false
+	for _, line := range strings.Split(body, "\n") {
+		line = strings.TrimSpace(line)
+		if traceHeading.MatchString(line) {
+			in, found = true, true
+			continue
+		}
+		if strings.HasPrefix(line, "#") {
+			in = false
+			continue
+		}
+		if in {
+			lines = append(lines, line)
+		}
+	}
+	return lines, found
+}
+
+// parseTraceDirectives reads the Hotfix, Promoción and Back-merge lines of
+// body's trace section.
+func parseTraceDirectives(body string) TraceDirectives {
+	var d TraceDirectives
+	lines, _ := traceSectionLines(body)
+	for _, line := range lines {
+		m := directiveLine.FindStringSubmatch(line)
+		if m == nil {
+			continue
+		}
+		rest := strings.TrimSpace(m[2])
+		switch kind := strings.ToLower(m[1]); kind {
+		case "hotfix":
+			parts := hotfixSeparator.Split(rest, 2)
+			h := HotfixLine{Stage: strings.Trim(strings.TrimSpace(parts[0]), "`*")}
+			if len(parts) == 2 {
+				h.Reason = strings.TrimSpace(parts[1])
+			}
+			d.Hotfixes = append(d.Hotfixes, h)
+		default:
+			label := "Promoción"
+			if kind == "back-merge" {
+				label = "Back-merge"
+			}
+			for _, n := range prNumber.FindAllStringSubmatch(rest, -1) {
+				num, err := strconv.Atoi(n[1])
+				if err != nil {
+					continue
+				}
+				d.Named = append(d.Named, label+": #"+n[1])
+				d.NamedNumbers = append(d.NamedNumbers, num)
+			}
+		}
+	}
+	return d
 }

@@ -597,3 +597,35 @@ func TestTraceabilityDocExamplesAreValid(t *testing.T) {
 		}
 	}
 }
+
+// v3.1 Corte 2 REQ-004 and REQ-002: the trace section also carries
+// «Hotfix: <etapa> — <motivo>», «Promoción: #N» and «Back-merge: #N» lines,
+// with the same decorations as Tareas and Requisitos; comments and other
+// sections are ignored.
+func TestParseTraceDirectives(t *testing.T) {
+	body := "## Resultado\n\nHotfix: prod — fuera de la sección\n\n" +
+		"## Trazabilidad\r\n\r\nTareas: a#TASK-001\r\n" +
+		"- **Hotfix:** `prod` — Caída del login en producción\r\n" +
+		"Hotfix: preprod - guion simple\r\n" +
+		"Hotfix: qa\r\n" +
+		"- Promocion: #12, #13\r\n" +
+		"**Back-merge:** #7\r\n" +
+		"<!-- Back-merge: #99 -->\r\n" +
+		"Back-merge: sin número\r\n\r\n## Riesgos\n\nPromoción: #5\n"
+	got := parseTraceDirectives(body)
+	want := TraceDirectives{
+		Hotfixes: []HotfixLine{
+			{Stage: "prod", Reason: "Caída del login en producción"},
+			{Stage: "preprod", Reason: "guion simple"},
+			{Stage: "qa"},
+		},
+		Named:        []string{"Promoción: #12", "Promoción: #13", "Back-merge: #7"},
+		NamedNumbers: []int{12, 13, 7},
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("got  %+v\nwant %+v", got, want)
+	}
+	if got := parseTraceDirectives("Hotfix: prod — sin sección\n"); len(got.Hotfixes)+len(got.Named) != 0 {
+		t.Errorf("sin sección: %+v", got)
+	}
+}
