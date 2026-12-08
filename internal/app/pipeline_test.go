@@ -544,3 +544,86 @@ func TestAddGatesNeverPassesWithoutData(t *testing.T) {
 	unchecked(p.PullRequests[0], GateRules, "la etapa «prod» se sigue por tag: no hay rama ni Environment cuyas reglas leer")
 	unchecked(p.PullRequests[0], GateCI, "GitHub no devolvió los checks de este PR")
 }
+
+// v3.1 Corte 2 REQ-005: every difference between the environments file and
+// the remote is a problem or a warning with its cause and what to review.
+// The file wins: declared stages stay in the pipeline as written.
+func TestPipelineReportsDriftAndKeepsTheFile(t *testing.T) {
+	repo, c := stagedRepo(t)
+	gitIn(t, repo, "tag", "v1", c[1])
+	env := stages(
+		Stage{Name: "dev", Signal: "branch", Branch: "develop"},
+		Stage{Name: "qa", Signal: "branch", Branch: "no-existe"},
+		Stage{Name: "rc", Signal: "tag", Tag: "v*"},
+		Stage{Name: "hot", Signal: "tag", Tag: "hotfix-*"},
+		Stage{Name: "preprod", Signal: "branch", Branch: "release"},
+		Stage{Name: "prod", Signal: "deployment", Deployment: "production", Branch: "main"},
+		Stage{Name: "dr", Signal: "deployment", Deployment: "recuperación"},
+	)
+	p := BuildPipeline(context.Background(), repo, env, []GitHubPR{mergedPR(1, c[1], "develop", "")}, noDeployments)
+
+	var names []string
+	for _, h := range p.Stages {
+		names = append(names, h.Name+"="+h.Ref)
+	}
+	if got := strings.Join(names, " "); got != "dev=develop qa=no-existe rc=v1 hot=hotfix-* preprod=release prod=production dr=recuperación" {
+		t.Errorf("etapas = %s: el archivo manda y no se corrige", got)
+	}
+	if len(p.Problems) != 0 {
+		t.Errorf("las diferencias no son problemas de PRs: %+v", p.Problems)
+	}
+
+	var reads []string
+	rules := MemoRules(func(_ context.Context, branch, environment string) StageRules {
+		reads = append(reads, branch+"|"+environment)
+		switch branch + "|" + environment {
+		case "develop|":
+			return StageRules{Unguarded: true}
+		case "no-existe|":
+			return StageRules{BranchMissing: true, Unread: []string{"la rama «no-existe» no existe en GitHub"}}
+		case "release|":
+			// Nothing required is not the same as unprotected.
+			return StageRules{}
+		case "main|production":
+			return StageRules{EnvironmentMissing: true, Unguarded: true, Unread: []string{"el Environment «production» no existe en GitHub"}}
+		}
+		// Unreadable rules are not a difference: nothing is guessed.
+		return StageRules{Unread: []string{"sin permiso"}}
+	})
+	AddDrift(context.Background(), &p, env, rules)
+	AddGates(context.Background(), &p, env, nil, GateReaders{Rules: rules})
+
+	const file = "en " + environmentsFile
+	want := []PipelineDrift{
+		{Kind: DriftBranchUnguarded, Level: DriftWarning, Stage: "dev", Ref: "develop"},
+		{Kind: DriftBranchMissing, Level: DriftProblem, Stage: "qa", Ref: "no-existe"},
+		{Kind: DriftTagUnmatched, Level: DriftProblem, Stage: "hot", Ref: "hotfix-*"},
+		{Kind: DriftEnvironmentMissing, Level: DriftProblem, Stage: "prod", Ref: "production"},
+		{Kind: DriftBranchUnguarded, Level: DriftWarning, Stage: "prod", Ref: "main"},
+	}
+	if len(p.Drift) != len(want) {
+		t.Fatalf("diferencias = %+v", p.Drift)
+	}
+	for i, w := range want {
+		d := p.Drift[i]
+		if d.Kind != w.Kind || d.Level != w.Level || d.Stage != w.Stage || d.Ref != w.Ref {
+			t.Errorf("diferencia %d = %+v, se espera %+v", i, d, w)
+		}
+		if !strings.Contains(d.Cause, "«"+w.Ref+"»") || !strings.Contains(d.Cause, "«"+w.Stage+"»") || d.Hint == "" {
+			t.Errorf("diferencia %d sin causa ni qué revisar: %+v", i, d)
+		}
+		if d.Level == DriftProblem && !strings.Contains(d.Hint, file) {
+			t.Errorf("diferencia %d: el problema tiene que decir qué revisar %s: %q", i, file, d.Hint)
+		}
+	}
+	if !reflect.DeepEqual(reads, []string{"develop|", "no-existe|", "release|", "main|production", "|recuperación"}) {
+		t.Errorf("reglas leídas = %v: una vez por etapa, compartidas con las puertas", reads)
+	}
+
+	// An unreadable remote proves nothing missing.
+	gitIn(t, repo, "remote", "set-url", "origin", filepath.Join(t.TempDir(), "no-hay-repo"))
+	p = BuildPipeline(context.Background(), repo, env, nil, noDeployments)
+	if len(p.Drift) != 0 || len(p.Stages) != len(env.Stages) {
+		t.Errorf("sin remoto: diferencias %+v, %d etapas", p.Drift, len(p.Stages))
+	}
+}

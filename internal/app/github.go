@@ -364,6 +364,12 @@ func (g GitHub) DeploymentHeads(ctx context.Context, root string, envs []string)
 	return out
 }
 
+// notFound reports whether GitHub answered 404. Only that proves something
+// is missing: a 403, a lost session or the network prove nothing.
+func notFound(p *GitHubProblem) bool {
+	return p != nil && p.Kind == ProblemError && strings.Contains(p.Detail, "(HTTP 404)")
+}
+
 // ghCause turns a gh failure into a gate cause: the session and network
 // messages as the GitHub tab shows them, otherwise what gh printed.
 func ghCause(p *GitHubProblem) string {
@@ -503,11 +509,15 @@ func (g GitHub) StageRules(ctx context.Context, root, branch, environment string
 				Reviews int `json:"required_approving_review_count"`
 			} `json:"parameters"`
 		}
-		if p := api(&info, "branches/"+b); p != nil {
+		if p := api(&info, "branches/"+b); notFound(p) {
+			r.BranchMissing = true
+			r.Unread = append(r.Unread, fmt.Sprintf("la rama «%s» no existe en GitHub", branch))
+		} else if p != nil {
 			r.Unread = append(r.Unread, fmt.Sprintf("no se pudieron leer las reglas de la rama «%s»: %s", branch, ghCause(p)))
 		} else if p := api(&rules, "rules/branches/"+b); p != nil {
 			r.Unread = append(r.Unread, fmt.Sprintf("no se pudieron leer los rulesets de la rama «%s»: %s", branch, ghCause(p)))
 		} else {
+			r.Unguarded = !info.Protected && len(rules) == 0
 			for _, c := range info.Protection.Checks.Contexts {
 				require("check «" + c + "»")
 			}
@@ -548,7 +558,10 @@ func (g GitHub) StageRules(ctx context.Context, root, branch, environment string
 				} `json:"reviewers"`
 			} `json:"protection_rules"`
 		}
-		if p := api(&env, "environments/"+url.PathEscape(environment)); p != nil {
+		if p := api(&env, "environments/"+url.PathEscape(environment)); notFound(p) {
+			r.EnvironmentMissing = true
+			r.Unread = append(r.Unread, fmt.Sprintf("el Environment «%s» no existe en GitHub", environment))
+		} else if p != nil {
 			r.Unread = append(r.Unread, fmt.Sprintf("no se pudo leer el Environment «%s»: %s", environment, ghCause(p)))
 		} else {
 			for _, rule := range env.Rules {
