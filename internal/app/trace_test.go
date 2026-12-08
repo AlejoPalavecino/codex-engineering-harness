@@ -433,3 +433,74 @@ func TestBuildTraceEvidenceWithoutValidatorIsNeverCurrent(t *testing.T) {
 		}
 	}
 }
+
+// v3.1 REQ-006: markdown without a type gets a frontmatter proposal (type by
+// folder, next free id of that type, title from the first heading or the file
+// name, status draft); excluded files and type: doc are not listed.
+func TestIndexDocsProposesFrontmatterForUnclassified(t *testing.T) {
+	repo := newGitRepo(t)
+	writeFile(t, repo, "docs/epics/EP-001.md", "---\nid: EP-001\ntype: epic\ntitle: Base\nstatus: done\n---\n")
+	writeFile(t, repo, "docs/epics/nueva.md", "# Nueva épica #\n\nTexto.\n")
+	writeFile(t, repo, "docs/epics/otra.md", "Sin título.\n")
+	writeFile(t, repo, "producto/stories/reservar.md", "```sh\n# no es un título\n```\n\n# Reservar un turno\n")
+	writeFile(t, repo, "producto/stories/solo-titulo.md", "---\ntitle: Tiene frontmatter sin type\n---\n# Cancelar\n")
+	writeFile(t, repo, "docs/guia.md", "---\nid: DOC-004\ntype: doc\ntitle: Guía\nstatus: done\n---\n")
+	writeFile(t, repo, "docs/manual.md", "# Manual: uso #2\n")
+	for _, excluded := range []string{"README.md", "sub/README.md", "CHANGELOG.md", "AGENTS.md", "CLAUDE.md",
+		"LICENSE.md", "LICENSE-docs.md", "CONTRIBUTING.md", "odd/tasks/notas.md"} {
+		writeFile(t, repo, excluded, "# Excluido\n")
+	}
+
+	idx, err := IndexDocs(context.Background(), repo, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(idx.Problems) != 0 {
+		t.Fatalf("problemas inesperados: %s", fmtProblems(idx.Problems))
+	}
+	want := []UnclassifiedDoc{
+		{Path: "docs/epics/nueva.md", Type: "epic", ID: "EP-002", Title: "Nueva épica"},
+		{Path: "docs/epics/otra.md", Type: "epic", ID: "EP-003", Title: "otra"},
+		{Path: "docs/manual.md", Type: "doc", ID: "DOC-005", Title: "Manual: uso #2"},
+		{Path: "producto/stories/reservar.md", Type: "story", ID: "US-001", Title: "Reservar un turno"},
+		{Path: "producto/stories/solo-titulo.md", Type: "story", ID: "US-002", Title: "Cancelar"},
+	}
+	if len(idx.Unclassified) != len(want) {
+		t.Fatalf("sin clasificar = %+v", idx.Unclassified)
+	}
+	for i, w := range want {
+		got := idx.Unclassified[i]
+		if got.Path != w.Path || got.Type != w.Type || got.ID != w.ID || got.Title != w.Title {
+			t.Errorf("sin clasificar[%d] = %+v, quiero %+v", i, got, w)
+		}
+		// The block must read back as the proposal it shows.
+		meta, body := splitFrontmatter(got.Block + "\n")
+		if meta == nil || body != "" || !reflect.DeepEqual(*meta, DocMeta{ID: w.ID, Type: w.Type, Title: w.Title, Status: "draft"}) {
+			t.Errorf("%s: el bloque %q se lee como %+v", w.Path, got.Block, meta)
+		}
+	}
+	if b := idx.Unclassified[0].Block; b != "---\ntype: epic\nid: EP-002\ntitle: Nueva épica\nstatus: draft\n---" {
+		t.Errorf("bloque = %q", b)
+	}
+	// type: doc is reference material: neither unclassified nor in the graph.
+	for _, it := range append(append([]TraceItem{}, idx.Epics...), idx.Stories...) {
+		if it.Path == "docs/guia.md" {
+			t.Errorf("type: doc entró al grafo: %+v", it)
+		}
+	}
+}
+
+// v3.1 REQ-006: a proposed title reads back unchanged, or is refused so the
+// proposal falls back to the file name.
+func TestYAMLTitleRoundTrips(t *testing.T) {
+	for _, title := range []string{"Plano", "Con: dos puntos", "Con #numeral", "- guion", `Dice "hola" y 'chau'`, `"citado"`, `Barra \ invertida`, "'citado'", " espacio"} {
+		q := yamlTitle(title)
+		meta, _ := splitFrontmatter("---\ntitle: " + q + "\n---\n")
+		if q == "" || meta == nil || meta.Title != title {
+			t.Errorf("%q → %q se lee como %+v", title, q, meta)
+		}
+	}
+	if q := yamlTitle(`"Dice" y 'chau'`); q != "" {
+		t.Errorf("si empieza con comilla y tiene ambas, debería rechazarse, dio %q", q)
+	}
+}

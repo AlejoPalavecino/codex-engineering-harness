@@ -8,6 +8,7 @@ import {
   type TracePRs,
   type TraceRequirement,
   type TraceTask,
+  type UnclassifiedDoc,
 } from "./api";
 
 /** Where the convention is explained; other projects don't have this file. */
@@ -508,6 +509,57 @@ export function TraceView({ api, projectId, onOpenDoc, onOpenBoard }: Props) {
           {tree.map((n) => renderNode(n, 1))}
         </ul>
       )}
+      {graph.unclassified.length > 0 && (
+        <section className="trace-unclassified" aria-label="Sin clasificar">
+          <h2>Sin clasificar ({graph.unclassified.length})</h2>
+          <p className="muted">
+            Markdown sin <code>type</code>. Cada uno trae una propuesta de frontmatter para pegar al principio del archivo; la app no lo
+            escribe. Con <code>type: doc</code> queda como documento de referencia, fuera del árbol.
+          </p>
+          <details open={graph.unclassified.length <= 10 || undefined}>
+            <summary>Propuestas ({graph.unclassified.length})</summary>
+            <ul>
+              {graph.unclassified.map((u) => (
+                <Proposal key={u.path} doc={u} onOpen={() => onOpenDoc(u.path)} />
+              ))}
+            </ul>
+          </details>
+        </section>
+      )}
     </div>
+  );
+}
+
+/** One unclassified document: its path opens it, Copiar puts its proposal on the clipboard. */
+function Proposal({ doc, onOpen }: { doc: UnclassifiedDoc; onOpen(): void }) {
+  const [status, setStatus] = useState("");
+  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  useEffect(() => () => clearTimeout(timer.current), []);
+  const copy = async () => {
+    clearTimeout(timer.current);
+    try {
+      if (!navigator.clipboard) throw new Error("sin portapapeles");
+      await navigator.clipboard.writeText(doc.block);
+      setStatus("Copiado");
+    } catch {
+      setStatus("No se pudo copiar");
+    }
+    timer.current = setTimeout(() => setStatus(""), 2500);
+  };
+  return (
+    <li className="proposal">
+      <div className="proposal-head">
+        <button type="button" className="gap-item" onClick={onOpen}>
+          {doc.path}
+        </button>
+        <span role="status" className="code-status">
+          {status}
+        </span>
+        <button type="button" className="code-copy" onClick={copy} aria-label={`Copiar la propuesta para ${doc.path}`}>
+          Copiar
+        </button>
+      </div>
+      <pre>{doc.block}</pre>
+    </li>
   );
 }
