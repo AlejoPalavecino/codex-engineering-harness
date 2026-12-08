@@ -68,6 +68,11 @@ Los identificadores `REQ-###` de esta sección son los de este tablero. Fuera de
   - **Reglas del destino:** lo que GitHub exige en la rama o el Environment de la etapa siguiente: checks requeridos, revisiones requeridas, revisores del Environment y tiempo de espera. Se leen de las reglas de rama (rulesets) y de la configuración del Environment.
 - Cada puerta toma uno de estos estados: **cumplida**, **pendiente**, **fallida** o **sin comprobar**. Si falta permiso o un dato, queda «sin comprobar» con su causa; nunca «cumplida».
 - La app informa; no bloquea ni dispara nada.
+- **Estados acordados el 2026-12-08** (relevamiento de TASK-004):
+  - **Reglas del destino:** GitHub las exige sobre la promoción, no sobre el PR. Por eso quedan «pendiente», con la lista de lo que va a exigir. Son «cumplida» solo si se comprobó que no exige nada. Lo que no se pudo leer queda «sin comprobar», y lo mismo pasa con una etapa siguiente por tag o una rama o Environment que no existe (la diferencia la marca REQ-005).
+  - **CI del PR:** si algún check falló o fue cancelado, la puerta queda «fallida»; si alguno no terminó, «pendiente»; si todos terminaron bien, neutrales u omitidos, «cumplida». Un PR sin checks queda «sin comprobar».
+  - **Evidencia:** un PR sin tareas vinculadas queda «sin comprobar». Entre las tareas gana el peor estado: vencida da «fallida», luego «sin comprobar», luego sin evidencia da «pendiente». Solo con todas vigentes es «cumplida».
+  - Un PR en la última etapa no tiene puertas.
 
 ### REQ-004 · Hotfix y back-merge
 
