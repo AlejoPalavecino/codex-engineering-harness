@@ -28,6 +28,17 @@ Estimá y luego medí altas más bajas según [ODD](ODD.md), incluyendo archivos
 
 Verificá por separado autorización y capacidad para commit local, push, apertura del PR, merge y release. Para el PR, incluí contexto, alcance, pruebas realmente ejecutadas, riesgos, migraciones y rollback. Usá `Refs #N` para avances parciales y `Closes #N` cuando el PR complete la issue y corresponda cerrarla. Antes de integrar, revisá diff contra la base correcta, checks del head vigente y revisiones requeridas. Confirmá el resultado en el remoto.
 
+Si el trabajo tiene tablero TTP (`odd/tasks/<tablero>.md`), el cuerpo del PR lleva una sección `## Trazabilidad`. Esa sección tiene dos líneas, `Tareas:` y `Requisitos:`, con los IDs calificados por el nombre del tablero: `<tablero>#TASK-###` y `<tablero>#REQ-###`, separados por comas. Listá solo las tareas que el PR entrega o avanza y los requisitos que cubren. Si el tablero no tiene `Trace mode`, dejá `Requisitos:` vacío. Si no hay tablero, omití la sección. Chuli App lee la sección con `gh` y vincula el PR con cada ID que existe; un ID sin calificar o inexistente aparece como problema del PR. Respetá la plantilla del destino: si ya trae la sección, completala en lugar de duplicarla.
+
+```markdown
+## Trazabilidad
+
+Tareas: reservas#TASK-001, reservas#TASK-002
+Requisitos: reservas#REQ-001
+```
+
+La convención completa, con épicas, historias y `type: doc`, está en `docs/TRACEABILITY.md` del repositorio de Chuli.
+
 Retomar: leé el tablero [TTP](TTP.md), cotejá issue, base, rama, commits, PRs y checks con Git y GitHub. Actualizá referencias, bloqueos, próximo paso y estrategia según lo observado.
 
 ## Capacidades por cliente

@@ -6,6 +6,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"reflect"
+	"regexp"
 	"strings"
 	"testing"
 )
@@ -516,5 +517,83 @@ func TestYAMLTitleRoundTrips(t *testing.T) {
 	}
 	if q := yamlTitle(`"Dice" y 'chau'`); q != "" {
 		t.Errorf("si empieza con comilla y tiene ambas, debería rechazarse, dio %q", q)
+	}
+}
+
+// docExample matches a fenced example of docs/TRACEABILITY.md preceded by a
+// marker comment that names where the example lives: a project path, or
+// «pr» for a pull request body.
+var docExample = regexp.MustCompile("(?s)<!-- ejemplo: (\\S+) -->\\s*```[a-z]*\\r?\\n(.*?)\\r?\\n```")
+
+// v3.1 REQ-008: every example of the convention document is valid for the
+// app: written into a project, the graph and the PR links have no problems,
+// nothing is left unclassified, and each kind of link is present.
+func TestTraceabilityDocExamplesAreValid(t *testing.T) {
+	data, err := os.ReadFile(filepath.Join("..", "..", "docs", "TRACEABILITY.md"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	repo := newGitRepo(t)
+	var bodies []string
+	for _, m := range docExample.FindAllStringSubmatch(string(data), -1) {
+		if m[1] == "pr" {
+			bodies = append(bodies, m[2])
+			continue
+		}
+		writeFile(t, repo, m[1], m[2]+"\n")
+	}
+	g, err := BuildTrace(context.Background(), repo, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(g.Problems) != 0 || len(g.Unclassified) != 0 {
+		t.Fatalf("problemas: %s; sin clasificar: %+v", fmtProblems(g.Problems), g.Unclassified)
+	}
+	if len(g.Epics) == 0 || len(g.Stories) == 0 || len(g.Requirements) == 0 || len(g.Tasks) == 0 || len(bodies) == 0 {
+		t.Fatalf("faltan ejemplos: %d épicas, %d historias, %d requisitos, %d tareas, %d PRs", len(g.Epics), len(g.Stories), len(g.Requirements), len(g.Tasks), len(bodies))
+	}
+	// The example boards also pass the TTP validator, which checks what the
+	// app does not: that every requirement has a task and every traced task
+	// declares its Verification.
+	if python := findPython(); python != nil {
+		v := repoValidator(t, python)
+		for _, b := range g.Boards {
+			if r := v.Check(context.Background(), repo, b.Path); r.Status != Valid {
+				t.Errorf("%s no pasa taskboard.py check: %s %s", b.Path, r.Cause, r.Output)
+			}
+		}
+	} else {
+		t.Log("sin Python: los tableros de ejemplo no se pasaron por taskboard.py check")
+	}
+	linked := func(items []TraceItem) bool {
+		for _, it := range items {
+			if len(it.Requirements) > 0 {
+				return true
+			}
+		}
+		return false
+	}
+	if !linked(g.Stories) {
+		t.Errorf("ninguna historia nombra un requisito: %+v", g.Stories)
+	}
+	tasksLinked := false
+	for _, task := range g.Tasks {
+		tasksLinked = tasksLinked || len(task.Requirements) > 0
+	}
+	if !tasksLinked {
+		t.Errorf("ninguna tarea nombra un requisito: %+v", g.Tasks)
+	}
+	var prs []GitHubPR
+	for i, body := range bodies {
+		prs = append(prs, GitHubPR{Number: i + 1, Title: "ejemplo", State: "OPEN", URL: "https://example.invalid/pr", Body: body})
+	}
+	links, problems := LinkPullRequests(g, prs)
+	if len(problems) != 0 || len(links) != len(bodies) {
+		t.Fatalf("PRs: vínculos %+v, problemas %s", links, fmtProblems(problems))
+	}
+	for _, l := range links {
+		if len(l.Tasks) == 0 || len(l.Requirements) == 0 {
+			t.Errorf("el ejemplo de PR debería vincular tareas y requisitos: %+v", l)
+		}
 	}
 }
