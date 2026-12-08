@@ -31,7 +31,7 @@
 ## Tasks
 
 ### TASK-001 — Leer y validar el archivo de entornos
-- **State:** PLANNED
+- **State:** DONE
 - **Depends on:** none
 - **Owner:** chuli_worker
 - **Requirements:** REQ-001
@@ -39,7 +39,7 @@
 - **Verification:** {"parse":{"kind":"test","target":"internal/app/environments_test.go (ejemplo de la spec, las tres señales, deployment con branch)"},"problems":{"kind":"negative","target":"internal/app/environments_test.go (JSON ilegible, version desconocida, sin señal, dos señales, nombre repetido o inválido, campo desconocido, menos de dos etapas)"}}
 - **Acceptance:** El ejemplo de la spec produce tres etapas en orden con su señal; cada archivo inválido produce el problema con su motivo exacto y conserva las etapas válidas; sin archivo, el resultado lo indica sin error.
 - **Scope:** ["internal/app/environments.go", "internal/app/environments_test.go"]
-- **Evidence:** none
+- **Evidence:** {"candidate":"sha256:015350e3f07d87dcddf56b10e50cea6b51d3e96a53b9037c38b0ce95ab1e8a16","runs":{"parse":{"status":"passed","command":"go test -count=1 ./internal/app/ && (cd app && go vet . && go test -count=1 .)","version":"go1.27.1 windows/amd64","observed_at":"2026-12-08T14:11:54Z","result":"RED previo por la causa esperada (ReadEnvironments no exist\u00eda). ok: TestReadEnvironmentsParsesTheSpecExample (el ejemplo de la spec da dev, preprod y prod en orden; prod es deployment con su rama main), TestReadEnvironmentsAcceptsTagStages (tag v* y archivo con CRLF) y TestReadEnvironmentsWithoutFile (sin archivo: Found=false, sin error ni problemas)."},"problems":{"status":"passed","command":"go test -count=1 ./internal/app/ && (cd app && go vet . && go test -count=1 .)","version":"go1.27.1 windows/amd64","observed_at":"2026-12-08T14:11:54Z","result":"ok: TestReadEnvironmentsReportsProblems con 15 casos, cada uno con su motivo exacto y conservando las etapas v\u00e1lidas: JSON ilegible, no es objeto, version desconocida o faltante, campo desconocido arriba y en etapa, sin stages, stages no es lista, sin se\u00f1al, dos se\u00f1ales, nombre repetido, inv\u00e1lido o faltante, valor que no es texto, valores con forma de opci\u00f3n o con .., y menos de dos etapas. TestReadEnvironmentsRefusesLinks: un .chuli que es enlace da un problema sin ruta absoluta. TestReadEnvironmentsRefusesHugeFiles: m\u00e1s de 256 KB se rechaza. Mutaciones revertidas: quitar el chequeo de .. o aceptar ramas que empiezan con - hace fallar la prueba."}}}
 - **Blocker:** none
 
 ### TASK-002 — Ubicar cada PR mergeado en su etapa
