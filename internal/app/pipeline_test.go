@@ -384,3 +384,163 @@ func TestBuildPipelineReportsBadHotfixLines(t *testing.T) {
 		t.Fatalf("huecos = %+v (dev sin comprobar no es un hueco)", p.Gaps)
 	}
 }
+
+// gateStages ends in a deployment stage deployed from main.
+var gateStages = stages(
+	Stage{Name: "dev", Signal: "branch", Branch: "develop"},
+	Stage{Name: "preprod", Signal: "branch", Branch: "release"},
+	Stage{Name: "prod", Signal: "deployment", Deployment: "production", Branch: "main"},
+)
+
+// placed is a pipeline whose PR i+1 is currently in currents[i].
+func placed(env Environments, currents ...string) Pipeline {
+	p := Pipeline{}
+	for _, s := range env.Stages {
+		p.Stages = append(p.Stages, StageHead{Name: s.Name, Signal: s.Signal, Checked: true})
+	}
+	for i, c := range currents {
+		p.PullRequests = append(p.PullRequests, PipelinePR{Number: i + 1, Current: c})
+	}
+	return p
+}
+
+func gateOf(p PipelinePR, kind string) Gate {
+	for _, g := range p.Gates {
+		if g.Kind == kind {
+			return g
+		}
+	}
+	return Gate{}
+}
+
+func task(id, status string) TraceTask {
+	return TraceTask{ID: "b#" + id, Evidence: TraceEvidence{Status: status}}
+}
+
+// v3.1 Corte 2 REQ-003: each PR lists its gates toward the next stage, CI and
+// rules from GitHub and evidence from the board, with the states agreed on
+// 2026-12-08. Rules are read once per stage.
+func TestAddGatesReportsCIEvidenceAndRules(t *testing.T) {
+	p := placed(gateStages, "dev", "preprod", "prod", "", "dev")
+	var asked [][]int
+	var rulesFor []string
+	readers := GateReaders{
+		Checks: func(_ context.Context, numbers []int) map[int]PRChecks {
+			asked = append(asked, numbers)
+			return map[int]PRChecks{
+				1: {Checks: []CheckResult{{"go", "SUCCESS"}, {"go", "SUCCESS"}, {"size", "SKIPPED"}, {"lint", "NEUTRAL"}}},
+				2: {Checks: []CheckResult{{"go", "FAILURE"}, {"app", "PENDING"}, {"lint", "CANCELLED"}}},
+				4: {Checks: []CheckResult{{"go", "SUCCESS"}, {"app", "IN_PROGRESS"}}},
+				5: {Checks: []CheckResult{{"go", "SUCCESS"}}},
+			}
+		},
+		Rules: func(_ context.Context, branch, environment string) StageRules {
+			rulesFor = append(rulesFor, branch+"|"+environment)
+			if environment == "production" {
+				return StageRules{}
+			}
+			return StageRules{Requires: []string{"check «go»", "1 revisión aprobada"}}
+		},
+	}
+	linked := map[int][]TraceTask{
+		1: {task("TASK-001", EvidenceCurrent), task("TASK-002", EvidenceCurrent)},
+		2: {task("TASK-003", EvidenceNone), task("TASK-004", EvidenceStale), task("TASK-005", EvidenceUnchecked)},
+		4: {task("TASK-006", EvidenceNone), task("TASK-007", EvidenceCurrent)},
+		5: {task("TASK-008", EvidenceCurrent)},
+	}
+	AddGates(context.Background(), &p, gateStages, linked, readers)
+
+	if !reflect.DeepEqual(asked, [][]int{{1, 2, 4, 5}}) {
+		t.Errorf("checks pedidos = %v: solo los PRs con etapa siguiente, en una llamada", asked)
+	}
+	if !reflect.DeepEqual(rulesFor, []string{"release|", "main|production", "develop|"}) {
+		t.Errorf("reglas pedidas = %v: una vez por etapa siguiente", rulesFor)
+	}
+	want := map[int][]Gate{
+		1: {
+			{Kind: GateCI, Source: "github", Status: GateMet},
+			{Kind: GateEvidence, Source: "tablero", Status: GateMet},
+			{Kind: GateRules, Source: "github", Status: GatePending, Details: []string{"check «go»", "1 revisión aprobada"},
+				Cause: "GitHub lo va a exigir al promover a «preprod»"},
+		},
+		2: {
+			{Kind: GateCI, Source: "github", Status: GateFailed, Details: []string{"falló: go", "falló: lint", "sin terminar: app"}},
+			{Kind: GateEvidence, Source: "tablero", Status: GateFailed,
+				Details: []string{"b#TASK-003: none", "b#TASK-004: stale", "b#TASK-005: unchecked"}},
+			{Kind: GateRules, Source: "github", Status: GateMet},
+		},
+		4: {
+			{Kind: GateCI, Source: "github", Status: GatePending, Details: []string{"sin terminar: app"}},
+			{Kind: GateEvidence, Source: "tablero", Status: GatePending, Details: []string{"b#TASK-006: none"}},
+			{Kind: GateRules, Source: "github", Status: GatePending, Details: []string{"check «go»", "1 revisión aprobada"},
+				Cause: "GitHub lo va a exigir al promover a «dev»"},
+		},
+	}
+	next := map[int]string{1: "preprod", 2: "prod", 3: "", 4: "dev", 5: "preprod"}
+	for _, pr := range p.PullRequests {
+		if pr.Next != next[pr.Number] {
+			t.Errorf("#%d: siguiente = %q, se espera %q", pr.Number, pr.Next, next[pr.Number])
+		}
+		if w, ok := want[pr.Number]; ok && !reflect.DeepEqual(pr.Gates, w) {
+			t.Errorf("#%d puertas:\n got  %+v\n want %+v", pr.Number, pr.Gates, w)
+		}
+	}
+	if g := p.PullRequests[2].Gates; len(g) != 0 {
+		t.Errorf("un PR en la última etapa no tiene puertas: %+v", g)
+	}
+}
+
+// v3.1 Corte 2 REQ-003: a gate without data or permission is unchecked with
+// its cause, never met.
+func TestAddGatesNeverPassesWithoutData(t *testing.T) {
+	currents := make([]string, 53)
+	for i := range currents {
+		currents[i] = "dev"
+	}
+	p := placed(gateStages, currents...)
+	var asked []int
+	readers := GateReaders{
+		Checks: func(_ context.Context, numbers []int) map[int]PRChecks {
+			asked = numbers
+			return map[int]PRChecks{
+				1: {},
+				2: {Cause: "GitHub CLI no tiene una sesión iniciada."},
+			}
+		},
+		Rules: func(context.Context, string, string) StageRules {
+			return StageRules{Requires: []string{"check «go»"}, Unread: []string{"la protección clásica de «release» solo deja leer sus revisiones requeridas a un administrador"}}
+		},
+	}
+	linked := map[int][]TraceTask{
+		2: {task("TASK-001", EvidenceUnchecked), task("TASK-002", EvidenceNone), task("TASK-003", EvidenceCurrent)},
+	}
+	AddGates(context.Background(), &p, gateStages, linked, readers)
+	if len(asked) != gateChecksLimit || asked[0] != 1 {
+		t.Errorf("checks pedidos para %d PRs, se esperan los %d primeros", len(asked), gateChecksLimit)
+	}
+	unchecked := func(pr PipelinePR, kind, cause string) {
+		t.Helper()
+		if g := gateOf(pr, kind); g.Status != GateUnchecked || g.Cause != cause {
+			t.Errorf("#%d %s = %+v, se espera sin comprobar por %q", pr.Number, kind, g, cause)
+		}
+	}
+	prs := p.PullRequests
+	unchecked(prs[0], GateCI, "el PR no tiene checks")
+	unchecked(prs[1], GateCI, "GitHub CLI no tiene una sesión iniciada.")
+	unchecked(prs[2], GateCI, "GitHub no devolvió los checks de este PR")
+	unchecked(prs[52], GateCI, "se leen los checks de los 50 PRs más recientes que pueden avanzar")
+	unchecked(prs[0], GateEvidence, "el PR no nombra tareas en su sección ## Trazabilidad")
+	unchecked(prs[1], GateEvidence, "alguna tarea tiene la evidencia sin comprobar")
+	unchecked(prs[0], GateRules, "la protección clásica de «release» solo deja leer sus revisiones requeridas a un administrador")
+	if d := gateOf(prs[0], GateRules).Details; !reflect.DeepEqual(d, []string{"check «go»"}) {
+		t.Errorf("lo que sí se leyó se muestra igual: %v", d)
+	}
+
+	// A tag stage has no branch or Environment to read rules from, and no
+	// readers at all (gh missing) leaves GitHub gates unchecked.
+	tagged := stages(Stage{Name: "dev", Signal: "branch", Branch: "develop"}, Stage{Name: "prod", Signal: "tag", Tag: "v*"})
+	p = placed(tagged, "dev")
+	AddGates(context.Background(), &p, tagged, nil, GateReaders{})
+	unchecked(p.PullRequests[0], GateRules, "la etapa «prod» se sigue por tag: no hay rama ni Environment cuyas reglas leer")
+	unchecked(p.PullRequests[0], GateCI, "GitHub no devolvió los checks de este PR")
+}

@@ -80,6 +80,56 @@ func fakeGh(mode string, args []string) int {
 		}
 		_ = json.NewEncoder(os.Stdout).Encode(answer)
 		return 0
+	case "checks":
+		// One GraphQL query for every PR; each alias is the PR number.
+		if len(args) < 2 || args[0] != "api" || args[1] != "graphql" || !strings.Contains(strings.Join(args, " "), "-f owner=acme -f name=demo") || !strings.Contains(strings.Join(args, " "), "p12: pullRequest(number: 12)") {
+			fmt.Fprintln(os.Stderr, "argumentos inesperados: "+strings.Join(args, " "))
+			return 1
+		}
+		rollup := func(nodes ...map[string]any) map[string]any {
+			return map[string]any{"commits": map[string]any{"nodes": []any{map[string]any{"commit": map[string]any{
+				"statusCheckRollup": map[string]any{"contexts": map[string]any{"nodes": nodes}}}}}}}
+		}
+		_ = json.NewEncoder(os.Stdout).Encode(map[string]any{"data": map[string]any{"repository": map[string]any{
+			"p12": rollup(
+				map[string]any{"__typename": "CheckRun", "name": "go", "status": "COMPLETED", "conclusion": "SUCCESS"},
+				map[string]any{"__typename": "CheckRun", "name": "app", "status": "IN_PROGRESS", "conclusion": nil},
+				map[string]any{"__typename": "StatusContext", "context": "ci/legacy", "state": "FAILURE"}),
+			"p13": map[string]any{"commits": map[string]any{"nodes": []any{map[string]any{"commit": map[string]any{"statusCheckRollup": nil}}}}},
+			"p14": nil,
+		}}})
+		return 0
+	case "rules":
+		// Branch, ruleset, classic protection and Environment reads.
+		answers := map[string]any{
+			"api repos/acme/demo/branches/release/v2":                                    map[string]any{"protected": true, "protection": map[string]any{"required_status_checks": map[string]any{"contexts": []string{"go"}}}},
+			"api repos/acme/demo/rules/branches/release/v2":                              []map[string]any{{"type": "required_status_checks", "parameters": map[string]any{"required_status_checks": []map[string]any{{"context": "go"}, {"context": "app"}}}}, {"type": "pull_request", "parameters": map[string]any{"required_approving_review_count": 2}}, {"type": "deletion"}},
+			"api repos/acme/demo/branches/lock":                                          map[string]any{"protected": true, "protection": map[string]any{"required_status_checks": map[string]any{"contexts": []string{}}}},
+			"api repos/acme/demo/rules/branches/lock":                                    []any{},
+			"api repos/acme/demo/branches/lock/protection/required_pull_request_reviews": map[string]any{"required_approving_review_count": 1},
+			"api repos/acme/demo/branches/main":                                          map[string]any{"protected": false, "protection": map[string]any{"required_status_checks": map[string]any{"contexts": []string{}}}},
+			"api repos/acme/demo/rules/branches/main":                                    []any{},
+			"api repos/acme/demo/environments/production": map[string]any{"name": "production", "protection_rules": []map[string]any{
+				{"type": "required_reviewers", "reviewers": []map[string]any{{"type": "User", "reviewer": map[string]any{"login": "ana"}}, {"type": "Team", "reviewer": map[string]any{"slug": "ops", "name": "Ops"}}}},
+				{"type": "wait_timer", "wait_timer": 30}, {"type": "branch_policy"}}},
+		}
+		failures := map[string]string{
+			"api repos/acme/demo/branches/release/v2/protection/required_pull_request_reviews": "gh: Must have admin rights to Repository. (HTTP 403)",
+			"api repos/acme/demo/branches/nope":                                                "gh: Branch not found (HTTP 404)",
+			"api repos/acme/demo/environments/qa%20y%20m%C3%A1s":                               "gh: Not Found (HTTP 404)",
+		}
+		key := strings.Join(args, " ")
+		if msg, ok := failures[key]; ok {
+			fmt.Fprintln(os.Stderr, msg)
+			return 1
+		}
+		answer, ok := answers[key]
+		if !ok {
+			fmt.Fprintln(os.Stderr, "argumentos inesperados: "+key)
+			return 1
+		}
+		_ = json.NewEncoder(os.Stdout).Encode(answer)
+		return 0
 	case "auth":
 		fmt.Fprintln(os.Stderr, "To get started with GitHub CLI, please run:  gh auth login")
 		return 4
@@ -365,5 +415,58 @@ func TestGitHubDeploymentHeads(t *testing.T) {
 		if head.Commit != "" || !strings.Contains(head.Cause, "gh auth login") {
 			t.Errorf("%s sin sesión: %+v", env, head)
 		}
+	}
+}
+
+// v3.1 Corte 2 REQ-003: the checks of each PR's last commit come from one
+// GraphQL query; a check still running is PENDING, and a PR without checks
+// or missing from the answer is told apart.
+func TestGitHubPRChecks(t *testing.T) {
+	installFakeGh(t, "checks")
+	root := repoWithOrigin(t, "https://github.com/acme/demo.git")
+	got := GitHub{}.PRChecks(context.Background(), root, []int{12, 13, 14})
+	want := map[int]PRChecks{
+		12: {Checks: []CheckResult{{"go", "SUCCESS"}, {"app", "PENDING"}, {"ci/legacy", "FAILURE"}}},
+		13: {Checks: []CheckResult{}},
+		14: {Cause: "GitHub no devolvió el PR #14"},
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("got  %+v\nwant %+v", got, want)
+	}
+	installFakeGh(t, "auth")
+	for n, c := range (GitHub{}).PRChecks(context.Background(), root, []int{12}) {
+		if len(c.Checks) != 0 || !strings.Contains(c.Cause, "gh auth login") {
+			t.Errorf("#%d sin sesión: %+v", n, c)
+		}
+	}
+}
+
+// v3.1 Corte 2 REQ-003 and E6: the rules of a destination are read from its
+// branch (rulesets and classic protection) and Environment (reviewers and
+// wait timer only). Whatever cannot be read is a cause, never «no rules».
+func TestGitHubStageRules(t *testing.T) {
+	installFakeGh(t, "rules")
+	root := repoWithOrigin(t, "https://github.com/acme/demo.git")
+	g := GitHub{}
+	cases := []struct {
+		branch, env string
+		want        StageRules
+	}{
+		{"release/v2", "", StageRules{Requires: []string{"check «go»", "check «app»", "2 revisiones aprobadas"},
+			Unread: []string{"la protección clásica de «release/v2» solo deja leer sus revisiones requeridas a un administrador"}}},
+		{"lock", "", StageRules{Requires: []string{"1 revisión aprobada"}}},
+		{"main", "production", StageRules{Requires: []string{"revisores del Environment «production»: ana, ops", "espera de 30 min"}}},
+		{"main", "", StageRules{}},
+		{"nope", "", StageRules{Unread: []string{"no se pudieron leer las reglas de la rama «nope»: gh: Branch not found (HTTP 404)"}}},
+		{"", "qa y más", StageRules{Unread: []string{"no se pudo leer el Environment «qa y más»: gh: Not Found (HTTP 404)"}}},
+	}
+	for _, c := range cases {
+		if got := g.StageRules(context.Background(), root, c.branch, c.env); !reflect.DeepEqual(got, c.want) {
+			t.Errorf("%s|%s:\n got  %+v\n want %+v", c.branch, c.env, got, c.want)
+		}
+	}
+	installFakeGh(t, "auth")
+	if got := g.StageRules(context.Background(), root, "main", "production"); len(got.Requires) != 0 || len(got.Unread) != 2 || !strings.Contains(got.Unread[0], "«main»: GitHub CLI no tiene una sesión") || !strings.Contains(got.Unread[1], "«production»: GitHub CLI no tiene una sesión") {
+		t.Errorf("sin sesión: %+v", got)
 	}
 }

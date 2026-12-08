@@ -3,7 +3,9 @@ package app
 import (
 	"context"
 	"fmt"
+	"maps"
 	"path"
+	"slices"
 	"strings"
 )
 
@@ -48,6 +50,10 @@ type PipelinePR struct {
 	Current     string      `json:"current"`
 	Named       []string    `json:"named,omitempty"`
 	Hotfix      *HotfixLine `json:"hotfix,omitempty"`
+	// Next is the stage after Current, and Gates what the PR needs to get
+	// there (REQ-003). A PR in the last stage has neither.
+	Next  string `json:"next,omitempty"`
+	Gates []Gate `json:"gates,omitempty"`
 }
 
 // PipelineGap is something the pipeline lacks (v3.1 Corte 2 REQ-004): a
@@ -391,4 +397,214 @@ func backMergeTask(pr GitHubPR, stage string) string {
 - **Evidence:** none
 - **Blocker:** none
 `, pr.Number, stage, title)
+}
+
+// Gate states (v3.1 Corte 2 REQ-003). A gate is met only when checked.
+const (
+	GateMet       = "met"
+	GatePending   = "pending"
+	GateFailed    = "failed"
+	GateUnchecked = "unchecked"
+)
+
+// Gate kinds: the PR's CI, the evidence of its tasks and the rules of the
+// next stage.
+const (
+	GateCI       = "ci"
+	GateEvidence = "evidence"
+	GateRules    = "rules"
+)
+
+// Gate is one thing a PR needs to move to its next stage. Source says where
+// it is read: "github" or "tablero". Details lists what is missing or what
+// GitHub will require; Cause says why it is not met.
+type Gate struct {
+	Kind    string   `json:"kind"`
+	Source  string   `json:"source"`
+	Status  string   `json:"status"`
+	Details []string `json:"details,omitempty"`
+	Cause   string   `json:"cause,omitempty"`
+}
+
+// CheckResult is one check of a PR's last commit, with GitHub's conclusion
+// or state, or PENDING while it runs.
+type CheckResult struct {
+	Name  string `json:"name"`
+	State string `json:"state"`
+}
+
+// PRChecks are the checks of a PR, or the cause they could not be read.
+type PRChecks struct {
+	Checks []CheckResult `json:"checks"`
+	Cause  string        `json:"cause,omitempty"`
+}
+
+// StageRules is what GitHub requires to enter a stage, and the causes of
+// whatever could not be read.
+type StageRules struct {
+	Requires []string `json:"requires,omitempty"`
+	Unread   []string `json:"unread,omitempty"`
+}
+
+// GateReaders read GitHub for the gates: GitHub.PRChecks and
+// GitHub.StageRules in the app, stubs in tests. A nil reader leaves its
+// gates unchecked.
+type GateReaders struct {
+	Checks func(ctx context.Context, numbers []int) map[int]PRChecks
+	Rules  func(ctx context.Context, branch, environment string) StageRules
+}
+
+// gateChecksLimit bounds how many PRs get their checks read per refresh.
+const gateChecksLimit = 50
+
+var (
+	checkFailed = map[string]bool{"FAILURE": true, "ERROR": true, "CANCELLED": true, "TIMED_OUT": true, "ACTION_REQUIRED": true, "STARTUP_FAILURE": true}
+	checkPassed = map[string]bool{"SUCCESS": true, "NEUTRAL": true, "SKIPPED": true}
+)
+
+// AddGates sets, for each PR that is not in the last stage, its next stage
+// and its gates toward it (v3.1 Corte 2 REQ-003). linked holds the tasks
+// each PR names, with their evidence. Rules are read once per stage.
+func AddGates(ctx context.Context, p *Pipeline, env Environments, linked map[int][]TraceTask, r GateReaders) {
+	index := map[string]int{}
+	for i, s := range env.Stages {
+		index[s.Name] = i
+	}
+	var numbers []int
+	for i := range p.PullRequests {
+		pr := &p.PullRequests[i]
+		next := 0
+		if pr.Current != "" {
+			next = index[pr.Current] + 1
+		}
+		if next >= len(env.Stages) {
+			continue
+		}
+		pr.Next = env.Stages[next].Name
+		if len(numbers) < gateChecksLimit {
+			numbers = append(numbers, pr.Number)
+		}
+	}
+	checks := map[int]PRChecks{}
+	if r.Checks != nil && len(numbers) > 0 {
+		checks = r.Checks(ctx, numbers)
+	}
+	asked := map[int]bool{}
+	for _, n := range numbers {
+		asked[n] = true
+	}
+	rules := map[string]Gate{}
+	for i := range p.PullRequests {
+		pr := &p.PullRequests[i]
+		if pr.Next == "" {
+			continue
+		}
+		ci := Gate{Kind: GateCI, Source: "github", Status: GateUnchecked, Cause: "GitHub no devolvió los checks de este PR"}
+		if !asked[pr.Number] {
+			ci.Cause = fmt.Sprintf("se leen los checks de los %d PRs más recientes que pueden avanzar", gateChecksLimit)
+		} else if c, ok := checks[pr.Number]; ok {
+			ci = ciGate(c)
+		}
+		rg, ok := rules[pr.Next]
+		if !ok {
+			rg = rulesGate(ctx, env.Stages[index[pr.Next]], r.Rules)
+			rules[pr.Next] = rg
+		}
+		pr.Gates = []Gate{ci, evidenceGate(linked[pr.Number]), rg}
+	}
+}
+
+func ciGate(c PRChecks) Gate {
+	g := Gate{Kind: GateCI, Source: "github", Status: GateUnchecked}
+	switch {
+	case c.Cause != "":
+		g.Cause = c.Cause
+		return g
+	case len(c.Checks) == 0:
+		g.Cause = "el PR no tiene checks"
+		return g
+	}
+	failed, pending := map[string]bool{}, map[string]bool{}
+	for _, ch := range c.Checks {
+		switch {
+		case checkFailed[ch.State]:
+			failed[ch.Name] = true
+		case !checkPassed[ch.State]:
+			pending[ch.Name] = true
+		}
+	}
+	g.Status = GateMet
+	for _, name := range slices.Sorted(maps.Keys(failed)) {
+		g.Details = append(g.Details, "falló: "+name)
+	}
+	for _, name := range slices.Sorted(maps.Keys(pending)) {
+		if !failed[name] {
+			g.Details = append(g.Details, "sin terminar: "+name)
+		}
+	}
+	switch {
+	case len(failed) > 0:
+		g.Status = GateFailed
+	case len(pending) > 0:
+		g.Status = GatePending
+	}
+	return g
+}
+
+// evidenceGate combines the evidence of a PR's tasks: the worst state wins,
+// and it is met only when every task is current.
+func evidenceGate(tasks []TraceTask) Gate {
+	g := Gate{Kind: GateEvidence, Source: "tablero", Status: GateMet}
+	if len(tasks) == 0 {
+		g.Status, g.Cause = GateUnchecked, "el PR no nombra tareas en su sección ## Trazabilidad"
+		return g
+	}
+	worst := map[string]int{EvidenceCurrent: 0, EvidenceNone: 1, EvidenceUnchecked: 2, EvidenceStale: 3}
+	rank := 0
+	for _, t := range tasks {
+		s := t.Evidence.Status
+		if s != EvidenceCurrent {
+			g.Details = append(g.Details, t.ID+": "+s)
+		}
+		if w, ok := worst[s]; !ok {
+			rank = max(rank, 2)
+		} else {
+			rank = max(rank, w)
+		}
+	}
+	switch rank {
+	case 1:
+		g.Status = GatePending
+	case 2:
+		g.Status, g.Cause = GateUnchecked, "alguna tarea tiene la evidencia sin comprobar"
+	case 3:
+		g.Status = GateFailed
+	}
+	return g
+}
+
+// rulesGate reads what GitHub requires to enter stage s. Rules apply to the
+// promotion, so they are pending until there are none; anything unread
+// leaves the gate unchecked.
+func rulesGate(ctx context.Context, s Stage, read func(context.Context, string, string) StageRules) Gate {
+	g := Gate{Kind: GateRules, Source: "github", Status: GateUnchecked}
+	switch {
+	case s.Signal == "tag":
+		g.Cause = fmt.Sprintf("la etapa «%s» se sigue por tag: no hay rama ni Environment cuyas reglas leer", s.Name)
+		return g
+	case read == nil:
+		g.Cause = "no se pudo consultar GitHub"
+		return g
+	}
+	rules := read(ctx, s.Branch, s.Deployment)
+	g.Details = rules.Requires
+	switch {
+	case len(rules.Unread) > 0:
+		g.Cause = strings.Join(rules.Unread, "; ")
+	case len(rules.Requires) > 0:
+		g.Status, g.Cause = GatePending, fmt.Sprintf("GitHub lo va a exigir al promover a «%s»", s.Name)
+	default:
+		g.Status = GateMet
+	}
+	return g
 }
