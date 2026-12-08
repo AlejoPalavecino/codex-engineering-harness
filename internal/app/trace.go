@@ -204,9 +204,10 @@ type TraceGraph struct {
 }
 
 // traceCheckers bounds how many validator processes BuildTrace runs at once.
-// Checking the boards one after another took about 5 s with 30 boards; the
-// spec asks for the whole graph in under 2 s.
-const traceCheckers = 4
+// Each check is mostly Python starting up. With 50 boards and 500 documents
+// (the size the v3.1 spec sets for under 2 s), 4 at a time took 2.1-2.4 s and
+// 8 took 1.7-1.9 s on a 20-thread machine.
+const traceCheckers = 8
 
 // checkBoards runs the validator once per readable board, a few at a time.
 // The result is indexed like boards; without a validator every entry is nil.

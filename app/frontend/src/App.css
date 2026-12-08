@@ -328,8 +328,9 @@ button:disabled { opacity: 0.5; cursor: not-allowed; }
 .trace-tree ul { margin-left: 0.75rem; padding-left: 0.9rem; border-left: 1px solid var(--line); }
 .trace-row { display: flex; align-items: baseline; gap: 0.5rem; flex-wrap: wrap; padding: 0.3rem 0.5rem; border-radius: 4px; cursor: pointer; }
 .trace-row:hover { background: var(--surface-2); }
-.trace-item:focus-visible { outline: none; }
-.trace-item:focus-visible > .trace-row { outline: 2px solid var(--phosphor); outline-offset: -2px; }
+/* :focus, not :focus-visible: a gap clicked with the mouse moves focus by code and must show where it went. */
+.trace-item:focus { outline: none; }
+.trace-item:focus > .trace-row { outline: 2px solid var(--phosphor); outline-offset: -2px; }
 .trace-row .chevron { cursor: pointer; flex: none; }
 .trace-row .state { margin-left: 0; }
 .trace-label { font-family: var(--mono); font-size: 0.88rem; }
@@ -340,3 +341,9 @@ button:disabled { opacity: 0.5; cursor: not-allowed; }
 .state-merged { color: var(--phosphor); border-color: var(--phosphor); }
 .state-open { color: var(--beige); border-color: var(--beige); }
 .state-closed { text-decoration: line-through; }
+.trace-gaps { background: var(--surface); border: 1px solid var(--line); border-left: 3px solid var(--amber); border-radius: var(--radius); padding: 0.75rem 1rem; }
+.trace-gaps h2 { margin: 0 0 0.5rem; font-family: var(--mono); font-size: 0.95rem; color: var(--amber); }
+.trace-gaps summary { cursor: pointer; font-family: var(--mono); font-size: 0.85rem; color: var(--beige); }
+.trace-gaps ul { list-style: none; margin: 0.25rem 0 0.5rem; padding: 0 0 0 0.9rem; max-height: 14rem; overflow: auto; }
+.gap-item { border: none; padding: 0.15rem 0.4rem; text-align: left; color: var(--text); font-size: 0.85rem; }
+.gap-item:hover { color: var(--phosphor); background: transparent; }
