@@ -110,14 +110,14 @@
 - **Blocker:** none
 
 ### TASK-007 — Recorrer el pipeline en la pestaña Entornos
-- **State:** PLANNED
+- **State:** IN_PROGRESS
 - **Depends on:** TASK-003, TASK-004, TASK-005, TASK-006
 - **Owner:** chuli_worker
 - **Requirements:** REQ-007
 - **Risk:** standard
 - **Verification:** {"ui":{"kind":"test","target":"app/frontend/src/environments.test.tsx (columnas, tarjetas, puertas, huecos, filtro, niveles, copiar y teclado)"},"trace-stage":{"kind":"test","target":"app/frontend/src/trace.test.tsx (etapa de PR, tarea e historia)"},"services":{"kind":"test","target":"app/services_test.go (EnvironmentsService en el inventario)"},"app-run":{"kind":"review","target":"recorrido de la app real con checklist por requisito sobre un fixture local"}}
 - **Acceptance:** La pestaña muestra cada etapa con sus PRs, puertas y huecos, navegable con teclado y con estados que no dependen solo del color; la Trazabilidad muestra la etapa; sin gh las etapas quedan sin comprobar con la causa de la pestaña GitHub.
-- **Scope:** ["app/services.go", "app/services_test.go", "app/main.go", "app/frontend/src/Environments.tsx", "app/frontend/src/environments.test.tsx", "app/frontend/src/Trace.tsx", "app/frontend/src/trace.test.tsx", "app/frontend/src/api.ts", "app/frontend/src/App.css", "app/frontend/src/main.tsx"]
+- **Scope:** ["internal/app/envview.go", "internal/app/envview_test.go", "internal/app/watch.go", "internal/app/watch_test.go", "app/services.go", "app/services_test.go", "app/main.go", "app/frontend/src/Environments.tsx", "app/frontend/src/environments.test.tsx", "app/frontend/src/Trace.tsx", "app/frontend/src/trace.test.tsx", "app/frontend/src/api.ts", "app/frontend/src/App.css", "app/frontend/src/main.tsx"]
 - **Evidence:** none
 - **Blocker:** none
 

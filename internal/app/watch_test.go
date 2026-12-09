@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"sort"
 	"sync"
 	"testing"
@@ -173,4 +174,27 @@ func TestWatchRejectsMissingFolder(t *testing.T) {
 	if _, err := WatchDocs(context.Background(), filepath.Join(t.TempDir(), "nope"), func([]string) {}); err == nil {
 		t.Fatal("expected error for a missing folder")
 	}
+}
+
+// v3.1 Corte 2 REQ-007: the environments file is reported like a document,
+// also when its folder is created after the watch starts; other files in
+// that folder are not.
+func TestWatchReportsTheEnvironmentsFile(t *testing.T) {
+	root := t.TempDir()
+	writeFile(t, root, "README.md", "# uno\n")
+	log := startWatch(t, root)
+
+	if err := os.MkdirAll(filepath.Join(root, ".chuli"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(200 * time.Millisecond)
+	writeFile(t, root, ".chuli/notas.json", "{}\n")
+	writeFile(t, root, environmentsFile, "{}\n")
+	if got := log.waitFor(t, environmentsFile); slices.Contains(got, ".chuli/notas.json") {
+		t.Errorf("cambios = %v", got)
+	}
+	writeFile(t, root, environmentsFile, `{"version": 1}`+"\n")
+	log.waitFor(t, environmentsFile)
+	writeFile(t, root, ".chuli/notas.json", "{\"a\": 1}\n")
+	log.quiet(t, time.Second)
 }

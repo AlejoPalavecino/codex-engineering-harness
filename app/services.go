@@ -240,6 +240,36 @@ func (s *TraceService) PullRequests(ctx context.Context, projectID string) (chul
 	return chuliapp.TracePullRequests(ctx, root, chuliapp.GitHub{})
 }
 
+// EnvironmentsService shows where each change stands across the project's
+// stages, or the project's level when it has no environments file (v3.1
+// Corte 2). Both calls only read. Bound name prefix:
+// "main.EnvironmentsService".
+type EnvironmentsService struct {
+	docs *DocsService
+}
+
+// Pipeline places the project's PRs in the stages of its environments file,
+// with their gates toward the next stage and the file's differences with
+// GitHub. The validator is located on every call, like TraceService.Graph.
+func (s *EnvironmentsService) Pipeline(ctx context.Context, projectID string) (chuliapp.EnvironmentsView, error) {
+	root, err := s.docs.root(projectID)
+	if err != nil {
+		return chuliapp.EnvironmentsView{}, err
+	}
+	v := chuliapp.LocateValidator(chuliapp.DefaultProfiles(), exec.LookPath)
+	return chuliapp.BuildEnvironmentsView(ctx, root, chuliapp.GitHub{}, &v)
+}
+
+// Levels places the project on the guided levels and proposes the next
+// step. Proposals are text to copy; nothing is applied.
+func (s *EnvironmentsService) Levels(ctx context.Context, projectID string) (chuliapp.ProjectLevels, error) {
+	root, err := s.docs.root(projectID)
+	if err != nil {
+		return chuliapp.ProjectLevels{}, err
+	}
+	return chuliapp.BuildLevels(ctx, root, chuliapp.GitHub{}), nil
+}
+
 // ProfileService manages the Chuli profile of each client with the same
 // Manager functions and steps as the CLI. Bound name prefix:
 // "main.ProfileService".

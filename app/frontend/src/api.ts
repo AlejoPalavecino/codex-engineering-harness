@@ -289,6 +289,179 @@ export const traceApi: TraceApi = {
   onChanged: docsApi.onChanged,
 };
 
+/** The environments file as read (v3.1 Corte 2 REQ-001). */
+export interface Stage {
+  name: string;
+  signal: "branch" | "tag" | "deployment";
+  branch?: string;
+  tag?: string;
+  deployment?: string;
+}
+
+export interface EnvironmentsFile {
+  path: string;
+  found: boolean;
+  stages: Stage[];
+  problems: TraceProblem[];
+}
+
+/** The commit that represents a stage, or why it could not be compared. */
+export interface StageHead {
+  name: string;
+  signal: string;
+  ref: string;
+  commit?: string;
+  checked: boolean;
+  cause?: string;
+  hint?: string;
+}
+
+export type GateStatus = "met" | "pending" | "failed" | "unchecked";
+
+/** What a PR needs to reach its next stage (REQ-003). */
+export interface Gate {
+  kind: "ci" | "evidence" | "rules";
+  source: "github" | "tablero";
+  status: GateStatus;
+  details: string[];
+  cause?: string;
+}
+
+export interface HotfixLine {
+  stage: string;
+  reason: string;
+}
+
+export interface PipelinePR {
+  number: number;
+  title: string;
+  url: string;
+  mergedAt: string;
+  mergeCommit: string;
+  base: string;
+  stages: { stage: string; status: "present" | "absent" | "unchecked" }[];
+  current: string;
+  named: string[];
+  hotfix?: HotfixLine;
+  next?: string;
+  gates: Gate[];
+}
+
+export interface PipelineGap {
+  kind: string;
+  pr: number;
+  stage: string;
+  /** The back-merge task that Copiar puts on the clipboard. */
+  task: string;
+}
+
+/** A difference between the environments file and the remote (REQ-005). */
+export interface PipelineDrift {
+  kind: string;
+  level: "problem" | "warning";
+  stage: string;
+  ref: string;
+  cause: string;
+  hint: string;
+}
+
+export interface Pipeline {
+  stages: StageHead[];
+  pullRequests: PipelinePR[];
+  gaps: PipelineGap[];
+  problems: TraceProblem[];
+  drift: PipelineDrift[];
+}
+
+export interface EnvironmentsView {
+  file: EnvironmentsFile;
+  pipeline: Pipeline | null;
+  repo: string;
+  read: number;
+  limit: number;
+  /** Task IDs each PR names, keyed by PR number. */
+  linked: Record<number, string[]>;
+  tasks: TraceTask[];
+  problem: GitHubProblem | null;
+}
+
+/** One step of the guided levels (REQ-006). */
+export interface LevelStep {
+  level: number;
+  title: string;
+  status: "met" | "missing" | "unchecked";
+  cause?: string;
+}
+
+export interface Proposal {
+  from: number;
+  to: number;
+  gain: string;
+  files: { path: string; content: string }[];
+  command?: string;
+  notes: string[];
+}
+
+export interface ProjectLevels {
+  level: number;
+  atLeast: boolean;
+  cause?: string;
+  steps: LevelStep[];
+  next: Proposal | null;
+}
+
+export interface EnvironmentsApi {
+  pipeline(projectId: string): Promise<EnvironmentsView>;
+  levels(projectId: string): Promise<ProjectLevels>;
+  openExternal(url: string): Promise<void>;
+  /** Same observer as DocsApi: it also reports the environments file. */
+  watch?(projectId: string): Promise<void>;
+  onChanged?(cb: (e: DocsChanged) => void): () => void;
+}
+
+export function normalizeEnvironments(v: EnvironmentsView): EnvironmentsView {
+  const p = v.pipeline;
+  return {
+    ...v,
+    file: { ...v.file, stages: v.file.stages ?? [], problems: v.file.problems ?? [] },
+    pipeline: p
+      ? {
+          stages: p.stages ?? [],
+          pullRequests: (p.pullRequests ?? []).map((pr) => ({
+            ...pr,
+            stages: pr.stages ?? [],
+            named: pr.named ?? [],
+            gates: (pr.gates ?? []).map((g) => ({ ...g, details: g.details ?? [] })),
+          })),
+          gaps: p.gaps ?? [],
+          problems: p.problems ?? [],
+          drift: p.drift ?? [],
+        }
+      : null,
+    linked: v.linked ?? {},
+    tasks: (v.tasks ?? []).map((t) => ({ ...t, requirements: t.requirements ?? [] })),
+    problem: v.problem ?? null,
+  };
+}
+
+export function normalizeLevels(l: ProjectLevels): ProjectLevels {
+  return {
+    ...l,
+    steps: l.steps ?? [],
+    next: l.next ? { ...l.next, files: l.next.files ?? [], notes: l.next.notes ?? [] } : null,
+  };
+}
+
+const environmentsService = "main.EnvironmentsService";
+
+export const environmentsApi: EnvironmentsApi = {
+  pipeline: async (projectId) => normalizeEnvironments(await Call.ByName(`${environmentsService}.Pipeline`, projectId)),
+  levels: async (projectId) => normalizeLevels(await Call.ByName(`${environmentsService}.Levels`, projectId)),
+  openExternal: (url) => Call.ByName(`${docsService}.OpenExternal`, url),
+  watch: docsApi.watch,
+  onChanged: docsApi.onChanged,
+};
+
 export interface ProfilePreset {
   id: string;
   name: string;

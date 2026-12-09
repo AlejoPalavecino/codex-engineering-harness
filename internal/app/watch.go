@@ -154,8 +154,8 @@ func (w *docsWatcher) handle(ev fsnotify.Event) bool {
 			// (files can land before the watch is in place).
 			_ = w.addTree(ev.Name)
 			_ = filepath.WalkDir(ev.Name, func(p string, d fs.DirEntry, err error) error {
-				if err == nil && !d.IsDir() && isMarkdown(p) {
-					if r, err := filepath.Rel(w.root, p); err == nil {
+				if err == nil && !d.IsDir() {
+					if r, err := filepath.Rel(w.root, p); err == nil && watchedFile(filepath.ToSlash(r)) {
 						w.pending[filepath.ToSlash(r)] = true
 					}
 				}
@@ -167,7 +167,7 @@ func (w *docsWatcher) handle(ev fsnotify.Event) bool {
 	if ev.Has(fsnotify.Remove) || ev.Has(fsnotify.Rename) {
 		delete(w.watched, ev.Name) // harmless if it was a file
 	}
-	if !isMarkdown(rel) {
+	if !watchedFile(rel) {
 		return false
 	}
 	if ev.Op == fsnotify.Chmod {
@@ -188,6 +188,12 @@ func (w *docsWatcher) flush() {
 	sort.Strings(paths)
 	w.pending = map[string]bool{}
 	w.onChange(paths)
+}
+
+// watchedFile reports the files whose changes are emitted: documents and
+// the environments file (v3.1 Corte 2 REQ-007).
+func watchedFile(rel string) bool {
+	return isMarkdown(rel) || rel == environmentsFile
 }
 
 func isMarkdown(p string) bool {
