@@ -70,12 +70,36 @@ type PipelineGap struct {
 // declares.
 const GapHotfixBackMerge = "hotfix-sin-back-merge"
 
+// PipelineDrift is a difference between the environments file and the
+// remote (v3.1 Corte 2 REQ-005). The file wins: the app shows the
+// difference and corrects nothing. Hint says what to review.
+type PipelineDrift struct {
+	Kind  string `json:"kind"`
+	Level string `json:"level"`
+	Stage string `json:"stage"`
+	Ref   string `json:"ref"`
+	Cause string `json:"cause"`
+	Hint  string `json:"hint"`
+}
+
+// Drift kinds and levels.
+const (
+	DriftBranchMissing      = "rama-inexistente"
+	DriftEnvironmentMissing = "environment-inexistente"
+	DriftTagUnmatched       = "tag-sin-coincidencias"
+	DriftBranchUnguarded    = "rama-sin-reglas"
+
+	DriftProblem = "problem"
+	DriftWarning = "warning"
+)
+
 // Pipeline is where every merged PR stands across the project's stages.
 type Pipeline struct {
-	Stages       []StageHead    `json:"stages"`
-	PullRequests []PipelinePR   `json:"pullRequests"`
-	Gaps         []PipelineGap  `json:"gaps"`
-	Problems     []TraceProblem `json:"problems"`
+	Stages       []StageHead     `json:"stages"`
+	PullRequests []PipelinePR    `json:"pullRequests"`
+	Gaps         []PipelineGap   `json:"gaps"`
+	Problems     []TraceProblem  `json:"problems"`
+	Drift        []PipelineDrift `json:"drift"`
 }
 
 // DeploymentLookup resolves the commit of each GitHub Environment; it is
@@ -89,7 +113,7 @@ const fetchHint = "Traé los cambios del remoto con git fetch origin y actualiz�
 // stages; it never fetches. A stage it cannot compare stays unchecked, and
 // every PR is unchecked there: presence is never guessed.
 func BuildPipeline(ctx context.Context, root string, env Environments, prs []GitHubPR, deploy DeploymentLookup) Pipeline {
-	p := Pipeline{Stages: make([]StageHead, len(env.Stages)), PullRequests: []PipelinePR{}, Gaps: []PipelineGap{}, Problems: []TraceProblem{}}
+	p := Pipeline{Stages: make([]StageHead, len(env.Stages)), PullRequests: []PipelinePR{}, Gaps: []PipelineGap{}, Problems: []TraceProblem{}, Drift: []PipelineDrift{}}
 	for i, s := range env.Stages {
 		ref := s.Branch
 		switch s.Signal {
@@ -115,6 +139,7 @@ func BuildPipeline(ctx context.Context, root string, env Environments, prs []Git
 		uncheckAll("no se pudo leer el remoto origin",
 			"Revisá que el proyecto tenga un remoto origin accesible (git ls-remote origin) y actualizá.")
 	default:
+		p.Drift = remoteDrift(env, branches, tags)
 		resolveHeads(ctx, root, p.Stages, branches, tags, deploy)
 		for i := range p.Stages {
 			if !p.Stages[i].Checked {
@@ -131,6 +156,77 @@ func BuildPipeline(ctx context.Context, root string, env Environments, prs []Git
 	p.PullRequests = placePRs(p.Stages, reach, prs)
 	p.Gaps, p.Problems = hotfixes(p.Stages, p.PullRequests, prs)
 	return p
+}
+
+func branchMissing(stage, branch, where string) PipelineDrift {
+	return PipelineDrift{Kind: DriftBranchMissing, Level: DriftProblem, Stage: stage, Ref: branch,
+		Cause: fmt.Sprintf("la rama «%s» de la etapa «%s» no existe en %s", branch, stage, where),
+		Hint:  "Corregí el nombre en " + environmentsFile + " o creá la rama. La app no cambia ninguno de los dos."}
+}
+
+// remoteDrift lists the branches and tag patterns of the file that the
+// remote, as ls-remote read it, does not have.
+func remoteDrift(env Environments, branches, tags map[string]string) []PipelineDrift {
+	out := []PipelineDrift{}
+	for _, s := range env.Stages {
+		if _, ok := branches[s.Branch]; s.Branch != "" && !ok {
+			out = append(out, branchMissing(s.Name, s.Branch, "el remoto origin"))
+		}
+		if s.Signal != "tag" {
+			continue
+		}
+		matched := false
+		for name := range tags {
+			if ok, _ := path.Match(s.Tag, name); ok {
+				matched = true
+				break
+			}
+		}
+		if !matched {
+			out = append(out, PipelineDrift{Kind: DriftTagUnmatched, Level: DriftProblem, Stage: s.Name, Ref: s.Tag,
+				Cause: fmt.Sprintf("ningún tag del remoto coincide con «%s» de la etapa «%s»", s.Tag, s.Name),
+				Hint:  "Corregí el patrón en " + environmentsFile + " o creá el primer tag de la etapa. La app no cambia ninguno de los dos."})
+		}
+	}
+	return out
+}
+
+// AddDrift adds what GitHub says differs from the file (REQ-005): a missing
+// branch or Environment is a problem and a branch with neither protection
+// nor rulesets is a warning. Rules that could not be read add nothing:
+// a difference is never guessed. Drift ends up in stage order.
+func AddDrift(ctx context.Context, p *Pipeline, env Environments, rules func(ctx context.Context, branch, environment string) StageRules) {
+	if rules == nil {
+		return
+	}
+	has := map[[2]string]bool{}
+	for _, d := range p.Drift {
+		has[[2]string{d.Kind, d.Stage}] = true
+	}
+	for _, s := range env.Stages {
+		if s.Branch == "" && s.Deployment == "" {
+			continue
+		}
+		r := rules(ctx, s.Branch, s.Deployment)
+		if r.BranchMissing && !has[[2]string{DriftBranchMissing, s.Name}] {
+			p.Drift = append(p.Drift, branchMissing(s.Name, s.Branch, "GitHub"))
+		}
+		if r.EnvironmentMissing {
+			p.Drift = append(p.Drift, PipelineDrift{Kind: DriftEnvironmentMissing, Level: DriftProblem, Stage: s.Name, Ref: s.Deployment,
+				Cause: fmt.Sprintf("el Environment «%s» de la etapa «%s» no existe en GitHub", s.Deployment, s.Name),
+				Hint:  "Corregí el nombre en " + environmentsFile + " o crealo en Settings → Environments del repositorio. La app no cambia ninguno de los dos."})
+		}
+		if r.Unguarded {
+			p.Drift = append(p.Drift, PipelineDrift{Kind: DriftBranchUnguarded, Level: DriftWarning, Stage: s.Name, Ref: s.Branch,
+				Cause: fmt.Sprintf("la rama «%s» de la etapa «%s» no tiene protección ni rulesets: se puede empujar sin pasar por un PR", s.Branch, s.Name),
+				Hint:  "Si la etapa lo necesita, agregá un ruleset que exija PR y los checks del CI. Es un aviso: el pipeline funciona igual."})
+		}
+	}
+	order := map[string]int{}
+	for i, s := range env.Stages {
+		order[s.Name] = i
+	}
+	slices.SortStableFunc(p.Drift, func(a, b PipelineDrift) int { return order[a.Stage] - order[b.Stage] })
 }
 
 // resolveHeads sets the commit of each stage and checks it is in the clone.
@@ -440,10 +536,31 @@ type PRChecks struct {
 }
 
 // StageRules is what GitHub requires to enter a stage, and the causes of
-// whatever could not be read.
+// whatever could not be read. BranchMissing and EnvironmentMissing mean
+// GitHub answered 404 for them; Unguarded means it answered that the branch
+// has neither classic protection nor rulesets (REQ-005). None is ever set
+// from a failed read.
 type StageRules struct {
-	Requires []string `json:"requires,omitempty"`
-	Unread   []string `json:"unread,omitempty"`
+	Requires           []string `json:"requires,omitempty"`
+	Unread             []string `json:"unread,omitempty"`
+	BranchMissing      bool     `json:"branchMissing,omitempty"`
+	EnvironmentMissing bool     `json:"environmentMissing,omitempty"`
+	Unguarded          bool     `json:"unguarded,omitempty"`
+}
+
+// MemoRules reads the rules of each branch and Environment pair once, so
+// AddDrift and AddGates share them within a refresh.
+func MemoRules(read func(ctx context.Context, branch, environment string) StageRules) func(context.Context, string, string) StageRules {
+	seen := map[[2]string]StageRules{}
+	return func(ctx context.Context, branch, environment string) StageRules {
+		key := [2]string{branch, environment}
+		if r, ok := seen[key]; ok {
+			return r
+		}
+		r := read(ctx, branch, environment)
+		seen[key] = r
+		return r
+	}
 }
 
 // GateReaders read GitHub for the gates: GitHub.PRChecks and

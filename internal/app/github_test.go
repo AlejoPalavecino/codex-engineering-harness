@@ -109,6 +109,10 @@ func fakeGh(mode string, args []string) int {
 			"api repos/acme/demo/branches/lock/protection/required_pull_request_reviews": map[string]any{"required_approving_review_count": 1},
 			"api repos/acme/demo/branches/main":                                          map[string]any{"protected": false, "protection": map[string]any{"required_status_checks": map[string]any{"contexts": []string{}}}},
 			"api repos/acme/demo/rules/branches/main":                                    []any{},
+			"api repos/acme/demo/branches/guard":                                         map[string]any{"protected": false},
+			"api repos/acme/demo/rules/branches/guard":                                   []map[string]any{{"type": "deletion"}},
+			"api repos/acme/demo/branches/bare":                                          map[string]any{"protected": true, "protection": map[string]any{"required_status_checks": map[string]any{"contexts": []string{}}}},
+			"api repos/acme/demo/rules/branches/bare":                                    []any{},
 			"api repos/acme/demo/environments/production": map[string]any{"name": "production", "protection_rules": []map[string]any{
 				{"type": "required_reviewers", "reviewers": []map[string]any{{"type": "User", "reviewer": map[string]any{"login": "ana"}}, {"type": "Team", "reviewer": map[string]any{"slug": "ops", "name": "Ops"}}}},
 				{"type": "wait_timer", "wait_timer": 30}, {"type": "branch_policy"}}},
@@ -117,6 +121,8 @@ func fakeGh(mode string, args []string) int {
 			"api repos/acme/demo/branches/release/v2/protection/required_pull_request_reviews": "gh: Must have admin rights to Repository. (HTTP 403)",
 			"api repos/acme/demo/branches/nope":                                                "gh: Branch not found (HTTP 404)",
 			"api repos/acme/demo/environments/qa%20y%20m%C3%A1s":                               "gh: Not Found (HTTP 404)",
+			"api repos/acme/demo/branches/bare/protection/required_pull_request_reviews":       "gh: Pull request reviews not enabled. (HTTP 404)",
+			"api repos/acme/demo/environments/secreto":                                         "gh: Resource not accessible by integration (HTTP 403)",
 		}
 		key := strings.Join(args, " ")
 		if msg, ok := failures[key]; ok {
@@ -455,10 +461,15 @@ func TestGitHubStageRules(t *testing.T) {
 		{"release/v2", "", StageRules{Requires: []string{"check «go»", "check «app»", "2 revisiones aprobadas"},
 			Unread: []string{"la protección clásica de «release/v2» solo deja leer sus revisiones requeridas a un administrador"}}},
 		{"lock", "", StageRules{Requires: []string{"1 revisión aprobada"}}},
-		{"main", "production", StageRules{Requires: []string{"revisores del Environment «production»: ana, ops", "espera de 30 min"}}},
-		{"main", "", StageRules{}},
-		{"nope", "", StageRules{Unread: []string{"no se pudieron leer las reglas de la rama «nope»: gh: Branch not found (HTTP 404)"}}},
-		{"", "qa y más", StageRules{Unread: []string{"no se pudo leer el Environment «qa y más»: gh: Not Found (HTTP 404)"}}},
+		{"main", "production", StageRules{Requires: []string{"revisores del Environment «production»: ana, ops", "espera de 30 min"}, Unguarded: true}},
+		{"main", "", StageRules{Unguarded: true}},
+		// A ruleset or a protection that requires nothing still guards the branch.
+		{"guard", "", StageRules{}},
+		{"bare", "", StageRules{}},
+		// Only a 404 means missing; a 404 branch is not also unguarded.
+		{"nope", "", StageRules{BranchMissing: true, Unread: []string{"la rama «nope» no existe en GitHub"}}},
+		{"", "qa y más", StageRules{EnvironmentMissing: true, Unread: []string{"el Environment «qa y más» no existe en GitHub"}}},
+		{"", "secreto", StageRules{Unread: []string{"no se pudo leer el Environment «secreto»: gh: Resource not accessible by integration (HTTP 403)"}}},
 	}
 	for _, c := range cases {
 		if got := g.StageRules(context.Background(), root, c.branch, c.env); !reflect.DeepEqual(got, c.want) {
@@ -466,7 +477,7 @@ func TestGitHubStageRules(t *testing.T) {
 		}
 	}
 	installFakeGh(t, "auth")
-	if got := g.StageRules(context.Background(), root, "main", "production"); len(got.Requires) != 0 || len(got.Unread) != 2 || !strings.Contains(got.Unread[0], "«main»: GitHub CLI no tiene una sesión") || !strings.Contains(got.Unread[1], "«production»: GitHub CLI no tiene una sesión") {
+	if got := g.StageRules(context.Background(), root, "main", "production"); len(got.Requires) != 0 || got.Unguarded || got.BranchMissing || got.EnvironmentMissing || len(got.Unread) != 2 || !strings.Contains(got.Unread[0], "«main»: GitHub CLI no tiene una sesión") || !strings.Contains(got.Unread[1], "«production»: GitHub CLI no tiene una sesión") {
 		t.Errorf("sin sesión: %+v", got)
 	}
 }
