@@ -43,6 +43,10 @@ var serviceInventory = map[string]map[string]string{
 		"Graph":        "lee documentos y tableros, y corre taskboard.py check --current del perfil; solo lectura",
 		"PullRequests": "gh pr list --state all en el proyecto; solo lectura",
 	},
+	"EnvironmentsService": {
+		"Pipeline": "lee .chuli/environments.json, tableros y documentos; git ls-remote, cat-file y rev-list; gh pr list y gh api de solo lectura; solo lectura",
+		"Levels":   "lee .github/workflows, manifiestos y .chuli/environments.json; git ls-remote; gh de solo lectura; no aplica propuestas",
+	},
 	"ProfileService": {
 		"Clients":         "lee el estado del perfil del usuario",
 		"Doctor":          "verificador de solo lectura del perfil",
@@ -54,7 +58,7 @@ var serviceInventory = map[string]map[string]string{
 }
 
 func TestServicesExposeNoProjectWrites(t *testing.T) {
-	services := []any{&ProjectsService{}, &DocsService{}, &TaskboardsService{}, &GitHubService{}, &TraceService{}, &ProfileService{}}
+	services := []any{&ProjectsService{}, &DocsService{}, &TaskboardsService{}, &GitHubService{}, &TraceService{}, &EnvironmentsService{}, &ProfileService{}}
 	seen := map[string]bool{}
 	for _, svc := range services {
 		typ := reflect.TypeOf(svc)

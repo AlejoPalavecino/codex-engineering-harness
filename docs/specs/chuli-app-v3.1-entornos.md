@@ -129,6 +129,12 @@ Manda el archivo; la app no corrige nada. Cada diferencia se muestra como proble
   - Los datos remotos se refrescan con «Actualizar», como la pestaña GitHub.
   - Sin `gh`, sin sesión o sin remoto, las etapas quedan «sin comprobar» con la misma causa y solución que la pestaña GitHub (v3.0 REQ-008).
 - **Accesibilidad:** las columnas y las tarjetas se recorren con teclado, y los estados no dependen solo del color.
+- **Decisiones acordadas el 2026-12-09:**
+  - Las etapas se muestran como columnas en orden de promoción, con scroll horizontal si no entran. La cabecera de cada columna dice el commit de la etapa, o «sin comprobar» con su causa.
+  - Una primera columna «Sin etapa» junta los PRs mergeados que no llegaron a ninguna etapa, con sus puertas hacia la primera. Nada desaparece en silencio.
+  - Una tarjeta cerrada muestra número, título, tareas y el estado de las tres puertas, con ícono y palabra. Al activarla con clic o Enter se expande en el lugar: muestra el detalle de cada puerta, la presencia en cada etapa y «Abrir en GitHub».
+  - Teclado: ←/→ cambian de columna, ↑/↓ cambian de tarjeta y Enter expande o pliega.
+  - Va en tres PRs encadenados: el servicio, la pestaña del pipeline, y los niveles con la etapa en Trazabilidad. TASK-007 cierra con el último.
 
 ### REQ-008 · Sin escrituras en el proyecto
 
