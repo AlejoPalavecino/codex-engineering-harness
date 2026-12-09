@@ -111,6 +111,11 @@ Manda el archivo; la app no corrige nada. Cada diferencia se muestra como proble
   - **1 → 2:** el comando `gh` que crea el ruleset de la rama por defecto con los checks de ese workflow. La app no lo ejecuta.
   - **2 → 3:** un `.chuli/environments.json` armado con las ramas y los Environments que ya existen.
 - Si un dato no se puede comprobar, por ejemplo las reglas sin acceso, el nivel se muestra como «al menos N» con la causa.
+- **Decisiones acordadas el 2026-12-08:**
+  - Los niveles son una escalera: el nivel es el más alto con todos los anteriores cumplidos. Un archivo de entornos válido sin CI en PRs deja el proyecto en 0.
+  - Los checks del ruleset son los que pasaron en el PR mergeado más reciente que tiene checks, porque son los nombres que GitHub compara. Sin ese PR se usan los jobs del workflow, con un aviso para que se comprueben los nombres.
+  - La propuesta 1 → 2 son dos bloques: un `ruleset.json` que apunta a `~DEFAULT_BRANCH` y `gh api --method POST repos/<owner>/<repo>/rulesets --input ruleset.json`. Funciona igual en PowerShell y en bash, y ningún nombre viaja por la línea de comandos.
+  - La propuesta 2 → 3 arma las etapas con las ramas de nombre conocido, en este orden: `develop`/`dev`/`development` → `qa`/`test`/`testing` → `staging`/`release`/`preprod` → la rama por defecto. Si existe el Environment `production`, la última etapa se sigue por deployment. Con menos de dos etapas detectadas se propone un ejemplo y se dice qué ramas faltan.
 
 ### REQ-007 · Pestaña Entornos y eslabón en Trazabilidad
 
