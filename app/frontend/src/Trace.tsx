@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import {
   errorMessage,
+  type Pipeline,
   type TraceApi,
   type TraceEvidence,
   type TraceGraph,
@@ -56,21 +57,46 @@ function evidenceText(e: TraceEvidence): string {
 /** Documents with problems still show: a missing id or title must not hide the row. */
 const docLabel = (d: TraceItem) => `${d.id || "(sin id)"} ${d.title || d.path}`;
 
-function buildTree(g: TraceGraph, prs: TracePRs | null): Node[] {
+/**
+ * Where a PR, a task or a story stands: the most advanced stage that every one of its
+ * merged PRs is in, as StageOfAll in internal/app/pipeline.go. Null when none of the PRs
+ * is in the pipeline (open, or not read). Stages after it that could not be checked are
+ * named with their cause, so «sin comprobar» never passes for «sin etapa».
+ */
+export function stageText(p: Pipeline, numbers: number[]): string | null {
+  const byNumber = new Map(p.pullRequests.map((pr) => [pr.number, pr]));
+  const known = numbers.flatMap((n) => byNumber.get(n) ?? []);
+  if (known.length === 0) return null;
+  const all = known.length === numbers.length;
+  let best = -1;
+  p.stages.forEach((_, i) => {
+    if (all && known.every((pr) => pr.stages[i]?.status === "present")) best = i;
+  });
+  const unchecked = p.stages.filter(
+    (_, i) => i > best && known.some((pr) => pr.stages[i]?.status === "unchecked") && known.every((pr) => pr.stages[i]?.status !== "absent"),
+  );
+  const cause = unchecked.length ? `${unchecked.map((s) => s.name).join(", ")} sin comprobar: ${unchecked[0].cause ?? ""}` : "";
+  if (best < 0) return unchecked.length ? `etapa sin comprobar: ${unchecked[0].cause ?? ""}` : "sin etapa";
+  return `etapa: ${p.stages[best].name}${cause ? ` · ${cause}` : ""}`;
+}
+
+function buildTree(g: TraceGraph, prs: TracePRs | null, pipeline: Pipeline | null): Node[] {
   const reqs = new Map(g.requirements.map((r) => [r.id, r]));
+  const prsOf = (t: TraceTask) => (prs?.pullRequests ?? []).filter((p) => p.tasks.includes(t.id));
+  const stage = (numbers: number[]) => (pipeline ? stageText(pipeline, numbers) : null) ?? undefined;
   const prNode = (prefix: string, t: TraceTask): Node[] =>
-    (prs?.pullRequests ?? [])
-      .filter((p) => p.tasks.includes(t.id))
-      .map((p) => ({
-        key: `${prefix}/p:${p.number}`,
-        label: `#${p.number} ${p.title}`,
-        chip: p.state,
-        action: { url: p.url },
-        children: [],
-      }));
+    prsOf(t).map((p) => ({
+      key: `${prefix}/p:${p.number}`,
+      label: `#${p.number} ${p.title}`,
+      chip: p.state,
+      detail: stage([p.number]),
+      action: { url: p.url },
+      children: [],
+    }));
   const taskNode = (prefix: string, t: TraceTask): Node => {
     const key = `${prefix}/t:${t.id}`;
-    return { key, label: `${t.id} ${t.title}`, chip: t.state, detail: evidenceText(t.evidence), action: { board: t.path }, children: prNode(key, t) };
+    const detail = [evidenceText(t.evidence), stage(prsOf(t).map((p) => p.number))].filter(Boolean).join(" · ");
+    return { key, label: `${t.id} ${t.title}`, chip: t.state, detail, action: { board: t.path }, children: prNode(key, t) };
   };
   const reqNode = (prefix: string, r: TraceRequirement): Node => {
     const key = `${prefix}/r:${r.id}`;
@@ -83,7 +109,9 @@ function buildTree(g: TraceGraph, prs: TracePRs | null): Node[] {
       const r = reqs.get(id);
       return r ? [reqNode(key, r)] : [];
     });
-    return { key, label: docLabel(s), chip: s.status, action: { doc: s.path }, children };
+    const tasks = g.tasks.filter((t) => t.requirements.some((id) => s.requirements.includes(id)));
+    const numbers = [...new Set(tasks.flatMap((t) => prsOf(t).map((p) => p.number)))];
+    return { key, label: docLabel(s), chip: s.status, detail: stage(numbers), action: { doc: s.path }, children };
   };
   const byBoard = <T extends { board: string }>(prefix: string, items: T[], node: (p: string, it: T) => Node): Node[] =>
     g.boards
@@ -150,6 +178,8 @@ function flatten(nodes: Node[], open: Set<string>, level = 1, parent: string | n
 export function TraceView({ api, projectId, onOpenDoc, onOpenBoard }: Props) {
   const [graph, setGraph] = useState<TraceGraph | null>(null);
   const [prs, setPrs] = useState<TracePRs | null>(null);
+  // Read apart from the PRs and never blocking the tree; without it no stage shows.
+  const [pipeline, setPipeline] = useState<Pipeline | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [open, setOpen] = useState<Set<string> | null>(null);
   const [focus, setFocus] = useState<string | null>(null);
@@ -181,6 +211,14 @@ export function TraceView({ api, projectId, onOpenDoc, onOpenBoard }: Props) {
       });
   }, [api, projectId]);
 
+  const loadPipeline = useCallback(() => {
+    const r = reads.current;
+    api
+      .pipeline?.(projectId)
+      .then((v) => r.alive && setPipeline(v.pipeline))
+      .catch(() => r.alive && setPipeline(null));
+  }, [api, projectId]);
+
   const loadPRs = useCallback(() => {
     const r = reads.current;
     setPrs(null);
@@ -188,7 +226,8 @@ export function TraceView({ api, projectId, onOpenDoc, onOpenBoard }: Props) {
       .pullRequests(projectId)
       .then((p) => r.alive && setPrs(p))
       .catch((err) => r.alive && setPrs({ repo: "", read: 0, limit: 0, pullRequests: [], problems: [], problem: { kind: "error", message: "No se pudieron leer los PRs.", hint: errorMessage(err), detail: "" } }));
-  }, [api, projectId]);
+    loadPipeline();
+  }, [api, projectId, loadPipeline]);
 
   useEffect(() => {
     const r = { alive: true, inFlight: false, pending: false };
@@ -198,14 +237,18 @@ export function TraceView({ api, projectId, onOpenDoc, onOpenBoard }: Props) {
     loadPRs();
     // Documents and boards are markdown: the same observer as Documentos refreshes the graph.
     api.watch?.(projectId).catch((err) => r.alive && setWatchError(errorMessage(err)));
-    const off = api.onChanged?.((e) => e.projectId === projectId && loadGraph());
+    const off = api.onChanged?.((e) => {
+      if (e.projectId !== projectId) return;
+      loadGraph();
+      if (e.paths.includes(".chuli/environments.json")) loadPipeline();
+    });
     return () => {
       r.alive = false;
       off?.();
     };
-  }, [api, projectId, loadGraph, loadPRs]);
+  }, [api, projectId, loadGraph, loadPRs, loadPipeline]);
 
-  const fullTree = useMemo(() => (graph ? buildTree(graph, prs) : []), [graph, prs]);
+  const fullTree = useMemo(() => (graph ? buildTree(graph, prs, pipeline) : []), [graph, prs, pipeline]);
   const query = normalize(filter.trim());
   const filtered = useMemo(() => {
     if (!query) return null;

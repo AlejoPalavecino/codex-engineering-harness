@@ -2,8 +2,21 @@ import { act, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { App } from "./App";
-import { TraceView, conventionUrl } from "./Trace";
-import { normalizeGraph, type Board, type DocsApi, type ProjectsApi, type TaskboardsApi, type TraceApi, type TraceGraph, type TracePRs } from "./api";
+import { TraceView, conventionUrl, stageText } from "./Trace";
+import {
+  normalizeGraph,
+  type Board,
+  type DocsApi,
+  type DocsChanged,
+  type EnvironmentsView,
+  type Pipeline,
+  type PipelinePR,
+  type ProjectsApi,
+  type TaskboardsApi,
+  type TraceApi,
+  type TraceGraph,
+  type TracePRs,
+} from "./api";
 
 const graph = (): TraceGraph => ({
   epics: [{ id: "EP-001", type: "epic", title: "Reservas", status: "ready", path: "docs/product/epics/ep-001.md", epic: "", requirements: [] }],
@@ -289,6 +302,129 @@ describe("TraceView · huecos, filtro y actualización (v3.1 REQ-005)", () => {
     await screen.findByText(/PRs leídos/);
     await userEvent.click(screen.getByRole("button", { name: "Actualizar PRs" }));
     await vi.waitFor(() => expect(api.pullRequests).toHaveBeenCalledTimes(2));
+  });
+});
+
+type Mark = "present" | "absent" | "unchecked";
+const stageNames = ["dev", "preprod", "prod"];
+const placed = (number: number, marks: Mark[]): PipelinePR => {
+  const stages = marks.map((status, i) => ({ stage: stageNames[i], status }));
+  return { number, title: `PR ${number}`, url: "", mergedAt: "", mergeCommit: "", base: "develop", stages, current: stages.filter((s) => s.status === "present").pop()?.stage ?? "", named: [], gates: [] };
+};
+const pipelineOf = (prs: PipelinePR[], unchecked: Record<string, string> = {}): Pipeline => ({
+  stages: stageNames.map((name) => ({ name, signal: "branch", ref: name, checked: !(name in unchecked), cause: unchecked[name] })),
+  pullRequests: prs,
+  gaps: [],
+  problems: [],
+  drift: [],
+});
+const envView = (p: Pipeline | null): EnvironmentsView => ({
+  file: { path: ".chuli/environments.json", found: p !== null, stages: [], problems: [] },
+  pipeline: p,
+  repo: "o/r",
+  read: 0,
+  limit: 200,
+  linked: {},
+  tasks: [],
+  problem: null,
+});
+
+describe("stageText (v3.1 Corte 2 REQ-002 y REQ-007)", () => {
+  // Same table as StageOfAll in internal/app/pipeline_test.go.
+  const p = pipelineOf([placed(1, ["present", "present", "present"]), placed(2, ["present", "present", "absent"]), placed(3, ["present", "absent", "absent"]), placed(4, ["present", "present", "absent"])]);
+  it("es la etapa más avanzada a la que llegaron todos los PRs", () => {
+    expect(stageText(p, [1, 2])).toBe("etapa: preprod");
+    expect(stageText(p, [1, 4])).toBe("etapa: preprod");
+    expect(stageText(p, [1, 2, 3])).toBe("etapa: dev");
+    expect(stageText(p, [1])).toBe("etapa: prod");
+  });
+
+  it("un PR solo en dev y un hotfix solo en prod no llegaron juntos a ninguna", () => {
+    const q = pipelineOf([placed(1, ["present", "absent", "absent"]), placed(2, ["absent", "absent", "present"])]);
+    expect(stageText(q, [1, 2])).toBe("sin etapa");
+    expect(stageText(q, [1, 2, 99])).toBe("sin etapa");
+  });
+
+  it("sin PRs del pipeline no dice nada", () => {
+    expect(stageText(p, [])).toBeNull();
+    expect(stageText(p, [77])).toBeNull();
+    // A PR not read never counts as arrived: the others alone do not decide.
+    expect(stageText(p, [1, 77])).toBe("sin etapa");
+  });
+
+  it("distingue «sin comprobar» de «sin etapa» y dice la causa", () => {
+    const all = { dev: "gh no está instalado", preprod: "gh no está instalado", prod: "gh no está instalado" };
+    const q = pipelineOf([placed(1, ["unchecked", "unchecked", "unchecked"])], all);
+    expect(stageText(q, [1])).toBe("etapa sin comprobar: gh no está instalado");
+    const r = pipelineOf([placed(1, ["present", "unchecked", "absent"])], { preprod: "falta el commit; corré git fetch" });
+    expect(stageText(r, [1])).toBe("etapa: dev · preprod sin comprobar: falta el commit; corré git fetch");
+  });
+});
+
+describe("TraceView · etapa (v3.1 Corte 2 REQ-007)", () => {
+  const twoPRs = (): TracePRs =>
+    prs({
+      pullRequests: [
+        { number: 12, title: "feat: reservar", state: "MERGED", url: "u12", tasks: ["demo#TASK-001"], requirements: [] },
+        { number: 13, title: "fix: pagos", state: "MERGED", url: "u13", tasks: ["demo#TASK-001"], requirements: [] },
+        { number: 14, title: "feat: cancelar", state: "MERGED", url: "u14", tasks: ["demo#TASK-002"], requirements: [] },
+        { number: 15, title: "wip", state: "OPEN", url: "u15", tasks: ["demo#TASK-002"], requirements: [] },
+      ],
+    });
+  const pipe = () => pipelineOf([placed(12, ["present", "absent", "absent"]), placed(13, ["absent", "absent", "present"]), placed(14, ["present", "present", "present"])]);
+  const withPipeline = (v: EnvironmentsView | Error) => {
+    const api = traceApi(graph(), twoPRs());
+    api.pipeline = vi.fn(async () => {
+      if (v instanceof Error) throw v;
+      return v;
+    });
+    return api;
+  };
+  it("cada PR, tarea e historia muestra su etapa", async () => {
+    const api = withPipeline(envView(pipe()));
+    render(<TraceView api={api} projectId="p1" onOpenDoc={vi.fn()} onOpenBoard={vi.fn()} />);
+    await vi.waitFor(() => expect(item(/^US-001 Reservar turno · in_progress · sin etapa$/)).toBeInTheDocument());
+    await userEvent.type(screen.getByRole("searchbox"), "#1");
+    expect(item(/^#12 feat: reservar · MERGED · etapa: dev$/)).toBeInTheDocument();
+    expect(item(/^#13 fix: pagos · MERGED · etapa: prod$/)).toBeInTheDocument();
+    expect(item(/^#14 feat: cancelar · MERGED · etapa: prod$/)).toBeInTheDocument();
+    // The open PR is not in the pipeline: it says nothing, and its task has not arrived.
+    expect(item(/^#15 wip · OPEN$/)).toBeInTheDocument();
+    expect(item(/^demo#TASK-001 Reservar · DONE · evidencia vigente · casos: api passed · sin etapa$/)).toBeInTheDocument();
+    expect(item(/^demo#TASK-002 Cancelar · READY · sin evidencia · sin etapa$/)).toBeInTheDocument();
+    expect(api.pipeline).toHaveBeenCalledWith("p1");
+  });
+
+  it("una tarea cuyos PRs llegaron a prod dice prod", async () => {
+    const api = withPipeline(envView(pipelineOf([placed(12, ["present", "present", "present"]), placed(13, ["absent", "absent", "present"])])));
+    render(<TraceView api={api} projectId="p1" onOpenDoc={vi.fn()} onOpenBoard={vi.fn()} />);
+    await vi.waitFor(() => expect(item(/^US-001 Reservar turno · in_progress · etapa: prod$/)).toBeInTheDocument());
+  });
+
+  it("sin pipeline, o si no se puede leer, el árbol queda igual y sin etapas", async () => {
+    for (const v of [envView(null), new Error("sin gh")]) {
+      const api = withPipeline(v);
+      const { unmount } = render(<TraceView api={api} projectId="p1" onOpenDoc={vi.fn()} onOpenBoard={vi.fn()} />);
+      await screen.findByText(/PRs leídos/);
+      await vi.waitFor(() => expect(api.pipeline).toHaveBeenCalled());
+      expect(item(/^US-001 Reservar turno · in_progress$/)).toBeInTheDocument();
+      expect(screen.queryByRole("alert")).toBeNull();
+      unmount();
+    }
+  });
+
+  it("vuelve a leer las etapas con «Actualizar PRs» y al cambiar el archivo de entornos", async () => {
+    let cb: (e: DocsChanged) => void = () => {};
+    const api = { ...withPipeline(envView(pipe())), watch: vi.fn(async () => {}), onChanged: vi.fn((f: (e: DocsChanged) => void) => ((cb = f), () => {})) };
+    render(<TraceView api={api} projectId="p1" onOpenDoc={vi.fn()} onOpenBoard={vi.fn()} />);
+    await vi.waitFor(() => expect(api.pipeline).toHaveBeenCalledTimes(1));
+    act(() => cb({ projectId: "p1", paths: ["docs/x.md"] }));
+    await vi.waitFor(() => expect(api.graph).toHaveBeenCalledTimes(2));
+    expect(api.pipeline).toHaveBeenCalledTimes(1);
+    act(() => cb({ projectId: "p1", paths: [".chuli/environments.json"] }));
+    await vi.waitFor(() => expect(api.pipeline).toHaveBeenCalledTimes(2));
+    await userEvent.click(await screen.findByRole("button", { name: "Actualizar PRs" }));
+    await vi.waitFor(() => expect(api.pipeline).toHaveBeenCalledTimes(3));
   });
 });
 
