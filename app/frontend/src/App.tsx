@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
-import { errorMessage, type DocsApi, type GitHubApi, type ProfileApi, type Project, type ProjectsApi, type TaskboardsApi, type TraceApi } from "./api";
+import { errorMessage, type DocsApi, type EnvironmentsApi, type GitHubApi, type ProfileApi, type Project, type ProjectsApi, type TaskboardsApi, type TraceApi } from "./api";
 import { DocsView } from "./Docs";
+import { EnvironmentsView } from "./Environments";
 import { GitHubView } from "./GitHub";
 import { ProfileView } from "./Profile";
 import { TaskboardsView } from "./Taskboards";
@@ -13,17 +14,19 @@ interface Props {
   githubApi?: GitHubApi;
   profileApi?: ProfileApi;
   traceApi?: TraceApi;
+  environmentsApi?: EnvironmentsApi;
 }
 
-type View = "docs" | "boards" | "github" | "trace";
+type View = "docs" | "boards" | "github" | "trace" | "environments";
 const allViews: { id: View; label: string }[] = [
   { id: "docs", label: "Documentos" },
   { id: "boards", label: "Tableros" },
   { id: "github", label: "GitHub" },
   { id: "trace", label: "Trazabilidad" },
+  { id: "environments", label: "Entornos" },
 ];
 
-export function App({ api, docsApi, boardsApi, githubApi, profileApi, traceApi }: Props) {
+export function App({ api, docsApi, boardsApi, githubApi, profileApi, traceApi, environmentsApi }: Props) {
   const [projects, setProjects] = useState<Project[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [pendingRemove, setPendingRemove] = useState<string | null>(null);
@@ -39,12 +42,12 @@ export function App({ api, docsApi, boardsApi, githubApi, profileApi, traceApi }
   const [profileOpened, setProfileOpened] = useState(false);
   // Board to bring into view when Tableros opens from Trazabilidad.
   const [boardFocus, setBoardFocus] = useState<string | null>(null);
-  const tabRefs = useRef<Record<View, HTMLButtonElement | null>>({ docs: null, boards: null, github: null, trace: null });
+  const tabRefs = useRef<Record<View, HTMLButtonElement | null>>({ docs: null, boards: null, github: null, trace: null, environments: null });
   // Only the views whose API is available get a tab.
   const views = useMemo(() => {
-    const available: Record<View, unknown> = { docs: true, boards: boardsApi, github: githubApi, trace: traceApi };
+    const available: Record<View, unknown> = { docs: true, boards: boardsApi, github: githubApi, trace: traceApi, environments: environmentsApi };
     return allViews.filter((v) => available[v.id]);
-  }, [boardsApi, githubApi, traceApi]);
+  }, [boardsApi, githubApi, traceApi, environmentsApi]);
 
   function selectView(v: View) {
     setView(v);
@@ -253,6 +256,8 @@ export function App({ api, docsApi, boardsApi, githubApi, profileApi, traceApi }
                   <TaskboardsView api={boardsApi} projectId={selected.id} focus={boardFocus ?? undefined} />
                 ) : view === "github" && githubApi ? (
                   <GitHubView api={githubApi} projectId={selected.id} />
+                ) : view === "environments" && environmentsApi ? (
+                  <EnvironmentsView api={environmentsApi} projectId={selected.id} />
                 ) : view === "trace" && traceApi ? (
                   <TraceView
                     api={traceApi}

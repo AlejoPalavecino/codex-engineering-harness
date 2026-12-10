@@ -134,6 +134,7 @@ Manda el archivo; la app no corrige nada. Cada diferencia se muestra como proble
   - Una primera columna «Sin etapa» junta los PRs mergeados que no llegaron a ninguna etapa, con sus puertas hacia la primera. Nada desaparece en silencio.
   - Una tarjeta cerrada muestra número, título, tareas y el estado de las tres puertas, con ícono y palabra. Al activarla con clic o Enter se expande en el lugar: muestra el detalle de cada puerta, la presencia en cada etapa y «Abrir en GitHub».
   - Teclado: ←/→ cambian de columna, ↑/↓ cambian de tarjeta y Enter expande o pliega.
+  - Cada hueco con un elemento en la pestaña lleva a él: el PR, o la cabecera de la etapa. Los problemas del archivo de entornos se listan sin enlace, porque el archivo no se muestra en la pestaña; su ruta y su posición, como `stages[3]`, dicen dónde corregirlos.
   - Va en tres PRs encadenados: el servicio, la pestaña del pipeline, y los niveles con la etapa en Trazabilidad. TASK-007 cierra con el último.
 
 ### REQ-008 · Sin escrituras en el proyecto
