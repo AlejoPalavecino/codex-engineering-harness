@@ -245,7 +245,7 @@ func githubRepo(remote string) string {
 		return ""
 	}
 	parts := strings.Split(strings.Trim(strings.TrimSuffix(strings.Trim(p, "/"), ".git"), "/"), "/")
-	if len(parts) != 2 || parts[0] == "" || parts[1] == "" {
+	if len(parts) != 2 || parts[0] == "" || parts[1] == "" || parts[0] == "." || parts[0] == ".." || parts[1] == "." || parts[1] == ".." {
 		return ""
 	}
 	return parts[0] + "/" + parts[1]
@@ -495,7 +495,8 @@ func (g GitHub) StageRules(ctx context.Context, root, branch, environment string
 		var info struct {
 			Protected  bool `json:"protected"`
 			Protection struct {
-				Checks struct {
+				Enabled *bool `json:"enabled"`
+				Checks  struct {
 					Contexts []string `json:"contexts"`
 				} `json:"required_status_checks"`
 			} `json:"protection"`
@@ -531,13 +532,13 @@ func (g GitHub) StageRules(ctx context.Context, root, branch, environment string
 					reviews(rule.Parameters.Reviews)
 				}
 			}
-			if info.Protected {
+			if info.Protected && (info.Protection.Enabled == nil || *info.Protection.Enabled) {
 				var classic struct {
 					Reviews int `json:"required_approving_review_count"`
 				}
 				if p := api(&classic, "branches/"+b+"/protection/required_pull_request_reviews"); p == nil {
 					reviews(classic.Reviews)
-				} else if !strings.Contains(p.Detail, "not enabled") {
+				} else if !strings.Contains(p.Detail, "not enabled") && !strings.Contains(p.Detail, "Branch not protected") {
 					r.Unread = append(r.Unread, fmt.Sprintf("la protección clásica de «%s» solo deja leer sus revisiones requeridas a un administrador", branch))
 				}
 			}

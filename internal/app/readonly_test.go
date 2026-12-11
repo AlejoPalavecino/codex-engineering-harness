@@ -227,12 +227,32 @@ func requireUnchanged(t *testing.T, before, after projectSnapshot) {
 	}
 }
 
+// findShell locates sh on PATH, or inside Git for Windows' usr/bin or bin
+// folders so standard Windows shells and CI still arm the core.fsmonitor trap.
+func findShell() string {
+	if sh, err := exec.LookPath("sh"); err == nil {
+		return sh
+	}
+	if runtime.GOOS == "windows" {
+		if git, err := exec.LookPath("git"); err == nil {
+			base := filepath.Dir(filepath.Dir(git))
+			for _, rel := range []string{filepath.Join("usr", "bin", "sh.exe"), filepath.Join("bin", "sh.exe")} {
+				candidate := filepath.Join(base, rel)
+				if _, err := os.Stat(candidate); err == nil {
+					return candidate
+				}
+			}
+		}
+	}
+	return ""
+}
+
 // installFakeGhKeepingShell installs the fake gh but keeps sh reachable, so
 // the fixture's core.fsmonitor trap can still fire under the narrowed PATH.
 func installFakeGhKeepingShell(t *testing.T, mode string) {
 	t.Helper()
-	sh, err := exec.LookPath("sh")
-	if err != nil {
+	sh := findShell()
+	if sh == "" {
 		t.Skip("sh no está disponible: la trampa de core.fsmonitor no podría dispararse")
 	}
 	installFakeGh(t, mode)
@@ -548,4 +568,287 @@ func TestTraceTabLeavesTheProjectUnchanged(t *testing.T) {
 	}
 
 	requireUnchanged(t, before, snapshot(t, repo))
+}
+
+func readOnlyEnvFixture(t *testing.T) (repo, ghRepo, outside, remote, cDev, cHotfix string) {
+	t.Helper()
+	repo, outside = readOnlyFixture(t)
+	gitIn(t, repo, "branch", "-M", "main")
+	gitIn(t, repo, "branch", "release")
+	gitIn(t, repo, "checkout", "--quiet", "-b", "develop")
+	cDev = commitAt(t, repo, "dev change", 1_700_000_200)
+	gitIn(t, repo, "checkout", "--quiet", "main")
+	cHotfix = commitAt(t, repo, "hotfix change", 1_700_000_300)
+	gitIn(t, repo, "checkout", "--quiet", "develop")
+
+	remote = filepath.Join(filepath.Dir(repo), "origin")
+	gitIn(t, repo, "clone", "--quiet", repo, remote)
+	gitIn(t, remote, "branch", "main", "origin/main")
+	gitIn(t, remote, "branch", "release", "origin/release")
+	gitIn(t, remote, "checkout", "--quiet", "main")
+	gitIn(t, repo, "remote", "set-url", "origin", remote)
+
+	ghRepo, _ = readOnlyFixture(t)
+	return repo, ghRepo, outside, remote, cDev, cHotfix
+}
+
+// forwardedGitHub runs real GitHub{} calls (real ghSetup + runGhJSON + fake gh)
+// against ghRepo (which keeps the https://github.com/acme/demo.git origin) while
+// BuildEnvironmentsView / BuildLevels runs real git against the local origin.
+type forwardedGitHub struct {
+	target string
+}
+
+func (f forwardedGitHub) AllPullRequests(ctx context.Context, _ string) GitHubPRs {
+	return GitHub{}.AllPullRequests(ctx, f.target)
+}
+
+func (f forwardedGitHub) DeploymentHeads(ctx context.Context, _ string, envs []string) map[string]DeploymentHead {
+	return GitHub{}.DeploymentHeads(ctx, f.target, envs)
+}
+
+func (f forwardedGitHub) PRChecks(ctx context.Context, _ string, numbers []int) map[int]PRChecks {
+	return GitHub{}.PRChecks(ctx, f.target, numbers)
+}
+
+func (f forwardedGitHub) StageRules(ctx context.Context, _ string, branch, environment string) StageRules {
+	return GitHub{}.StageRules(ctx, f.target, branch, environment)
+}
+
+// v3.1 Corte 2 REQ-008: going through the Entornos tab (pipeline with gates,
+// hotfix and drift, levels with proposals, and the file watcher) leaves the
+// project and .git completely unchanged on the hostile fixture.
+func TestEnvironmentsTabLeavesTheProjectUnchanged(t *testing.T) {
+	python := findPython() // before installFakeGh narrows PATH
+	repo, ghRepo, outside, _, cDev, cHotfix := readOnlyEnvFixture(t)
+	writeFile(t, repo, environmentsFile, `{
+  "version": 1,
+  "stages": [
+    { "name": "dev", "branch": "develop" },
+    { "name": "preprod", "branch": "release" },
+    { "name": "prod", "deployment": "production", "branch": "main" }
+  ]
+}`)
+	writeFile(t, repo, "go.mod", "module acme.invalid/demo\n\ngo 1.23\n")
+	writeFile(t, repo, ".github/workflows/ci.yml", "name: CI\non:\n  pull_request:\njobs:\n  go:\n    runs-on: ubuntu-latest\n    steps:\n      - run: go test ./...\n")
+
+	var v *Validator
+	if python == nil {
+		t.Log("Python no está disponible: el pipeline se arma sin validar evidencia")
+	} else {
+		rv := repoValidator(t, python)
+		v = &rv
+		writeEvidenceBoard(t, repo, rv)
+	}
+
+	// Build secondary fixtures before installFakeGhKeepingShell narrows PATH so
+	// Windows junctions (cmd /c mklink /J) still find cmd.exe.
+	repoNoFile, ghRepoNoFile, _, _, _, _ := readOnlyEnvFixture(t)
+	writeFile(t, repoNoFile, "go.mod", "module acme.invalid/demo\n\ngo 1.23\n")
+	writeFile(t, repoNoFile, ".github/workflows/ci.yml", "name: CI\non:\n  pull_request:\njobs:\n  go:\n    runs-on: ubuntu-latest\n    steps:\n      - run: go test ./...\n")
+
+	repoLink, _, outsideLink, _, _, _ := readOnlyEnvFixture(t)
+	writeFile(t, outsideLink, "environments.json", `{"version":1,"stages":[{"name":"dev","branch":"develop"},{"name":"prod","branch":"main"}]}`)
+	hasChuliLink := linkDir(t, outsideLink, filepath.Join(repoLink, ".chuli"))
+
+	repoLevel0, ghRepoLevel0, _, _, _, _ := readOnlyEnvFixture(t)
+	writeFile(t, repoLevel0, "go.mod", "module acme.invalid/demo\n\ngo 1.23\n")
+
+	installFakeGhKeepingShell(t, "envs")
+	t.Setenv("CHULI_FAKE_GH_COMMIT", cDev)
+	t.Setenv("CHULI_FAKE_GH_HOTFIX", cHotfix)
+	t.Setenv("CHULI_FAKE_GH_DEPLOY", cHotfix)
+	requireArmedTrap(t, repo)
+	requireArmedTrap(t, ghRepo)
+	before := snapshot(t, repo)
+	beforeGh := snapshot(t, ghRepo)
+	ctx := context.Background()
+	src := forwardedGitHub{target: ghRepo}
+
+	view, err := BuildEnvironmentsView(ctx, repo, src, v)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if view.Problem != nil || view.Pipeline == nil {
+		t.Fatalf("vista incompleta: %+v", view)
+	}
+	for _, s := range view.Pipeline.Stages {
+		if !s.Checked {
+			t.Errorf("etapa sin comprobar: %+v", s)
+		}
+	}
+	byPR := map[int]PipelinePR{}
+	for _, pr := range view.Pipeline.PullRequests {
+		byPR[pr.Number] = pr
+	}
+	if pr := byPR[10]; pr.Current != "dev" || pr.Next != "preprod" || len(pr.Gates) != 3 {
+		t.Fatalf("PR #10 = %+v", pr)
+	}
+	if g := gateOf(byPR[10], GateCI); g.Status != GateMet {
+		t.Errorf("CI de #10 = %+v", g)
+	}
+	if python != nil {
+		if g := gateOf(byPR[10], GateEvidence); g.Status != GateFailed {
+			t.Errorf("evidencia de #10 = %+v (esperado failed por b.go modificado)", g)
+		}
+	}
+	if g := gateOf(byPR[10], GateRules); g.Status != GatePending {
+		t.Errorf("reglas de #10 = %+v", g)
+	}
+	if pr := byPR[20]; pr.Current != "prod" || pr.Hotfix == nil || len(view.Pipeline.Gaps) != 2 {
+		t.Fatalf("hotfix #20 = %+v, gaps = %+v", pr, view.Pipeline.Gaps)
+	}
+	if len(view.Pipeline.Drift) == 0 {
+		t.Errorf("esperaba aviso de rama sin reglas en dev")
+	}
+
+	levels := BuildLevels(ctx, repo, src)
+	if levels.Level != 3 {
+		t.Fatalf("nivel = %+v, quiero 3", levels)
+	}
+
+	stop, err := WatchDocs(ctx, repo, func([]string) {})
+	if err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(250 * time.Millisecond)
+	if err := stop(); err != nil {
+		t.Fatal(err)
+	}
+	requireUnchanged(t, before, snapshot(t, repo))
+	requireUnchanged(t, beforeGh, snapshot(t, ghRepo))
+
+	// Without .chuli/environments.json, Levels builds proposals (2->3)
+	// and still writes nothing to the project.
+	requireArmedTrap(t, repoNoFile)
+	requireArmedTrap(t, ghRepoNoFile)
+	beforeNoFile := snapshot(t, repoNoFile)
+	beforeGhNoFile := snapshot(t, ghRepoNoFile)
+
+	noFileView, err := BuildEnvironmentsView(ctx, repoNoFile, forwardedGitHub{target: ghRepoNoFile}, nil)
+	if err != nil || noFileView.Pipeline != nil || noFileView.File.Found {
+		t.Fatalf("sin archivo = %+v, %v", noFileView, err)
+	}
+	levelsNoFile := BuildLevels(ctx, repoNoFile, forwardedGitHub{target: ghRepoNoFile})
+	if levelsNoFile.Level != 2 || levelsNoFile.Next == nil || len(levelsNoFile.Next.Files) == 0 {
+		t.Fatalf("propuesta 2->3 = %+v", levelsNoFile)
+	}
+	requireUnchanged(t, beforeNoFile, snapshot(t, repoNoFile))
+	requireUnchanged(t, beforeGhNoFile, snapshot(t, ghRepoNoFile))
+
+	// Level 0 (0->1 workflowProposal) and Level 1 (1->2 rulesetProposal calling
+	// git config --get remote.origin.url) also leave the project unchanged.
+	requireArmedTrap(t, repoLevel0)
+	requireArmedTrap(t, ghRepoLevel0)
+	beforeLevel0 := snapshot(t, repoLevel0)
+	beforeGhLevel0 := snapshot(t, ghRepoLevel0)
+	levels0 := BuildLevels(ctx, repoLevel0, forwardedGitHub{target: ghRepoLevel0})
+	if levels0.Level != 0 || levels0.Next == nil || levels0.Next.To != 1 || len(levels0.Next.Files) == 0 {
+		t.Fatalf("propuesta 0->1 = %+v", levels0)
+	}
+	// Unguarded default branch gives level 1 -> 2 with ruleset.json and gh command.
+	levels1 := DetectLevels(ctx, repoNoFile, LevelReaders{
+		Rules:  func(context.Context, string, string) StageRules { return StageRules{Unguarded: true} },
+		Checks: func(context.Context) ([]string, string) { return []string{"go"}, "" },
+	})
+	if levels1.Level != 1 || levels1.Next == nil || levels1.Next.To != 2 || levels1.Next.Command == "" {
+		t.Fatalf("propuesta 1->2 = %+v", levels1)
+	}
+	requireUnchanged(t, beforeLevel0, snapshot(t, repoLevel0))
+	requireUnchanged(t, beforeGhLevel0, snapshot(t, ghRepoLevel0))
+	requireUnchanged(t, beforeNoFile, snapshot(t, repoNoFile))
+
+	// A .chuli folder linked outside the project is rejected without reading or writing outside.
+	_ = outside
+	if hasChuliLink {
+		beforeLink := snapshot(t, repoLink)
+		outsideEnv := filepath.Join(outsideLink, "environments.json")
+		beforeOutside, err := os.ReadFile(outsideEnv)
+		if err != nil {
+			t.Fatal(err)
+		}
+		linkView, err := BuildEnvironmentsView(ctx, repoLink, GitHub{}, nil)
+		if err != nil || linkView.Pipeline != nil || len(linkView.File.Problems) == 0 {
+			t.Fatalf("enlace .chuli = %+v, %v", linkView, err)
+		}
+		requireUnchanged(t, beforeLink, snapshot(t, repoLink))
+		afterOutside, err := os.ReadFile(outsideEnv)
+		if err != nil || string(afterOutside) != string(beforeOutside) {
+			t.Fatalf("cambió el archivo fuera del proyecto: %v", err)
+		}
+	}
+}
+
+// v3.1 Corte 2 REQ-008: when a stage's remote branch or tag commit is missing
+// from the local clone, BuildEnvironmentsView never runs git fetch/pull or
+// modifies .git/refs.
+func TestMissingStageCommitDoesNotFetch(t *testing.T) {
+	repo, ghRepo, _, remote, cDev, cHotfix := readOnlyEnvFixture(t)
+	// Advance release and create a tag ONLY in origin; never fetch into repo.
+	gitIn(t, remote, "checkout", "--quiet", "release")
+	missingBranchSHA := commitAt(t, remote, "remote release ahead", 1_700_000_900)
+	missingTagSHA := commitAt(t, remote, "remote tagged release", 1_700_000_950)
+	gitIn(t, remote, "tag", "v9.9.9", missingTagSHA)
+
+	writeFile(t, repo, environmentsFile, `{
+  "version": 1,
+  "stages": [
+    { "name": "dev", "branch": "develop" },
+    { "name": "preprod", "branch": "release" },
+    { "name": "prod", "tag": "v*" }
+  ]
+}`)
+	installFakeGhKeepingShell(t, "envs")
+	t.Setenv("CHULI_FAKE_GH_COMMIT", cDev)
+	t.Setenv("CHULI_FAKE_GH_HOTFIX", cHotfix)
+	t.Setenv("CHULI_FAKE_GH_DEPLOY", cHotfix)
+	requireArmedTrap(t, repo)
+	requireArmedTrap(t, ghRepo)
+
+	for _, sha := range []string{missingBranchSHA, missingTagSHA} {
+		cmd := exec.Command("git", "-c", "core.fsmonitor=false", "-C", repo, "cat-file", "-e", sha+"^{commit}")
+		if cmd.Run() == nil {
+			t.Fatalf("el commit %s ya estaba en el clon local antes de la prueba", sha)
+		}
+	}
+
+	before := snapshot(t, repo)
+	beforeGh := snapshot(t, ghRepo)
+	beforeRefs := gitIn(t, repo, "show-ref")
+
+	view, err := BuildEnvironmentsView(context.Background(), repo, forwardedGitHub{target: ghRepo}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if view.Pipeline == nil || len(view.Pipeline.Stages) != 3 {
+		t.Fatalf("pipeline = %+v", view)
+	}
+	byStage := map[string]StageHead{}
+	for _, s := range view.Pipeline.Stages {
+		byStage[s.Name] = s
+	}
+	if !byStage["dev"].Checked {
+		t.Errorf("dev debería estar comprobada: %+v", byStage["dev"])
+	}
+	for _, name := range []string{"preprod", "prod"} {
+		s := byStage[name]
+		if s.Checked || !strings.Contains(s.Cause, "no está en este clon") || !strings.Contains(s.Hint, "git fetch") {
+			t.Errorf("%s debería quedar sin comprobar por falta en clon: %+v", name, s)
+		}
+	}
+
+	requireUnchanged(t, before, snapshot(t, repo))
+	requireUnchanged(t, beforeGh, snapshot(t, ghRepo))
+	if afterRefs := gitIn(t, repo, "show-ref"); afterRefs != beforeRefs {
+		t.Errorf("show-ref cambió:\nantes:\n%s\ndespués:\n%s", beforeRefs, afterRefs)
+	}
+	if _, err := os.Stat(filepath.Join(repo, ".git", "FETCH_HEAD")); !os.IsNotExist(err) {
+		t.Errorf(".git/FETCH_HEAD apareció tras BuildEnvironmentsView")
+	}
+	for _, sha := range []string{missingBranchSHA, missingTagSHA} {
+		cmd := exec.Command("git", "-c", "core.fsmonitor=false", "-C", repo, "cat-file", "-e", sha+"^{commit}")
+		if cmd.Run() == nil {
+			t.Errorf("el commit remoto %s apareció en el clon local (se disparó fetch)", sha)
+		}
+	}
 }

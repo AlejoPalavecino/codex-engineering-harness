@@ -72,9 +72,11 @@ export function stageText(p: Pipeline, numbers: number[]): string | null {
   p.stages.forEach((_, i) => {
     if (all && known.every((pr) => pr.stages[i]?.status === "present")) best = i;
   });
-  const unchecked = p.stages.filter(
-    (_, i) => i > best && known.some((pr) => pr.stages[i]?.status === "unchecked") && known.every((pr) => pr.stages[i]?.status !== "absent"),
-  );
+  const unchecked = all
+    ? p.stages.filter(
+        (_, i) => i > best && known.some((pr) => pr.stages[i]?.status === "unchecked") && known.every((pr) => pr.stages[i]?.status !== "absent"),
+      )
+    : [];
   const cause = unchecked.length ? `${unchecked.map((s) => s.name).join(", ")} sin comprobar: ${unchecked[0].cause ?? ""}` : "";
   if (best < 0) return unchecked.length ? `etapa sin comprobar: ${unchecked[0].cause ?? ""}` : "sin etapa";
   return `etapa: ${p.stages[best].name}${cause ? ` · ${cause}` : ""}`;
@@ -82,17 +84,23 @@ export function stageText(p: Pipeline, numbers: number[]): string | null {
 
 function buildTree(g: TraceGraph, prs: TracePRs | null, pipeline: Pipeline | null): Node[] {
   const reqs = new Map(g.requirements.map((r) => [r.id, r]));
+  const placedByNumber = new Map((pipeline?.pullRequests ?? []).map((pr) => [pr.number, pr]));
   const prsOf = (t: TraceTask) => (prs?.pullRequests ?? []).filter((p) => p.tasks.includes(t.id));
   const stage = (numbers: number[]) => (pipeline ? stageText(pipeline, numbers) : null) ?? undefined;
   const prNode = (prefix: string, t: TraceTask): Node[] =>
-    prsOf(t).map((p) => ({
-      key: `${prefix}/p:${p.number}`,
-      label: `#${p.number} ${p.title}`,
-      chip: p.state,
-      detail: stage([p.number]),
-      action: { url: p.url },
-      children: [],
-    }));
+    prsOf(t).map((p) => {
+      const placed = placedByNumber.get(p.number);
+      const hotfix = placed?.hotfix ? `hotfix en ${placed.hotfix.stage}: ${placed.hotfix.reason}` : undefined;
+      const detail = [hotfix, stage([p.number])].filter(Boolean).join(" · ") || undefined;
+      return {
+        key: `${prefix}/p:${p.number}`,
+        label: `#${p.number} ${p.title}`,
+        chip: p.state,
+        detail,
+        action: { url: p.url },
+        children: [],
+      };
+    });
   const taskNode = (prefix: string, t: TraceTask): Node => {
     const key = `${prefix}/t:${t.id}`;
     const detail = [evidenceText(t.evidence), stage(prsOf(t).map((p) => p.number))].filter(Boolean).join(" · ");

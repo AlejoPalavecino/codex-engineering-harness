@@ -113,16 +113,22 @@ func fakeGh(mode string, args []string) int {
 			"api repos/acme/demo/rules/branches/guard":                                   []map[string]any{{"type": "deletion"}},
 			"api repos/acme/demo/branches/bare":                                          map[string]any{"protected": true, "protection": map[string]any{"required_status_checks": map[string]any{"contexts": []string{}}}},
 			"api repos/acme/demo/rules/branches/bare":                                    []any{},
+			"api repos/acme/demo/branches/ruleset-only":                                  map[string]any{"protected": true, "protection": map[string]any{"enabled": false, "required_status_checks": map[string]any{"contexts": []string{}}}},
+			"api repos/acme/demo/rules/branches/ruleset-only":                            []map[string]any{{"type": "pull_request", "parameters": map[string]any{"required_approving_review_count": 1}}, {"type": "required_status_checks", "parameters": map[string]any{"required_status_checks": []map[string]any{{"context": "test"}}}}},
+			"api repos/acme/demo/branches/ruleset-legacy-resp":                           map[string]any{"protected": true, "protection": map[string]any{"required_status_checks": map[string]any{"contexts": []string{}}}},
+			"api repos/acme/demo/rules/branches/ruleset-legacy-resp":                     []map[string]any{{"type": "required_status_checks", "parameters": map[string]any{"required_status_checks": []map[string]any{{"context": "test"}}}}},
 			"api repos/acme/demo/environments/production": map[string]any{"name": "production", "protection_rules": []map[string]any{
 				{"type": "required_reviewers", "reviewers": []map[string]any{{"type": "User", "reviewer": map[string]any{"login": "ana"}}, {"type": "Team", "reviewer": map[string]any{"slug": "ops", "name": "Ops"}}}},
 				{"type": "wait_timer", "wait_timer": 30}, {"type": "branch_policy"}}},
 		}
 		failures := map[string]string{
-			"api repos/acme/demo/branches/release/v2/protection/required_pull_request_reviews": "gh: Must have admin rights to Repository. (HTTP 403)",
-			"api repos/acme/demo/branches/nope":                                                "gh: Branch not found (HTTP 404)",
-			"api repos/acme/demo/environments/qa%20y%20m%C3%A1s":                               "gh: Not Found (HTTP 404)",
-			"api repos/acme/demo/branches/bare/protection/required_pull_request_reviews":       "gh: Pull request reviews not enabled. (HTTP 404)",
-			"api repos/acme/demo/environments/secreto":                                         "gh: Resource not accessible by integration (HTTP 403)",
+			"api repos/acme/demo/branches/release/v2/protection/required_pull_request_reviews":          "gh: Must have admin rights to Repository. (HTTP 403)",
+			"api repos/acme/demo/branches/nope":                                                         "gh: Branch not found (HTTP 404)",
+			"api repos/acme/demo/environments/qa%20y%20m%C3%A1s":                                        "gh: Not Found (HTTP 404)",
+			"api repos/acme/demo/branches/bare/protection/required_pull_request_reviews":                "gh: Pull request reviews not enabled. (HTTP 404)",
+			"api repos/acme/demo/branches/ruleset-only/protection/required_pull_request_reviews":        "gh: Branch not protected (HTTP 404)",
+			"api repos/acme/demo/branches/ruleset-legacy-resp/protection/required_pull_request_reviews": "gh: Branch not protected (HTTP 404)",
+			"api repos/acme/demo/environments/secreto":                                                  "gh: Resource not accessible by integration (HTTP 403)",
 		}
 		key := strings.Join(args, " ")
 		if msg, ok := failures[key]; ok {
@@ -132,6 +138,52 @@ func fakeGh(mode string, args []string) int {
 		answer, ok := answers[key]
 		if !ok {
 			fmt.Fprintln(os.Stderr, "argumentos inesperados: "+key)
+			return 1
+		}
+		_ = json.NewEncoder(os.Stdout).Encode(answer)
+		return 0
+	case "envs":
+		joined := strings.Join(args, " ")
+		if strings.HasPrefix(joined, "api graphql ") {
+			if !strings.Contains(joined, "-f owner=acme -f name=demo") {
+				fmt.Fprintln(os.Stderr, "argumentos inesperados: "+joined)
+				return 1
+			}
+			rollup := func(nodes ...map[string]any) map[string]any {
+				return map[string]any{"commits": map[string]any{"nodes": []any{map[string]any{"commit": map[string]any{
+					"statusCheckRollup": map[string]any{"contexts": map[string]any{"nodes": nodes}}}}}}}
+			}
+			okCheck := rollup(map[string]any{"__typename": "CheckRun", "name": "go", "status": "COMPLETED", "conclusion": "SUCCESS"})
+			_ = json.NewEncoder(os.Stdout).Encode(map[string]any{"data": map[string]any{"repository": map[string]any{
+				"p10": okCheck,
+				"p20": okCheck,
+			}}})
+			return 0
+		}
+		answers := map[string]any{
+			"pr list --state all --limit 200 --json number,title,state,url,body,mergedAt,mergeCommit,baseRefName": []map[string]any{
+				{"number": 21, "title": "Abierto", "state": "OPEN", "url": "https://github.com/acme/demo/pull/21", "mergedAt": nil, "mergeCommit": nil, "baseRefName": "develop", "body": ""},
+				{"number": 20, "title": "Hotfix pagos", "state": "MERGED", "url": "https://github.com/acme/demo/pull/20", "mergedAt": "2026-12-02T10:00:00Z",
+					"mergeCommit": map[string]any{"oid": os.Getenv("CHULI_FAKE_GH_HOTFIX")}, "baseRefName": "main", "body": "## Trazabilidad\n\nHotfix: prod — caída de pagos\n"},
+				{"number": 10, "title": "Reservar", "state": "MERGED", "url": "https://github.com/acme/demo/pull/10", "mergedAt": "2026-12-01T10:00:00Z",
+					"mergeCommit": map[string]any{"oid": os.Getenv("CHULI_FAKE_GH_COMMIT")}, "baseRefName": "develop", "body": "## Trazabilidad\n\nTareas: evidencia#TASK-001, evidencia#TASK-002\n"},
+			},
+			"api repos/acme/demo/deployments?environment=production&per_page=10": []map[string]any{{"id": 1, "sha": os.Getenv("CHULI_FAKE_GH_DEPLOY")}},
+			"api repos/acme/demo/deployments/1/statuses?per_page=1":              []map[string]any{{"state": "success"}},
+			"api repos/acme/demo/branches/develop":                               map[string]any{"protected": false},
+			"api repos/acme/demo/rules/branches/develop":                         []any{},
+			"api repos/acme/demo/branches/release":                               map[string]any{"protected": false},
+			"api repos/acme/demo/rules/branches/release":                         []map[string]any{{"type": "required_status_checks", "parameters": map[string]any{"required_status_checks": []map[string]any{{"context": "go"}}}}},
+			"api repos/acme/demo/branches/main":                                  map[string]any{"protected": false},
+			"api repos/acme/demo/rules/branches/main":                            []map[string]any{{"type": "required_status_checks", "parameters": map[string]any{"required_status_checks": []map[string]any{{"context": "go"}}}}},
+			"api repos/acme/demo/environments/production": map[string]any{"name": "production", "protection_rules": []map[string]any{
+				{"type": "required_reviewers", "reviewers": []map[string]any{{"type": "User", "reviewer": map[string]any{"login": "ana"}}}},
+				{"type": "wait_timer", "wait_timer": 10},
+			}},
+		}
+		answer, ok := answers[joined]
+		if !ok {
+			fmt.Fprintln(os.Stderr, "argumentos inesperados: "+joined)
 			return 1
 		}
 		_ = json.NewEncoder(os.Stdout).Encode(answer)
@@ -327,6 +379,10 @@ func TestGitHubRepoFromRemote(t *testing.T) {
 		"https://gitlab.com/acme/demo.git":          "",
 		"https://github.com.evil.example/acme/demo": "",
 		"https://github.com/acme":                   "",
+		"https://github.com/../users":               "",
+		"https://github.com/acme/..":                "",
+		"https://github.com/./demo":                 "",
+		"https://github.com/acme/.":                 "",
 		"file:///C:/repos/demo":                     "",
 	}
 	for remote, want := range cases {
@@ -466,6 +522,8 @@ func TestGitHubStageRules(t *testing.T) {
 		// A ruleset or a protection that requires nothing still guards the branch.
 		{"guard", "", StageRules{}},
 		{"bare", "", StageRules{}},
+		{"ruleset-only", "", StageRules{Requires: []string{"1 revisión aprobada", "check «test»"}}},
+		{"ruleset-legacy-resp", "", StageRules{Requires: []string{"check «test»"}}},
 		// Only a 404 means missing; a 404 branch is not also unguarded.
 		{"nope", "", StageRules{BranchMissing: true, Unread: []string{"la rama «nope» no existe en GitHub"}}},
 		{"", "qa y más", StageRules{EnvironmentMissing: true, Unread: []string{"el Environment «qa y más» no existe en GitHub"}}},
