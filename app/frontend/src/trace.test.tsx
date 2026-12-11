@@ -358,6 +358,7 @@ describe("stageText (v3.1 Corte 2 REQ-002 y REQ-007)", () => {
     expect(stageText(q, [1])).toBe("etapa sin comprobar: gh no está instalado");
     const r = pipelineOf([placed(1, ["present", "unchecked", "absent"])], { preprod: "falta el commit; corré git fetch" });
     expect(stageText(r, [1])).toBe("etapa: dev · preprod sin comprobar: falta el commit; corré git fetch");
+    expect(stageText(q, [1, 77])).toBe("sin etapa");
   });
 });
 
@@ -399,6 +400,15 @@ describe("TraceView · etapa (v3.1 Corte 2 REQ-007)", () => {
     const api = withPipeline(envView(pipelineOf([placed(12, ["present", "present", "present"]), placed(13, ["absent", "absent", "present"])])));
     render(<TraceView api={api} projectId="p1" onOpenDoc={vi.fn()} onOpenBoard={vi.fn()} />);
     await vi.waitFor(() => expect(item(/^US-001 Reservar turno · in_progress · etapa: prod$/)).toBeInTheDocument());
+  });
+
+  it("un hotfix aparece marcado con su motivo junto a su etapa en el árbol", async () => {
+    const hotfix = { ...placed(13, ["absent", "absent", "present"]), hotfix: { stage: "prod", reason: "caída de pagos" } };
+    const api = withPipeline(envView(pipelineOf([placed(12, ["present", "absent", "absent"]), hotfix, placed(14, ["present", "present", "present"])])));
+    render(<TraceView api={api} projectId="p1" onOpenDoc={vi.fn()} onOpenBoard={vi.fn()} />);
+    await vi.waitFor(() => expect(item(/^US-001 Reservar turno · in_progress · sin etapa$/)).toBeInTheDocument());
+    await userEvent.type(screen.getByRole("searchbox"), "#13");
+    expect(item(/^#13 fix: pagos · MERGED · hotfix en prod: caída de pagos · etapa: prod$/)).toBeInTheDocument();
   });
 
   it("sin pipeline, o si no se puede leer, el árbol queda igual y sin etapas", async () => {

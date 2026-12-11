@@ -434,7 +434,7 @@ func environmentsProposal(ctx context.Context, root string, r LevelReaders, def 
 			last.Deployment = "production"
 		}
 	}
-	if last.Deployment == "" && branchValue.MatchString(def) {
+	if last.Deployment == "" && branchValue.MatchString(def) && !strings.Contains(def, "..") && !strings.HasSuffix(def, "/") {
 		last.Branch = def
 	}
 	if last.Branch != "" || last.Deployment != "" {

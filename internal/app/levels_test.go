@@ -235,10 +235,23 @@ func TestLevelProposalsNeverInterpolateUntrustedNames(t *testing.T) {
 	}
 
 	// An origin that is not a plain owner/repo keeps the placeholders.
-	gitIn(t, root, "remote", "set-url", "origin", "https://github.com/acme/de$mo.git")
-	got = DetectLevels(ctx, root, LevelReaders{Rules: unguarded, Checks: noChecks})
-	if got.Next.Command != "gh api --method POST repos/<owner>/<repo>/rulesets --input ruleset.json" {
-		t.Errorf("comando = %q", got.Next.Command)
+	for _, badOrigin := range []string{"https://github.com/acme/de$mo.git", "https://github.com/../users", "https://github.com/acme/.."} {
+		gitIn(t, root, "remote", "set-url", "origin", badOrigin)
+		got = DetectLevels(ctx, root, LevelReaders{Rules: unguarded, Checks: noChecks})
+		if got.Next.Command != "gh api --method POST repos/<owner>/<repo>/rulesets --input ruleset.json" {
+			t.Errorf("%s: comando = %q", badOrigin, got.Next.Command)
+		}
+	}
+
+	// Default branch names with ".." or trailing "/" pass branchValue regexp
+	// alone, so environmentsProposal must reject them too.
+	root2 := levelRepo(t, map[string]string{".github/workflows/ci.yml": prWorkflow}, "develop")
+	for _, badBranch := range []string{"a..b", "main/"} {
+		p := environmentsProposal(ctx, root2, LevelReaders{Rules: noProduction}, badBranch)
+		env := proposedEnvironments(t, p)
+		if strings.Contains(p.Files[0].Content, badBranch) || stageList(env) != "dev=develop prod=main" {
+			t.Errorf("%s: rama inválida alcanzó la propuesta: %s\n%s", badBranch, stageList(env), p.Files[0].Content)
+		}
 	}
 }
 
@@ -334,4 +347,36 @@ func sortedCopy(s []string) []string {
 	out := slices.Clone(s)
 	slices.Sort(out)
 	return out
+}
+
+// v3.1 Corte 2 REQ-008: .github/workflows and manifests linked outside the
+// project are ignored by DetectLevels without reading outside files.
+func TestDetectLevelsIgnoresExternalLinks(t *testing.T) {
+	root := levelRepo(t, map[string]string{})
+	outside := t.TempDir()
+	writeFile(t, outside, "ci.yml", prWorkflow)
+	writeFile(t, outside, "go.mod", "module outside.invalid/x\n")
+	if err := os.MkdirAll(filepath.Join(root, ".github"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if !linkDir(t, outside, filepath.Join(root, ".github", "workflows")) {
+		t.Skip("sin enlaces de carpeta en este sistema")
+	}
+	_ = os.Symlink(filepath.Join(outside, "go.mod"), filepath.Join(root, "go.mod"))
+	got := DetectLevels(context.Background(), root, LevelReaders{Rules: unguarded, Checks: noChecks})
+	if got.Level != 0 || got.Steps[0].Status != LevelUnchecked {
+		t.Errorf("un enlace externo en .github/workflows debe rechazarse como unchecked, no met: %+v", got)
+	}
+	// Also verify a real .github/workflows folder with an externally linked workflow file is ignored.
+	if err := os.Remove(filepath.Join(root, ".github", "workflows")); err == nil {
+		if err := os.MkdirAll(filepath.Join(root, ".github", "workflows"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Symlink(filepath.Join(outside, "ci.yml"), filepath.Join(root, ".github", "workflows", "ci.yml")); err == nil {
+			got2 := DetectLevels(context.Background(), root, LevelReaders{Rules: unguarded, Checks: noChecks})
+			if got2.Level != 0 || got2.Steps[0].Status != LevelMissing {
+				t.Errorf("archivo de workflow enlazado afuera no debería contar: %+v", got2)
+			}
+		}
+	}
 }

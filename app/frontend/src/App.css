@@ -344,7 +344,7 @@ button:disabled { opacity: 0.5; cursor: not-allowed; }
 .trace-gaps { background: var(--surface); border: 1px solid var(--line); border-left: 3px solid var(--amber); border-radius: var(--radius); padding: 0.75rem 1rem; }
 .trace-gaps h2 { margin: 0 0 0.5rem; font-family: var(--mono); font-size: 0.95rem; color: var(--amber); }
 .trace-gaps summary { cursor: pointer; font-family: var(--mono); font-size: 0.85rem; color: var(--beige); }
-.trace-gaps ul { list-style: none; margin: 0.25rem 0 0.5rem; padding: 0 0 0 0.9rem; max-height: 14rem; overflow: auto; }
+.trace-gaps ul { list-style: none; margin: 0.25rem 0 0.5rem; padding: 0 0 0 0.9rem; max-height: 14rem; overflow: auto; display: flex; flex-direction: column; gap: 0.2rem; }
 .gap-item { border: none; padding: 0.15rem 0.4rem; text-align: left; color: var(--text); font-size: 0.85rem; }
 .gap-item:hover { color: var(--phosphor); background: transparent; }
 .trace-unclassified { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 0.75rem 1rem; }
@@ -357,11 +357,12 @@ button:disabled { opacity: 0.5; cursor: not-allowed; }
 .proposal pre { margin: 0.25rem 0 0; padding: 0.5rem 0.75rem; background: var(--bg); border: 1px solid var(--line); border-radius: var(--radius); font-size: 0.8rem; overflow-x: auto; }
 /* Entornos (v3.1 Corte 2 REQ-007): one column per stage, scrolling sideways when they do not fit. */
 .environments { max-width: none; }
-.env-gap { display: flex; align-items: center; gap: 0.5rem; }
+.environments > .boards-toolbar, .environments > .trace-gaps, .environments > .doc-filter, .env-empty, .env-levels { max-width: 64rem; }
+.env-gap { display: flex; align-items: center; gap: 0.5rem; line-height: 1.4; }
 .env-gap > span:first-child { padding: 0.15rem 0.4rem; font-size: 0.85rem; }
 .env-columns { display: flex; gap: 0.75rem; overflow-x: auto; padding-bottom: 0.5rem; align-items: flex-start; }
-.env-column { flex: 0 0 17rem; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 0.75rem; }
-.env-column > ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0.5rem; }
+.env-column { flex: 0 0 17.5rem; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 0.75rem; display: flex; flex-direction: column; }
+.env-column > ul { list-style: none; margin: 0; padding: 0 0.25rem 0 0; display: flex; flex-direction: column; gap: 0.5rem; max-height: clamp(16rem, 52vh, 36rem); overflow-y: auto; }
 .env-stage { margin-bottom: 0.6rem; padding-bottom: 0.5rem; border-bottom: 1px solid var(--line); }
 .env-stage h2 { margin: 0 0 0.25rem; font-family: var(--mono); font-size: 0.95rem; color: var(--beige); }
 .env-stage h2:focus { outline: 2px solid var(--phosphor); outline-offset: 2px; }
@@ -374,16 +375,18 @@ button:disabled { opacity: 0.5; cursor: not-allowed; }
 .env-card > button:focus { outline: 2px solid var(--phosphor); outline-offset: -2px; }
 .env-card-title { display: flex; gap: 0.4rem; align-items: baseline; font-size: 0.88rem; }
 .env-tasks { display: flex; flex-wrap: wrap; gap: 0.25rem; }
+.env-tasks .gh-label { max-width: 100%; overflow-wrap: anywhere; }
 .env-hotfix { color: var(--amber); font-size: 0.78rem; }
 .env-gates { display: flex; flex-direction: column; gap: 0.1rem; font-size: 0.78rem; }
 .gate { font-family: var(--mono); }
 .gate-met { color: var(--phosphor); }
 .gate-pending, .gate-unchecked { color: var(--amber); }
 .gate-failed { color: var(--red); }
-.env-detail { border: 1px solid var(--line-strong); border-top: none; border-radius: 0 0 var(--radius) var(--radius); padding: 0.5rem 0.6rem; font-size: 0.8rem; background: var(--sunken); }
-.env-detail h3 { margin: 0.4rem 0 0.15rem; font-size: 0.8rem; font-family: var(--mono); color: var(--beige); }
+.env-detail { border: 1px solid var(--line-strong); border-top: none; border-radius: 0 0 var(--radius) var(--radius); padding: 0.55rem 0.65rem; font-size: 0.8rem; line-height: 1.4; background: var(--sunken); }
+.env-detail h3 { margin: 0.55rem 0 0.2rem; font-size: 0.8rem; font-family: var(--mono); color: var(--beige); }
+.env-detail h3:first-child { margin-top: 0; }
 .env-detail p { margin: 0 0 0.25rem; color: var(--muted); }
-.env-detail ul { margin: 0 0 0.25rem; padding-left: 1rem; overflow-wrap: anywhere; }
+.env-detail ul { margin: 0 0 0.35rem; padding-left: 1rem; overflow-wrap: anywhere; }
 .env-detail > button { margin-top: 0.5rem; }
 .presence-unchecked { color: var(--amber); }
 .env-empty { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 1rem 1.25rem; }

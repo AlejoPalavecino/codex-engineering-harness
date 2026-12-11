@@ -11,7 +11,7 @@ const environmentsFile = ".chuli/environments.json";
 
 /** Same accent-insensitive rule as the document tree and Trazabilidad. */
 function normalize(s: string): string {
-  return s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
+  return s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
 }
 
 const gateLabel: Record<Gate["kind"], string> = { ci: "CI", evidence: "Evidencia", rules: "Reglas" };
@@ -75,7 +75,7 @@ export function EnvironmentsView({ api, projectId }: Props) {
         setData(v);
         setError(null);
         if (v.pipeline) return setLevels(null);
-        api
+        return api
           .levels(projectId)
           .then((l) => r.alive && setLevels({ value: l }))
           .catch((err) => r.alive && setLevels({ error: errorMessage(err) }));
@@ -182,11 +182,12 @@ export function EnvironmentsView({ api, projectId }: Props) {
     for (const s of p.stages) if (!s.checked) items.push({ label: `${s.name} sin comprobar: ${s.cause ?? ""}`, go: { kind: "stage", stage: s.name } });
     for (const pr of p.problems) {
       const n = /^#(\d+)$/.exec(pr.id);
-      items.push({ label: `${pr.id}: ${pr.message}`, go: n ? { kind: "card", pr: Number(n[1]) } : undefined });
+      const num = n ? Number(n[1]) : NaN;
+      items.push({ label: `${pr.id}: ${pr.message}`, go: n && hotfix.has(num) ? { kind: "card", pr: num } : undefined });
     }
     for (const d of p.drift)
       items.push({ label: `${d.level === "problem" ? "Problema" : "Aviso"} en ${d.stage}: ${d.cause}`, go: { kind: "stage", stage: d.stage } });
-    for (const f of data.file.problems) items.push({ label: `${data.file.path} ${f.id}: ${f.message}` });
+    for (const f of data.file.problems) items.push({ label: `${data.file.path}${f.id ? ` ${f.id}` : ""}: ${f.message}` });
     return items;
   }, [data]);
 
@@ -226,9 +227,7 @@ export function EnvironmentsView({ api, projectId }: Props) {
               </p>
               <ul>
                 {data.file.problems.map((p, i) => (
-                  <li key={i}>
-                    {p.id}: {p.message}
-                  </li>
+                  <li key={i}>{p.id ? `${p.id}: ${p.message}` : p.message}</li>
                 ))}
               </ul>
             </>

@@ -249,6 +249,16 @@ describe("EnvironmentsView · pipeline (v3.1 Corte 2 REQ-007)", () => {
     expect(within(gaps).getByText(".chuli/environments.json stages[3]: falta la rama").tagName).toBe("SPAN");
   });
 
+  it("formatea problemas de archivo sin id y problemas de PR no mergeado sin enlace", async () => {
+    const base = view();
+    const file = { ...base.file, problems: [{ path: ".chuli/environments.json", id: "", message: "etapa 2: falta la señal" }] };
+    const problems = [{ path: "https://github.com/acme/demo/pull/99", id: "#99", message: "Promoción: etapa «qa» desconocida" }];
+    await renderTab(envApi({ ...base, file, pipeline: { ...base.pipeline!, problems } }));
+    const gaps = screen.getByRole("region", { name: "Huecos" });
+    expect(within(gaps).getByText(".chuli/environments.json: etapa 2: falta la señal").tagName).toBe("SPAN");
+    expect(within(gaps).getByText("#99: Promoción: etapa «qa» desconocida").tagName).toBe("SPAN");
+  });
+
   it("«Actualizar» avisa mientras lee", async () => {
     let release = () => {};
     const api = envApi();
@@ -303,9 +313,18 @@ describe("EnvironmentsView · pipeline (v3.1 Corte 2 REQ-007)", () => {
   });
 
   it("lista los problemas del archivo cuando no alcanza para un pipeline", async () => {
-    const file = { path: ".chuli/environments.json", found: true, stages: [stages3[0]], problems: [{ path: ".chuli/environments.json", id: "stages[1]", message: "falta el nombre" }] };
+    const file = {
+      path: ".chuli/environments.json",
+      found: true,
+      stages: [stages3[0]],
+      problems: [
+        { path: ".chuli/environments.json", id: "stages[1]", message: "falta el nombre" },
+        { path: ".chuli/environments.json", id: "", message: "etapa 2: falta la señal" },
+      ],
+    };
     render(<EnvironmentsTab api={envApi(view({ file, pipeline: null }))} projectId="p1" />);
     expect(await screen.findByText(/stages\[1\]: falta el nombre/)).toBeInTheDocument();
+    expect(screen.getByText("etapa 2: falta la señal")).toBeInTheDocument();
   });
 
   it("se actualiza sola cuando cambia el archivo de entornos y «Actualizar» vuelve a leer", async () => {
@@ -404,6 +423,19 @@ describe("EnvironmentsView · niveles (v3.1 Corte 2 REQ-006)", () => {
     render(<EnvironmentsTab api={levelsApi(noFile(), new Error("sin git"))} projectId="p1" />);
     expect(await screen.findByText(/No se pudieron leer los niveles: sin git/)).toBeInTheDocument();
     expect(screen.getByText(/no tiene archivo de entornos/)).toBeInTheDocument();
+  });
+
+  it("mantiene «Actualizando…» deshabilitado mientras levels está pendiente", async () => {
+    let releaseLevels = () => {};
+    const api = envApi(noFile());
+    api.levels = vi.fn(() => new Promise<ProjectLevels>((r) => (releaseLevels = () => r(levels1))));
+    render(<EnvironmentsTab api={api} projectId="p1" />);
+    await screen.findByText(/no tiene archivo de entornos/);
+    const btn = screen.getByRole("button", { name: "Actualizando…" });
+    expect(btn).toBeDisabled();
+    await act(async () => releaseLevels());
+    expect(screen.getByRole("button", { name: "Actualizar" })).toBeEnabled();
+    expect(await screen.findByRole("region", { name: "Niveles" })).toBeInTheDocument();
   });
 
   it("al crear o borrar el archivo pasa de niveles a pipeline y de vuelta", async () => {
