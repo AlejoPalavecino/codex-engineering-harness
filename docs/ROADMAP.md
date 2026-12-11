@@ -1,12 +1,12 @@
 # Trayectoria de Chuli
 
-## Decisiones vigentes (v3.1)
+## Decisiones vigentes (v3.2)
 
 | Decisión | Motivo y consecuencia |
 | --- | --- |
 | Instalar en el perfil nativo de cada cliente (`~/.codex`, `~/.claude`, `~/.gemini/config`) | Un mismo núcleo de protocolos, roles y skills se proyecta al formato de OpenAI Codex, Claude Code y AGY CLI desde `config/models.json` y `scripts/client_targets.py`. Cada persona sigue trabajando en su cliente habitual. |
 | Usar Chuli Manager (CLI + TUI CRT en Go) para gestionar el ciclo de vida | Descarga, verifica por SHA-256, instala, actualiza, diagnostica y revierte perfiles, además de administrar modelos por rol, perfiles de AI guardados, integraciones MCP multi-cliente y skills activas. |
-| Sumar Chuli App de escritorio (Wails v3 + Go + React) local-first y de solo lectura | Concentra documentación con Mermaid, tableros TTP, GitHub, grafo de trazabilidad y pipeline de entornos sin escribir en los repositorios ni guardar secretos propios, apoyándose en el repositorio y `gh`. |
+| Sumar Chuli App de escritorio (Wails v3 + Go + React) local-first y con fronteras estrictas | Concentra documentación con Mermaid, tableros TTP, GitHub, grafo de trazabilidad y pipeline de entornos en solo lectura, y suma sesiones interactivas de agentes (`@xterm/xterm` + PTY sin `cgo`) aisladas en `<UserCacheDir>/chuli-app/worktrees/` con confirmación explícita para borrar worktrees o cerrar procesos activos. |
 | Adoptar ODD proporcional, TDD aplicable y TTP trazable | Los cambios chicos se resuelven con contexto mínimo y prueba focalizada. El trabajo sustancial conserva tablero en `odd/tasks/<slug>.md` con trazabilidad (`REQ-###`), impacto por archivo, quality gates y huellas SHA-256. |
 | Fijar y auditar el catálogo de 25 skills | Cinco skills propias, 18 de Gentle AI v4.4.0, Diagram Design 2.6 (293 archivos pineados en `UPSTREAM.json`) y Frontend Design (Anthropic). Cualquier actualización upstream entra con revisión y pruebas. |
 | Mantener modelos configurables por rol y preservar personalizaciones | El orquestador y los seis especialistas se configuran por preset, perfil guardado o descubrimiento local del cliente. Se distingue el modelo configurado del efectivamente observado en una sesión. |
@@ -31,6 +31,7 @@
 | 2.1.7 | Resiliencia ante límite de consultas de GitHub API ([tablero](../odd/tasks/github-rate-limit-fallback.md)): fallback seguro por redirección web en `Latest()` ante HTTP 403/429, resolución única por lote multi-plataforma y soporte opcional de `GITHUB_TOKEN`/`GH_TOKEN`. |
 | 3.0 | Chuli App Visor ([especificación](specs/chuli-app-v3.0.md), [tablero](../odd/tasks/chuli-app-v3.0.md), [refinamiento visual](../odd/tasks/chuli-app-visual.md)): app de escritorio Wails v3 con barra de proyectos, visor markdown/Mermaid con recarga en vivo, árbol/índice, tableros TTP con `taskboard.py check`, vista de PRs/issues con `gh`, administración del perfil desde la app y garantía de solo lectura compilada en CI para Windows, Linux y macOS. |
 | 3.1 | Trazabilidad y entornos ([Corte 1](specs/chuli-app-v3.1.md), [tablero Corte 1](../odd/tasks/chuli-app-v3.1.md); [Corte 2](specs/chuli-app-v3.1-entornos.md), [tablero Corte 2](../odd/tasks/chuli-app-v3.1-entornos.md), [recorrido real](specs/chuli-app-v3.1-entornos-recorrido.md), [issue #108](https://github.com/AlejoPalavecino/codex-engineering-harness/issues/108)): grafo épica → historia → requisito → tarea → PR → evidencia → entorno, propuestas de frontmatter, pipeline `dev → preprod → prod` con puertas reales (`CI`, `Evidencia`, `Reglas`), hotfix con back-merge, *drift*, escalera de niveles `0 → 3` y validación end-to-end contra repositorio real en GitHub. |
+| 3.2 | Sesiones de agente ([especificación](specs/chuli-app-v3.2-sesiones.md), [tablero](../odd/tasks/chuli-app-v3.2-sesiones.md), [recorrido real](specs/chuli-app-v3.2-sesiones-recorrido.md), [issue #120](https://github.com/AlejoPalavecino/codex-engineering-harness/issues/120), [PR #121](https://github.com/AlejoPalavecino/codex-engineering-harness/pull/121), [PR #122](https://github.com/AlejoPalavecino/codex-engineering-harness/pull/122)): descubrimiento sin flags de escalamiento (`codex`, `claude`, `agy`, shell), worktrees aislados en caché con guardas contra enlaces/trampas, PTY multiplataforma sin `cgo` (ConPTY + `creack/pty`), persistencia/reapertura en `sessions.json`, borrado seguro con confirmación explícita, `SessionsService` con inventario acotado y pestaña **Sesiones** con `@xterm/xterm` en «Fósforo refinado». |
 
 ## Próximos frentes y evidencia
 
