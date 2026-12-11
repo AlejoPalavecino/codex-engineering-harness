@@ -627,3 +627,76 @@ func TestPipelineReportsDriftAndKeepsTheFile(t *testing.T) {
 		t.Errorf("sin remoto: diferencias %+v, %d etapas", p.Drift, len(p.Stages))
 	}
 }
+
+// v3.1 Corte 2 REQ-009: the .chuli/environments.json and PR directive
+// examples in docs/TRACEABILITY.md validate cleanly in ReadEnvironments and
+// BuildPipeline with no problems.
+func TestEnvironmentsDocExamplesAreValid(t *testing.T) {
+	data, err := os.ReadFile(filepath.Join("..", "..", "docs", "TRACEABILITY.md"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	examples := map[string]string{}
+	for _, m := range docExample.FindAllStringSubmatch(string(data), -1) {
+		examples[m[1]] = m[2]
+	}
+	for _, req := range []string{environmentsFile, "pr", "pr:hotfix", "pr:promocion", "pr:back-merge"} {
+		if examples[req] == "" {
+			t.Fatalf("falta ejemplo %q en docs/TRACEABILITY.md", req)
+		}
+	}
+
+	repo, c := stagedRepo(t)
+	writeFile(t, repo, environmentsFile, examples[environmentsFile]+"\n")
+	env, err := ReadEnvironments(repo)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !env.Found || len(env.Problems) != 0 || len(env.Stages) < 2 {
+		t.Fatalf("entornos del ejemplo inválidos: %+v", env)
+	}
+
+	// #2 is the hotfix on main (prod), #3 promotes #1 to release, #4 back-merges #2 to develop.
+	gitIn(t, repo, "checkout", "--quiet", "main")
+	h := commitAt(t, repo, "hotfix doc", 1_700_000_600)
+	gitIn(t, repo, "checkout", "--quiet", "release")
+	gitIn(t, repo, "-c", "user.name=t", "-c", "user.email=t@example.invalid", "merge", "--quiet", "--no-edit", "main")
+	gitIn(t, repo, "checkout", "--quiet", "develop")
+	pick := commitAt(t, repo, "back-merge doc", 1_700_000_700)
+
+	prs := []GitHubPR{
+		mergedPR(1, c[3], "develop", examples["pr"]),
+		mergedPR(2, h, "main", examples["pr:hotfix"]),
+		mergedPR(3, c[5], "release", examples["pr:promocion"]),
+		mergedPR(4, pick, "develop", examples["pr:back-merge"]),
+	}
+	deploy := func(_ context.Context, envs []string) map[string]DeploymentHead {
+		out := map[string]DeploymentHead{}
+		for _, e := range envs {
+			if e == "production" {
+				out[e] = DeploymentHead{Commit: h}
+			}
+		}
+		return out
+	}
+	p := BuildPipeline(context.Background(), repo, env, prs, deploy)
+	if len(p.Problems) != 0 {
+		t.Fatalf("problemas en los ejemplos de entornos: %s", fmtProblems(p.Problems))
+	}
+	if len(p.Gaps) != 0 {
+		t.Fatalf("el ejemplo pr:back-merge debería cerrar el hueco en dev: %+v", p.Gaps)
+	}
+	byPR := map[int]PipelinePR{}
+	for _, pr := range p.PullRequests {
+		byPR[pr.Number] = pr
+	}
+	if byPR[2].Hotfix == nil || byPR[2].Hotfix.Stage != "prod" {
+		t.Errorf("pr:hotfix no marcó #2: %+v", byPR[2])
+	}
+	if !reflect.DeepEqual(byPR[3].Named, []string{"Promoción: #1"}) {
+		t.Errorf("pr:promocion = %+v", byPR[3].Named)
+	}
+	if !reflect.DeepEqual(byPR[4].Named, []string{"Back-merge: #2"}) {
+		t.Errorf("pr:back-merge = %+v", byPR[4].Named)
+	}
+}
