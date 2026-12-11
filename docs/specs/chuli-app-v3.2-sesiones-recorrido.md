@@ -1,11 +1,11 @@
 # Recorrido de Chuli App v3.2 (Sesiones de agente) en repositorio real
 
-Registro preliminar de verificación de [`TASK-008`](../../odd/tasks/chuli-app-v3.2-sesiones.md#task-008--validar-ci-multiplataforma-y-presupuesto-del-paquete-del-perfil) (empaquetado local del perfil) y [`TASK-009`](../../odd/tasks/chuli-app-v3.2-sesiones.md#task-009--recorrer-sesiones-reales-en-worktree-aislado-sobre-repo-de-prueba) sobre un clon local descartable del repositorio real conservado para pruebas, con compilación de `chuli-app.exe` y sonda real de `SessionManager` + PTY.
+Registro de verificación de [`TASK-008`](../../odd/tasks/chuli-app-v3.2-sesiones.md#task-008--validar-ci-multiplataforma-y-presupuesto-del-paquete-del-perfil) (CI multiplataforma + empaquetado portable del perfil) y [`TASK-009`](../../odd/tasks/chuli-app-v3.2-sesiones.md#task-009--recorrer-sesiones-reales-en-worktree-aislado-sobre-repo-de-prueba) sobre un clon local descartable del repositorio real conservado para pruebas, con compilación de `chuli-app.exe` y sonda real de `SessionManager` + PTY.
 
 - **Repositorio de prueba:** `https://github.com/AlejoPalavecino/chuli-app-entornos-demo` (clon local descartable, sin mutar el remoto)
 - **Fecha:** `2026-12-11`
 - **Especificación verificada:** [Chuli App v3.2 · Sesiones de agente](chuli-app-v3.2-sesiones.md) (`REQ-001`–`REQ-009`)
-- **Estado de cierre:** verificación local completa y revisión interactiva en `chuli-app.exe` (WebView2) aprobada por la persona responsable el `2026-12-11`; solo queda correr GitHub Actions multiplataforma tras el push de `feat/app-v3.2-sessions-manager` (`TASK-008`) para cerrar `TASK-008` y `TASK-009` en el tablero.
+- **Estado de cierre:** completo (`DONE: 9/9`). La corrida de GitHub Actions [`48866114496`](https://github.com/AlejoPalavecino/codex-engineering-harness/actions/runs/48866114496) sobre `feat/app-v3.2-sessions-manager` pasó en los tres sistemas operativos y la revisión interactiva en `chuli-app.exe` (WebView2) fue aprobada el `2026-12-11`.
 
 ---
 
@@ -65,5 +65,5 @@ Con `ProjectStore`, `SessionStore` y `WorktreesRoot` apuntando a carpetas tempor
 | `REQ-005` | Cumplido | Rechazo de `Force: false` en worktree `dirty` y limpieza completa con `Force: true` + `DeleteBranch: true` (`VERIFIED` en Ronda 2). |
 | `REQ-006` | Cumplido | Pestaña **Sesiones**, `@xterm/xterm`, aislamiento entre proyectos y diálogos de confirmación en `sessions.test.tsx` (`125/125` Vitest) + `ConfirmClose` en `app/services_test.go` (`VERIFIED`). |
 | `REQ-007` | Cumplido | Los 7 servicios previos conservan su inventario de solo lectura y `TestEveryReadViewLeavesTheProjectUnchanged` pasa sin regresiones (`4.165s`). |
-| `REQ-008` | Parcial (local verde, falta push CI) | Cross-compile sin `cgo`, `app/` (`go test`/`go build`), frontend (`tsc`/`vitest`/`build`) y paquete del perfil (`382` entradas, `0` rutas `app/`) verdes en local; falta disparar `validate.yml` en `ubuntu-latest`/`macos-latest`/`windows-latest` con Corte 2+3 pusheados. |
+| `REQ-008` | Cumplido | Corrida CI [`48866114496`](https://github.com/AlejoPalavecino/codex-engineering-harness/actions/runs/48866114496) en verde (`chuli-go` y `chuli-app` en `windows-latest`, `ubuntu-latest` y `macos-latest`, `security`/`govulncheck`, `structure`, instaladores y `release-candidate`) + paquete local del perfil (`382` entradas, `0` rutas `app/`). |
 | `REQ-009` | Cumplido | Sonda real de ciclo completo sobre `demo-clone`, compilación y arranque aislado de `chuli-app.exe` y prueba interactiva en WebView2 aprobada por la persona responsable el `2026-12-11`. |

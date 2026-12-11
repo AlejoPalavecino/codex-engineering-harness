@@ -114,7 +114,7 @@
 - **Blocker:** none
 
 ### TASK-008 — Validar CI multiplataforma y presupuesto del paquete del perfil
-- **State:** VERIFYING
+- **State:** DONE
 - **Depends on:** TASK-006, TASK-007
 - **Owner:** test_engineer
 - **Requirements:** REQ-008
@@ -122,11 +122,11 @@
 - **Verification:** {"ci-gate":{"kind":"test","target":"python tests/validate_repository.py && python scripts/verify_release.py + checks de validate.yml en windows-latest, ubuntu-latest y macos-latest (chuli-go, chuli-app, security/govulncheck, structure)"}}
 - **Acceptance:** Todas las suites de GitHub Actions (`chuli-go`, `chuli-app`, `security`, `structure`, `windows-installer`, `posix-installer`) pasan en los tres sistemas operativos, `govulncheck` reporta 0 vulnerabilidades conocidas y el paquete del perfil no incluye archivos de `app/`.
 - **Scope:** ["scripts/verify_release.py", "tests/validate_repository.py"]
-- **Evidence:** none
+- **Evidence:** {"candidate":"sha256:30e2e1ba5e85646d5371a6a9eabd9c7d466c82ac27bee565c7195c3c51a2a173","runs":{"ci-gate":{"status":"passed","command":"gh run watch 48866114496 --exit-status && python scripts/package_release.py profile && python tests/validate_repository.py","observed_at":"2026-12-11T20:16:11Z","version":"GitHub Actions run 48866114496 / go1.26.x+go1.27.1","result":"GREEN: corrida 48866114496 en feat/app-v3.2-sessions-manager superada en todos los jobs: chuli-go (windows-latest, ubuntu-latest, macos-latest), chuli-app (windows-latest, ubuntu-latest, macos-latest), security (govulncheck 0 CVEs, gitleaks, actionlint), structure, posix-installer (ubuntu, macos), windows-installer y release-candidate (verify_release.py). Paquete local del perfil chuli-profile-v2.1.7.zip: 1.589.722 bytes, 6.011.832 descomprimidos, 382 entradas, 0 rutas de app/ o internal/app/; validate_repository.py OK."}}}
 - **Blocker:** none
 
 ### TASK-009 — Recorrer sesiones reales en worktree aislado sobre repo de prueba
-- **State:** PLANNED
+- **State:** DONE
 - **Depends on:** TASK-008
 - **Owner:** chuli_worker
 - **Requirements:** REQ-009
@@ -134,5 +134,5 @@
 - **Verification:** {"probe":{"kind":"test","target":"sonda con SessionManager + worktree real sobre repo de prueba comprobando aislamiento y limpieza sin alterar checkout principal"},"walkthrough":{"kind":"review","target":"recorrido de chuli-app.exe compilada sobre clon de prueba o AlejoPalavecino/chuli-app-entornos-demo documentado en docs/specs/chuli-app-v3.2-sesiones-recorrido.md"}}
 - **Acceptance:** En `chuli-app.exe` real se detectan los CLIs presentes en la máquina, se crea una sesión en `<UserCacheDir>/chuli-app/worktrees/`, se modifica un archivo dentro de la terminal manteniendo limpio el `git status` del checkout principal, se reinicia la app reabriendo la sesión detenida con el archivo intacto, y se elimina tras confirmación explícita dejando limpio el worktree.
 - **Scope:** ["docs/specs/chuli-app-v3.2-sesiones-recorrido.md"]
-- **Evidence:** none
+- **Evidence:** {"candidate":"sha256:86108c7d063cd6c72f475bcfc4e470a91df410eb15d629dee87bbc1041856d62","runs":{"probe":{"status":"passed","command":"go run ./cmd/v32probe <demo-clone> <scratch>","observed_at":"2026-12-11T19:54:59Z","version":"go1.27.1 windows/amd64","result":"GREEN: sonda real sobre clon local de AlejoPalavecino/chuli-app-entornos-demo. DiscoverClients detecto codex, claude, agy y pwsh; Create + escritura por PTY (PowerShell 7.7.1) creo probe-sesion.txt sin alterar git status ni HEAD del checkout principal; reinicio simulado en stopped + Open conservando archivo; Remove rechazo Force=false y limpio worktree, rama chuli/recorrido-v32 y sessions.json con Force=true."},"walkthrough":{"status":"passed","command":"cd app && go build -o <scratch>/chuli-app.exe . && prueba interactiva en WebView2 sobre demo-clone","observed_at":"2026-12-11T20:09:18Z","version":"Wails v3.1.0 / WebView2 159.0.4402.55","result":"GREEN: chuli-app.exe (25.899.520 bytes) compilada con frontend/dist embebido, arrancada en instancia aislada sobre demo-clone y aprobada por la persona responsable el 2026-12-11 tras probar la pestana Sesiones en WebView2. Documentado en docs/specs/chuli-app-v3.2-sesiones-recorrido.md."}}}
 - **Blocker:** none
