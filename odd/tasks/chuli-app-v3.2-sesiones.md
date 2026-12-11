@@ -114,7 +114,7 @@
 - **Blocker:** none
 
 ### TASK-008 — Validar CI multiplataforma y presupuesto del paquete del perfil
-- **State:** PLANNED
+- **State:** VERIFYING
 - **Depends on:** TASK-006, TASK-007
 - **Owner:** test_engineer
 - **Requirements:** REQ-008
