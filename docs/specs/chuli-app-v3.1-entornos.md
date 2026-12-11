@@ -136,6 +136,12 @@ Manda el archivo; la app no corrige nada. Cada diferencia se muestra como proble
   - Teclado: ←/→ cambian de columna, ↑/↓ cambian de tarjeta y Enter expande o pliega.
   - Cada hueco con un elemento en la pestaña lleva a él: el PR, o la cabecera de la etapa. Los problemas del archivo de entornos se listan sin enlace, porque el archivo no se muestra en la pestaña; su ruta y su posición, como `stages[3]`, dicen dónde corregirlos.
   - Va en tres PRs encadenados: el servicio, la pestaña del pipeline, y los niveles con la etapa en Trazabilidad. TASK-007 cierra con el último.
+- **Decisiones del 2026-12-10 (parte C):**
+  - Los niveles se consultan solo cuando no hay pipeline. Con el archivo presente pero incompleto, la pestaña lista sus problemas y debajo muestra los niveles, porque la propuesta 2 → 3 es justamente el arreglo.
+  - Cada propuesta muestra su ganancia, cada archivo con su propio «Copiar», el comando con «Copiar comando» y las notas. Ningún control ejecuta ni escribe.
+  - En Trazabilidad la etapa se calcula como `StageOfAll`: la etapa más avanzada en la que están todos los PRs mergeados de la fila. Una tarea toma los PRs que la nombran; una historia, los de las tareas de sus requisitos.
+  - Se distinguen tres casos: «sin etapa» (los PRs no llegaron juntos a ninguna, o alguno no está mergeado), «etapa sin comprobar» con la causa (faltan datos de GitHub o del clon) y nada (ningún PR de la fila está en el pipeline, o el proyecto no tiene pipeline).
+  - Trazabilidad lee el pipeline aparte de los PRs, sin bloquear el árbol, con «Actualizar PRs» y cuando cambia el archivo de entornos. Si la lectura falla, el árbol queda igual y sin etapas.
 
 ### REQ-008 · Sin escrituras en el proyecto
 

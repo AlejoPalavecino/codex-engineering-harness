@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
-import { errorMessage, type EnvironmentsApi, type EnvironmentsView as View, type Gate, type PipelinePR, type StageHead } from "./api";
+import { errorMessage, type EnvironmentsApi, type EnvironmentsView as View, type Gate, type LevelStep, type PipelinePR, type ProjectLevels, type StageHead } from "./api";
 
 interface Props {
   api: EnvironmentsApi;
@@ -23,6 +23,11 @@ const gateStatus: Record<Gate["status"], { word: string; icon: string }> = {
   failed: { word: "falló", icon: "✕" },
   unchecked: { word: "sin comprobar", icon: "?" },
 };
+const stepStatus: Record<LevelStep["status"], { word: string; icon: string }> = {
+  met: { word: "cumplido", icon: "✓" },
+  missing: { word: "falta", icon: "✕" },
+  unchecked: { word: "sin comprobar", icon: "?" },
+};
 const presence: Record<PipelinePR["stages"][number]["status"], string> = { present: "está", absent: "no está", unchecked: "sin comprobar" };
 
 /** A column: «Sin etapa» first (key ""), then the stages in promotion order. */
@@ -39,6 +44,8 @@ const plural = (n: number) => (n === 1 ? "PR" : "PRs");
 
 export function EnvironmentsView({ api, projectId }: Props) {
   const [data, setData] = useState<View | null>(null);
+  // The guided levels, read only when there is no pipeline (REQ-006).
+  const [levels, setLevels] = useState<{ value: ProjectLevels } | { error: string } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [watchError, setWatchError] = useState<string | null>(null);
   // A read in flight: «Actualizar» says so instead of looking dead while gh answers.
@@ -67,6 +74,11 @@ export function EnvironmentsView({ api, projectId }: Props) {
         if (!r.alive) return;
         setData(v);
         setError(null);
+        if (v.pipeline) return setLevels(null);
+        api
+          .levels(projectId)
+          .then((l) => r.alive && setLevels({ value: l }))
+          .catch((err) => r.alive && setLevels({ error: errorMessage(err) }));
       })
       .catch((err) => r.alive && setError(errorMessage(err)))
       .finally(() => {
@@ -230,6 +242,8 @@ export function EnvironmentsView({ api, projectId }: Props) {
           )}
         </section>
       )}
+      {data && !pipeline && levels && "error" in levels && <p className="alert">No se pudieron leer los niveles: {levels.error}</p>}
+      {data && !pipeline && levels && "value" in levels && <Levels levels={levels.value} />}
       {pipeline && (
         <>
           <section className="trace-gaps" aria-label="Huecos">
@@ -415,6 +429,64 @@ function Card({ pr, tasks, open, tabbable, setRef, onToggle, onKey, onOpen }: Ca
         </div>
       )}
     </li>
+  );
+}
+
+/** Where the project stands and what to copy to climb one level; nothing here runs or writes. */
+function Levels({ levels }: { levels: ProjectLevels }) {
+  const title = levels.level === 0 ? "Sin CI" : (levels.steps.find((s) => s.level === levels.level)?.title ?? "");
+  const next = levels.next;
+  return (
+    <section className="env-levels" aria-label="Niveles">
+      <h2>
+        {levels.atLeast ? "Al menos nivel" : "Nivel"} {levels.level} · {title}
+      </h2>
+      {levels.atLeast && levels.cause && <p className="muted">No se pudo comprobar más: {levels.cause}</p>}
+      <ol className="env-steps">
+        {levels.steps.map((s) => (
+          <li key={s.level} className={`env-step env-step-${s.status}`}>
+            <span aria-hidden="true">{stepStatus[s.status].icon}</span> {s.level} · {s.title}: {stepStatus[s.status].word}
+            {s.cause && <span className="muted"> ({s.cause})</span>}
+          </li>
+        ))}
+      </ol>
+      {next && (
+        <div className="env-proposal">
+          <h3>
+            Para subir al nivel {next.to}
+          </h3>
+          <p>{next.gain}</p>
+          <p className="muted">La app no aplica nada: copiá cada bloque y revisalo antes de usarlo.</p>
+          {next.files.map((f) => (
+            <figure key={f.path}>
+              <figcaption>
+                <code>{f.path}</code> <CopyButton text={f.content} label={`Copiar ${f.path}`} />
+              </figcaption>
+              <pre>
+                <code>{f.content}</code>
+              </pre>
+            </figure>
+          ))}
+          {next.command && (
+            <figure>
+              <figcaption>
+                Comando <CopyButton text={next.command} label="Copiar comando" />
+              </figcaption>
+              <pre>
+                <code>{next.command}</code>
+              </pre>
+            </figure>
+          )}
+          {next.notes.length > 0 && (
+            <ul>
+              {next.notes.map((n, i) => (
+                <li key={i}>{n}</li>
+              ))}
+            </ul>
+          )}
+        </div>
+      )}
+    </section>
   );
 }
 

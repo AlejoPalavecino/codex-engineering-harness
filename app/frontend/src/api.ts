@@ -249,6 +249,8 @@ export interface TracePRs {
 export interface TraceApi {
   graph(projectId: string): Promise<TraceGraph>;
   pullRequests(projectId: string): Promise<TracePRs>;
+  /** The environments pipeline, for the stage of each PR, task and story (v3.1 Corte 2 REQ-007). */
+  pipeline?(projectId: string): Promise<EnvironmentsView>;
   openExternal(url: string): Promise<void>;
   /** Same observer as DocsApi: boards are markdown too. */
   watch?(projectId: string): Promise<void>;
@@ -284,6 +286,7 @@ const traceService = "main.TraceService";
 export const traceApi: TraceApi = {
   graph: async (projectId) => normalizeGraph(await Call.ByName(`${traceService}.Graph`, projectId)),
   pullRequests: async (projectId) => normalizePRs(await Call.ByName(`${traceService}.PullRequests`, projectId)),
+  pipeline: (projectId) => environmentsApi.pipeline(projectId),
   openExternal: (url) => Call.ByName(`${docsService}.OpenExternal`, url),
   watch: docsApi.watch,
   onChanged: docsApi.onChanged,

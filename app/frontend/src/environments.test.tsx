@@ -1,4 +1,4 @@
-import { act, render, screen, within } from "@testing-library/react";
+import { act, cleanup, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { App } from "./App";
@@ -320,6 +320,106 @@ describe("EnvironmentsView · pipeline (v3.1 Corte 2 REQ-007)", () => {
     await vi.waitFor(() => expect(api.pipeline).toHaveBeenCalledTimes(2));
     await userEvent.click(await screen.findByRole("button", { name: "Actualizar" }));
     await vi.waitFor(() => expect(api.pipeline).toHaveBeenCalledTimes(3));
+  });
+});
+
+const noFile = () => view({ file: { path: ".chuli/environments.json", found: false, stages: [], problems: [] }, pipeline: null });
+
+const levels1: ProjectLevels = {
+  level: 1,
+  atLeast: false,
+  steps: [
+    { level: 1, title: "CI en PRs", status: "met" },
+    { level: 2, title: "Rama principal protegida", status: "missing", cause: "main no exige checks" },
+    { level: 3, title: "Entornos", status: "missing" },
+  ],
+  next: {
+    from: 1,
+    to: 2,
+    gain: "GitHub no deja mergear en la rama por defecto si el CI falla.",
+    files: [{ path: "ruleset.json", content: '{"name": "ci"}' }],
+    command: "gh api --method POST repos/acme/demo/rulesets --input ruleset.json",
+    notes: ["Comprobá los nombres de los checks."],
+  },
+};
+
+function levelsApi(v: EnvironmentsView, l: ProjectLevels | Error) {
+  const api = envApi(v);
+  api.levels = vi.fn(async () => {
+    if (l instanceof Error) throw l;
+    return l;
+  });
+  return api;
+}
+
+describe("EnvironmentsView · niveles (v3.1 Corte 2 REQ-006)", () => {
+  it("sin pipeline muestra el nivel, cada paso con palabra y la propuesta para copiar", async () => {
+    const api = levelsApi(noFile(), levels1);
+    render(<EnvironmentsTab api={api} projectId="p1" />);
+    const region = await screen.findByRole("region", { name: "Niveles" });
+    expect(within(region).getByRole("heading", { name: "Nivel 1 · CI en PRs" })).toBeInTheDocument();
+    const steps = within(region).getAllByRole("listitem").map((li) => li.textContent);
+    expect(steps[0]).toContain("CI en PRs: cumplido");
+    expect(steps[1]).toContain("Rama principal protegida: falta");
+    expect(steps[1]).toContain("main no exige checks");
+    expect(within(region).getByText(levels1.next!.gain)).toBeInTheDocument();
+    expect(within(region).getByText('{"name": "ci"}')).toBeInTheDocument();
+    expect(within(region).getByText("Comprobá los nombres de los checks.")).toBeInTheDocument();
+    const writeText = vi.fn(async () => {});
+    Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
+    await userEvent.click(within(region).getByRole("button", { name: "Copiar ruleset.json" }));
+    expect(writeText).toHaveBeenLastCalledWith('{"name": "ci"}');
+    await userEvent.click(within(region).getByRole("button", { name: "Copiar comando" }));
+    expect(writeText).toHaveBeenLastCalledWith(levels1.next!.command);
+    expect(api.levels).toHaveBeenCalledWith("p1");
+    expect(api.openExternal).not.toHaveBeenCalled();
+  });
+
+  it("con pipeline no consulta los niveles", async () => {
+    const api = await renderTab();
+    expect(api.levels).not.toHaveBeenCalled();
+    expect(screen.queryByRole("region", { name: "Niveles" })).toBeNull();
+  });
+
+  it("nombra el nivel 0, dice «al menos» con la causa y marca lo que no se pudo comprobar", async () => {
+    render(<EnvironmentsTab api={levelsApi(noFile(), { level: 0, atLeast: false, steps: [{ level: 1, title: "CI en PRs", status: "missing" }], next: null })} projectId="p1" />);
+    expect(await screen.findByRole("heading", { name: "Nivel 0 · Sin CI" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /^Copiar/ })).toBeNull();
+    cleanup();
+    const unsure: ProjectLevels = { ...levels1, atLeast: true, cause: "sin acceso a las reglas", steps: [levels1.steps[0], { level: 2, title: "Rama principal protegida", status: "unchecked", cause: "sin acceso a las reglas" }] };
+    render(<EnvironmentsTab api={levelsApi(noFile(), unsure)} projectId="p1" />);
+    expect(await screen.findByRole("heading", { name: "Al menos nivel 1 · CI en PRs" })).toBeInTheDocument();
+    expect(screen.getByText(/No se pudo comprobar más: sin acceso a las reglas/)).toBeInTheDocument();
+    expect(screen.getAllByRole("listitem")[1].textContent).toContain("Rama principal protegida: sin comprobar");
+  });
+
+  it("con el archivo incompleto lista sus problemas y además los niveles", async () => {
+    const file = { path: ".chuli/environments.json", found: true, stages: [stages3[0]], problems: [{ path: ".chuli/environments.json", id: "stages[1]", message: "falta el nombre" }] };
+    render(<EnvironmentsTab api={levelsApi(view({ file, pipeline: null }), levels1)} projectId="p1" />);
+    expect(await screen.findByRole("region", { name: "Niveles" })).toBeInTheDocument();
+    expect(screen.getByText(/stages\[1\]: falta el nombre/)).toBeInTheDocument();
+  });
+
+  it("si no se pueden leer los niveles lo dice y conserva el resto", async () => {
+    render(<EnvironmentsTab api={levelsApi(noFile(), new Error("sin git"))} projectId="p1" />);
+    expect(await screen.findByText(/No se pudieron leer los niveles: sin git/)).toBeInTheDocument();
+    expect(screen.getByText(/no tiene archivo de entornos/)).toBeInTheDocument();
+  });
+
+  it("al crear o borrar el archivo pasa de niveles a pipeline y de vuelta", async () => {
+    const api = levelsApi(noFile(), levels1);
+    let current = noFile();
+    api.pipeline = vi.fn(async () => current);
+    render(<EnvironmentsTab api={api} projectId="p1" />);
+    await screen.findByRole("region", { name: "Niveles" });
+    current = view();
+    act(() => api.notify({ projectId: "p1", paths: [".chuli/environments.json"] }));
+    await screen.findByRole("region", { name: /^Sin etapa / });
+    expect(screen.queryByRole("region", { name: "Niveles" })).toBeNull();
+    current = noFile();
+    act(() => api.notify({ projectId: "p1", paths: [".chuli/environments.json"] }));
+    await screen.findByRole("region", { name: "Niveles" });
+    expect(api.levels).toHaveBeenCalledTimes(2);
   });
 });
 

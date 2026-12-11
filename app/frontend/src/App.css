@@ -388,3 +388,16 @@ button:disabled { opacity: 0.5; cursor: not-allowed; }
 .presence-unchecked { color: var(--amber); }
 .env-empty { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 1rem 1.25rem; }
 .env-empty h2 { margin: 0 0 0.5rem; font-family: var(--mono); font-size: 1rem; color: var(--beige); }
+
+/* Guided levels (REQ-006): the word says the state; the icon and color repeat it. */
+.env-levels { margin-top: 1rem; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 1rem 1.25rem; }
+.env-levels h2 { margin: 0 0 0.5rem; font-family: var(--mono); font-size: 1rem; color: var(--beige); }
+.env-levels h3 { margin: 1rem 0 0.25rem; font-family: var(--mono); font-size: 0.95rem; }
+.env-steps { margin: 0; padding-left: 0; list-style: none; }
+.env-steps li { padding: 0.15rem 0; }
+.env-step-met > span:first-child { color: var(--phosphor); }
+.env-step-missing > span:first-child { color: var(--red); }
+.env-step-unchecked > span:first-child { color: var(--amber); }
+.env-proposal figure { margin: 0.75rem 0 0; }
+.env-proposal figcaption { display: flex; gap: 0.5rem; align-items: center; flex-wrap: wrap; }
+.env-proposal pre { margin: 0.25rem 0 0; padding: 0.75rem; overflow-x: auto; background: var(--bg); border: 1px solid var(--line); border-radius: var(--radius); }
