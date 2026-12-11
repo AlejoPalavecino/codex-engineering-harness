@@ -5,7 +5,9 @@ import (
 	"fmt"
 	"net/url"
 	"os/exec"
+	"strings"
 	"sync"
+	"time"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
 
@@ -304,4 +306,301 @@ func (s *ProfileService) Discard(token string) { s.profiles.Discard(token) }
 func (s *ProfileService) ServiceShutdown() error {
 	s.profiles.Close()
 	return nil
+}
+
+const (
+	// SessionOutputEvent is emitted with coalesced UTF-8 output chunks for a session.
+	SessionOutputEvent = "sessions:output"
+	// SessionExitEvent is emitted when a session PTY process exits.
+	SessionExitEvent = "sessions:exit"
+	// SessionCloseRequestedEvent is emitted when closing the window is intercepted because sessions are still running.
+	SessionCloseRequestedEvent = "sessions:close-requested"
+
+	sessionCoalesceWindow = 16 * time.Millisecond
+	sessionCoalesceBytes  = 16 * 1024
+)
+
+// SessionOutput is the payload of SessionOutputEvent.
+type SessionOutput struct {
+	SessionID string `json:"sessionID"`
+	Data      string `json:"data"`
+}
+
+// SessionExit is the payload of SessionExitEvent.
+type SessionExit struct {
+	SessionID string `json:"sessionID"`
+	ExitCode  int    `json:"exitCode"`
+	Error     string `json:"error,omitempty"`
+}
+
+// SessionCloseRequested is the payload of SessionCloseRequestedEvent.
+type SessionCloseRequested struct {
+	RunningCount int `json:"runningCount"`
+}
+
+type pendingSessionOutput struct {
+	buf   strings.Builder
+	timer *time.Timer
+}
+
+// SessionsService manages isolated agent sessions, PTY streaming, and explicit
+// worktree cleanup inside <UserCacheDir>/chuli-app/worktrees/ and sessions.json
+// without mutating main project checkouts (v3.2 REQ-003..REQ-007).
+// Bound name prefix: "main.SessionsService".
+type SessionsService struct {
+	manager *chuliapp.SessionManager
+	emit    func(event string, payload any)
+	quit    func()
+
+	closeMu        sync.Mutex
+	closeConfirmed bool
+
+	emitMu       sync.Mutex
+	outMu        sync.Mutex
+	shuttingDown bool
+	pending      map[string]*pendingSessionOutput
+}
+
+// NewSessionsService builds SessionsService backed by default user config and cache paths.
+func NewSessionsService(store *chuliapp.ProjectStore) (*SessionsService, error) {
+	return newSessionsServiceWithConfig(chuliapp.SessionManagerConfig{Projects: store}, nil, nil)
+}
+
+func newSessionsServiceWithConfig(cfg chuliapp.SessionManagerConfig, emit func(string, any), quit func()) (*SessionsService, error) {
+	if emit == nil {
+		emit = defaultEmitEvent
+	}
+	if quit == nil {
+		quit = defaultQuitApp
+	}
+	svc := &SessionsService{
+		emit:    emit,
+		quit:    quit,
+		pending: make(map[string]*pendingSessionOutput),
+	}
+	userCallbacks := cfg.Callbacks
+	cfg.Callbacks = chuliapp.SessionCallbacks{
+		OnOutput: func(sessionID, data string) {
+			if userCallbacks.OnOutput != nil {
+				userCallbacks.OnOutput(sessionID, data)
+			}
+			svc.enqueueOutput(sessionID, data)
+		},
+		OnExit: func(sessionID string, code int, err error) {
+			svc.emitExit(sessionID, code, err)
+			if userCallbacks.OnExit != nil {
+				userCallbacks.OnExit(sessionID, code, err)
+			}
+		},
+	}
+	mgr, err := chuliapp.NewSessionManager(cfg)
+	if err != nil {
+		return nil, err
+	}
+	svc.manager = mgr
+	return svc, nil
+}
+
+func defaultEmitEvent(name string, payload any) {
+	if a := application.Get(); a != nil && a.Event != nil {
+		a.Event.Emit(name, payload)
+	}
+}
+
+func defaultQuitApp() {
+	if a := application.Get(); a != nil {
+		a.Quit()
+	}
+}
+
+// Clients lists available agent CLIs and the system interactive shell.
+func (s *SessionsService) Clients() []chuliapp.AgentClient {
+	return s.manager.DiscoverClients()
+}
+
+// List returns sessions for projectID (or all projects when empty) with live worktree status.
+func (s *SessionsService) List(ctx context.Context, projectID string) ([]chuliapp.SessionView, error) {
+	return s.manager.List(ctx, projectID)
+}
+
+// Create provisions an isolated worktree under UserCacheDir and launches the session PTY.
+func (s *SessionsService) Create(ctx context.Context, req chuliapp.CreateSessionRequest) (chuliapp.SessionView, error) {
+	return s.manager.Create(ctx, req)
+}
+
+// Open starts a fresh PTY process for a stopped session inside its existing worktree.
+func (s *SessionsService) Open(ctx context.Context, sessionID string, cols, rows int) (chuliapp.SessionView, error) {
+	return s.manager.Open(ctx, sessionID, cols, rows)
+}
+
+// Write forwards user terminal input to a running session PTY.
+func (s *SessionsService) Write(sessionID, data string) error {
+	return s.manager.Write(sessionID, []byte(data))
+}
+
+// Resize updates PTY dimensions for a running session.
+func (s *SessionsService) Resize(sessionID string, cols, rows int) error {
+	return s.manager.Resize(sessionID, cols, rows)
+}
+
+// History returns the bounded recent UTF-8 output buffer for sessionID.
+func (s *SessionsService) History(sessionID string) string {
+	return s.manager.History(sessionID)
+}
+
+// Stop terminates a running session cleanly and waits for its output loop to exit.
+func (s *SessionsService) Stop(sessionID string) error {
+	return s.manager.Stop(sessionID, 3*time.Second)
+}
+
+// RemoveSummary inspects uncommitted changes and ahead commits before deletion confirmation.
+func (s *SessionsService) RemoveSummary(ctx context.Context, sessionID string) (chuliapp.SessionRemoveSummary, error) {
+	return s.manager.RemoveSummary(ctx, sessionID)
+}
+
+// Remove deletes a session worktree under UserCacheDir and removes its sessions.json entry.
+func (s *SessionsService) Remove(ctx context.Context, sessionID string, opts chuliapp.RemoveSessionOptions) error {
+	return s.manager.Remove(ctx, sessionID, opts)
+}
+
+// RunningCount returns the number of active PTY sessions across all projects.
+func (s *SessionsService) RunningCount() int {
+	return s.manager.RunningCount()
+}
+
+// ConfirmClose marks app shutdown as confirmed, stops active sessions, and quits the app.
+func (s *SessionsService) ConfirmClose() error {
+	s.closeMu.Lock()
+	s.closeConfirmed = true
+	s.closeMu.Unlock()
+
+	err := s.shutdownSessions()
+	if s.quit != nil {
+		s.quit()
+	}
+	return err
+}
+
+// ServiceShutdown stops all running session processes cleanly when Wails shuts down.
+func (s *SessionsService) ServiceShutdown() error {
+	return s.shutdownSessions()
+}
+
+func (s *SessionsService) shutdownSessions() error {
+	s.outMu.Lock()
+	s.shuttingDown = true
+	s.outMu.Unlock()
+
+	err := s.manager.CloseAll(3 * time.Second)
+	s.flushAllPending()
+	return err
+}
+
+func (s *SessionsService) shouldInterceptClose() bool {
+	s.closeMu.Lock()
+	confirmed := s.closeConfirmed
+	s.closeMu.Unlock()
+	return !confirmed && s.manager.HasRunning()
+}
+
+func (s *SessionsService) notifyCloseRequested() {
+	if s.emit != nil {
+		s.emit(SessionCloseRequestedEvent, SessionCloseRequested{RunningCount: s.manager.RunningCount()})
+	}
+}
+
+func (s *SessionsService) enqueueOutput(sessionID, data string) {
+	if data == "" {
+		return
+	}
+	s.outMu.Lock()
+	if s.shuttingDown {
+		s.outMu.Unlock()
+		return
+	}
+	entry, ok := s.pending[sessionID]
+	if !ok {
+		entry = &pendingSessionOutput{}
+		s.pending[sessionID] = entry
+	}
+	entry.buf.WriteString(data)
+	shouldFlushNow := entry.buf.Len() >= sessionCoalesceBytes
+	if !shouldFlushNow && entry.timer == nil {
+		entry.timer = time.AfterFunc(sessionCoalesceWindow, func() {
+			s.flushOutput(sessionID)
+		})
+	}
+	s.outMu.Unlock()
+
+	if shouldFlushNow {
+		s.flushOutput(sessionID)
+	}
+}
+
+func (s *SessionsService) popPendingLocked(sessionID string) string {
+	entry, ok := s.pending[sessionID]
+	if !ok {
+		return ""
+	}
+	if entry.timer != nil {
+		entry.timer.Stop()
+		entry.timer = nil
+	}
+	chunk := entry.buf.String()
+	delete(s.pending, sessionID)
+	return chunk
+}
+
+func (s *SessionsService) flushOutput(sessionID string) {
+	s.emitMu.Lock()
+	defer s.emitMu.Unlock()
+
+	s.outMu.Lock()
+	chunk := s.popPendingLocked(sessionID)
+	s.outMu.Unlock()
+
+	if chunk != "" && s.emit != nil {
+		s.emit(SessionOutputEvent, SessionOutput{SessionID: sessionID, Data: chunk})
+	}
+}
+
+func (s *SessionsService) emitExit(sessionID string, code int, exitErr error) {
+	s.emitMu.Lock()
+	defer s.emitMu.Unlock()
+
+	s.outMu.Lock()
+	chunk := s.popPendingLocked(sessionID)
+	s.outMu.Unlock()
+
+	if chunk != "" && s.emit != nil {
+		s.emit(SessionOutputEvent, SessionOutput{SessionID: sessionID, Data: chunk})
+	}
+	if s.emit != nil {
+		payload := SessionExit{SessionID: sessionID, ExitCode: code}
+		if exitErr != nil {
+			payload.Error = exitErr.Error()
+		}
+		s.emit(SessionExitEvent, payload)
+	}
+}
+
+func (s *SessionsService) flushAllPending() {
+	s.emitMu.Lock()
+	defer s.emitMu.Unlock()
+
+	s.outMu.Lock()
+	chunks := make(map[string]string, len(s.pending))
+	for id := range s.pending {
+		if chunk := s.popPendingLocked(id); chunk != "" {
+			chunks[id] = chunk
+		}
+	}
+	s.outMu.Unlock()
+
+	if s.emit == nil {
+		return
+	}
+	for id, chunk := range chunks {
+		s.emit(SessionOutputEvent, SessionOutput{SessionID: id, Data: chunk})
+	}
 }
