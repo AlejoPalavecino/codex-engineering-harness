@@ -1,0 +1,543 @@
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import {
+  errorMessage,
+  type AgentClient,
+  type SessionRemoveSummary,
+  type SessionState,
+  type SessionView,
+  type SessionsApi,
+} from "./api";
+import { TerminalPane, type TerminalHandle } from "./TerminalPane";
+
+interface SessionsViewProps {
+  api: SessionsApi;
+  projectId: string;
+  selectedSessionId?: string;
+  onSelectSession?: (sessionId: string | null) => void;
+  createTerminal?: () => TerminalHandle;
+}
+
+function stateBadge(state: SessionState): { symbol: string; label: string; className: string } {
+  switch (state) {
+    case "running":
+      return { symbol: "●", label: "Activa", className: "state state-done" };
+    case "missing":
+      return { symbol: "▲", label: "Sin worktree", className: "state state-blocked" };
+    default:
+      return { symbol: "■", label: "Detenida", className: "state state-ready" };
+  }
+}
+
+function defaultClientId(list: AgentClient[]): string {
+  const firstAi = list.find((c) => c.id !== "shell" && c.available);
+  if (firstAi) return firstAi.id;
+  const shell = list.find((c) => c.id === "shell" && c.available);
+  return shell?.id ?? list[0]?.id ?? "shell";
+}
+
+export function SessionsView({
+  api,
+  projectId,
+  selectedSessionId,
+  onSelectSession,
+  createTerminal,
+}: SessionsViewProps) {
+  const [clients, setClients] = useState<AgentClient[]>([]);
+  const [sessions, setSessions] = useState<SessionView[]>([]);
+  const [localSelectedId, setLocalSelectedId] = useState<string | null>(selectedSessionId ?? null);
+  const [loading, setLoading] = useState(true);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const [creating, setCreating] = useState(false);
+  const [title, setTitle] = useState("");
+  const [clientId, setClientId] = useState("shell");
+  const [baseRef, setBaseRef] = useState("");
+
+  const [deleteSummary, setDeleteSummary] = useState<SessionRemoveSummary | null>(null);
+  const [deleteBranch, setDeleteBranch] = useState(false);
+  const [confirmForce, setConfirmForce] = useState(false);
+
+  const toolbarFocusRef = useRef<HTMLButtonElement | null>(null);
+  const selectedSessionRef = useRef(selectedSessionId);
+  selectedSessionRef.current = selectedSessionId;
+
+  const selectSession = useCallback(
+    (id: string | null) => {
+      setLocalSelectedId(id);
+      onSelectSession?.(id);
+    },
+    [onSelectSession],
+  );
+
+  const loadAll = useCallback(async (): Promise<SessionView[] | null> => {
+    try {
+      const [cls, list] = await Promise.all([api.clients(), api.list(projectId)]);
+      setClients(cls);
+      setClientId((cur) => (cls.some((c) => c.id === cur && c.available) ? cur : defaultClientId(cls)));
+      setSessions(list);
+      return list;
+    } catch (err) {
+      setError(errorMessage(err));
+      return null;
+    } finally {
+      setLoading(false);
+    }
+  }, [api, projectId]);
+
+  useEffect(() => {
+    let cancelled = false;
+    setLoading(true);
+    setError(null);
+    setDeleteSummary(null);
+    setConfirmForce(false);
+
+    Promise.all([api.clients(), api.list(projectId)])
+      .then(([cls, list]) => {
+        if (cancelled) return;
+        setClients(cls);
+        setClientId((cur) => (cls.some((c) => c.id === cur && c.available) ? cur : defaultClientId(cls)));
+        setSessions(list);
+        const initialId = selectedSessionRef.current;
+        const preferred =
+          initialId && list.some((s) => s.id === initialId) ? initialId : list[0]?.id ?? null;
+        setLocalSelectedId(preferred);
+      })
+      .catch((err) => {
+        if (!cancelled) setError(errorMessage(err));
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [api, projectId]);
+
+  useEffect(() => {
+    const offExit = api.onExit((ev) => {
+      setSessions((prev) =>
+        prev.map((s) =>
+          s.id === ev.sessionID
+            ? { ...s, state: s.worktree.exists ? "stopped" : "missing", exitCode: ev.exitCode }
+            : s,
+        ),
+      );
+      void api.list(projectId).then((list) => setSessions(list)).catch(() => {});
+    });
+    return offExit;
+  }, [api, projectId]);
+
+  const activeId = useMemo(() => {
+    if (localSelectedId && sessions.some((s) => s.id === localSelectedId)) {
+      return localSelectedId;
+    }
+    return sessions[0]?.id ?? null;
+  }, [localSelectedId, sessions]);
+
+  const selected = sessions.find((s) => s.id === activeId) ?? null;
+  const missingClients = clients.filter((c) => !c.available);
+  const anyAvailable = clients.some((c) => c.available);
+
+  async function handleCreate(e: FormEvent) {
+    e.preventDefault();
+    if (!title.trim()) {
+      setError("Ingresá un título para la sesión.");
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    try {
+      const created = await api.create({
+        projectID: projectId,
+        title: title.trim(),
+        client: clientId,
+        baseRef: baseRef.trim() || undefined,
+        cols: 80,
+        rows: 24,
+      });
+      setTitle("");
+      setBaseRef("");
+      setCreating(false);
+      await loadAll();
+      selectSession(created.id);
+    } catch (err) {
+      setError(errorMessage(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleOpen(sessionId: string) {
+    setBusy(true);
+    setError(null);
+    try {
+      const opened = await api.open(sessionId, 80, 24);
+      setSessions((prev) => prev.map((s) => (s.id === sessionId ? opened : s)));
+      selectSession(opened.id);
+    } catch (err) {
+      setError(errorMessage(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleStop(sessionId: string) {
+    setBusy(true);
+    setError(null);
+    try {
+      await api.stop(sessionId);
+      await loadAll();
+    } catch (err) {
+      setError(errorMessage(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleRequestDelete(sessionId: string) {
+    setBusy(true);
+    setError(null);
+    try {
+      const sum = await api.removeSummary(sessionId);
+      setDeleteSummary(sum);
+      setDeleteBranch(false);
+      setConfirmForce(false);
+    } catch (err) {
+      setError(errorMessage(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const needsForceConfirmation = Boolean(
+    deleteSummary &&
+      (deleteSummary.requiresForce || (deleteBranch && deleteSummary.aheadCommits > 0)),
+  );
+
+  async function handleConfirmDelete() {
+    if (!deleteSummary) return;
+    if (needsForceConfirmation && !confirmForce) return;
+    setBusy(true);
+    setError(null);
+    try {
+      await api.remove(deleteSummary.sessionID, {
+        confirm: true,
+        force: needsForceConfirmation,
+        deleteBranch,
+      });
+      const removedId = deleteSummary.sessionID;
+      setDeleteSummary(null);
+      setConfirmForce(false);
+      const list = await api.list(projectId);
+      setSessions(list);
+      if (activeId === removedId) {
+        selectSession(list[0]?.id ?? null);
+      }
+    } catch (err) {
+      setError(errorMessage(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="sessions">
+      <aside className="sessions-list-pane" aria-label="Listado de sesiones">
+        <div className="sessions-list-head">
+          <h2>Sesiones</h2>
+          <button
+            type="button"
+            className="primary"
+            aria-expanded={creating}
+            disabled={busy || !anyAvailable}
+            onClick={() => {
+              setError(null);
+              setCreating((v) => !v);
+            }}
+          >
+            + Nueva sesión
+          </button>
+        </div>
+
+        {missingClients.length > 0 && (
+          <div className="sessions-clients-status" role="status">
+            <strong>CLIs no disponibles en PATH:</strong>
+            <ul>
+              {missingClients.map((c) => (
+                <li key={c.id}>
+                  <span>{c.label}</span>
+                  {c.cause ? ` — ${c.cause}. ` : " "}
+                  {c.hint ? <span className="muted">{c.hint}</span> : null}
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+
+        {creating && (
+          <form className="session-form" aria-label="Nueva sesión" onSubmit={handleCreate}>
+            <label>
+              Título
+              <input
+                type="text"
+                value={title}
+                onChange={(e) => setTitle(e.target.value)}
+                placeholder="Ej: Ajuste de validación"
+                disabled={busy}
+              />
+            </label>
+            <label>
+              Cliente
+              <select value={clientId} onChange={(e) => setClientId(e.target.value)} disabled={busy}>
+                {clients.map((c) => (
+                  <option key={c.id} value={c.id} disabled={!c.available}>
+                    {c.label}
+                    {!c.available ? " (no instalado)" : ""}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label>
+              Rama base (opcional)
+              <input
+                type="text"
+                value={baseRef}
+                onChange={(e) => setBaseRef(e.target.value)}
+                placeholder="Rama actual / HEAD"
+                disabled={busy}
+              />
+            </label>
+            <div className="session-form-actions">
+              <button type="submit" className="primary" disabled={busy || !anyAvailable}>
+                Iniciar sesión
+              </button>
+              <button type="button" disabled={busy} onClick={() => setCreating(false)}>
+                Cancelar
+              </button>
+            </div>
+          </form>
+        )}
+
+        {loading ? (
+          <p className="muted">Cargando sesiones…</p>
+        ) : sessions.length === 0 ? (
+          <p className="muted">No hay sesiones en este proyecto todavía.</p>
+        ) : (
+          <ul className="session-list" aria-label="Sesiones del proyecto">
+            {sessions.map((s) => {
+              const badge = stateBadge(s.state);
+              const isCurrent = s.id === selected?.id;
+              return (
+                <li key={s.id}>
+                  <button
+                    type="button"
+                    className="session-item"
+                    aria-current={isCurrent ? "true" : undefined}
+                    onClick={() => {
+                      setDeleteSummary(null);
+                      selectSession(s.id);
+                    }}
+                  >
+                    <span className="session-item-top">
+                      <strong>{s.title}</strong>
+                      <span className={badge.className}>
+                        <span aria-hidden="true">{badge.symbol} </span>
+                        {badge.label}
+                      </span>
+                    </span>
+                    <span className="session-item-meta">
+                      <span>{s.client}</span>
+                      <span>{s.branch}</span>
+                    </span>
+                    {(s.worktree.dirty || s.worktree.aheadCommits > 0 || !s.worktree.exists) && (
+                      <span className="session-item-worktree">
+                        {!s.worktree.exists ? (
+                          <span className="notice">worktree ausente</span>
+                        ) : (
+                          <>
+                            {s.worktree.dirty && (
+                              <span className="notice">
+                                {s.worktree.changedFiles}{" "}
+                                {s.worktree.changedFiles === 1 ? "cambio" : "cambios"}
+                              </span>
+                            )}
+                            {s.worktree.aheadCommits > 0 && (
+                              <span>+{s.worktree.aheadCommits} commits</span>
+                            )}
+                          </>
+                        )}
+                      </span>
+                    )}
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </aside>
+
+      <section className="sessions-main" aria-label="Terminal de sesión">
+        {error && (
+          <div role="alert" className="alert">
+            {error}
+          </div>
+        )}
+
+        {selected ? (
+          <>
+            <header className="sessions-toolbar">
+              <div className="sessions-toolbar-info">
+                <h3>{selected.title}</h3>
+                <p className="path">
+                  {selected.client} · {selected.branch} · base {selected.baseRef}
+                </p>
+              </div>
+              <div className="sessions-toolbar-actions">
+                {selected.state === "running" ? (
+                  <button
+                    ref={toolbarFocusRef}
+                    type="button"
+                    disabled={busy}
+                    onClick={() => handleStop(selected.id)}
+                  >
+                    Detener
+                  </button>
+                ) : selected.state === "stopped" ? (
+                  <button
+                    ref={toolbarFocusRef}
+                    type="button"
+                    className="primary"
+                    disabled={busy}
+                    onClick={() => handleOpen(selected.id)}
+                  >
+                    Abrir / Conectar
+                  </button>
+                ) : (
+                  <button
+                    ref={toolbarFocusRef}
+                    type="button"
+                    className="danger"
+                    disabled={busy}
+                    onClick={() => handleRequestDelete(selected.id)}
+                  >
+                    Eliminar…
+                  </button>
+                )}
+                {selected.state !== "missing" && (
+                  <button
+                    type="button"
+                    className="danger"
+                    disabled={busy}
+                    onClick={() => handleRequestDelete(selected.id)}
+                  >
+                    Eliminar…
+                  </button>
+                )}
+              </div>
+              <p className="sessions-kbd-hint muted">
+                Atajo: <code>Shift+Esc</code> vuelve desde la terminal
+              </p>
+            </header>
+
+            {deleteSummary && deleteSummary.sessionID === selected.id && (
+              <div
+                className="confirm session-delete-confirm"
+                role="alertdialog"
+                aria-labelledby="delete-session-title"
+              >
+                <p id="delete-session-title">
+                  Eliminar sesión <strong>{deleteSummary.title}</strong> ({deleteSummary.branch})
+                </p>
+                <ul className="session-delete-details">
+                  {deleteSummary.running && (
+                    <li className="notice">El proceso activo se detendrá al eliminar.</li>
+                  )}
+                  {!deleteSummary.worktree.exists ? (
+                    <li>La carpeta del worktree ya no existe; se saneará con Git prune.</li>
+                  ) : (
+                    <>
+                      <li>
+                        Cambios sin commitear: {deleteSummary.changedFiles}{" "}
+                        {deleteSummary.dirty ? "(requiere confirmación)" : "(limpio)"}
+                      </li>
+                      <li>Commits adelantados sobre {deleteSummary.baseRef}: {deleteSummary.aheadCommits}</li>
+                    </>
+                  )}
+                </ul>
+                <label className="session-checkbox">
+                  <input
+                    type="checkbox"
+                    checked={deleteBranch}
+                    onChange={(e) => {
+                      setDeleteBranch(e.target.checked);
+                      setConfirmForce(false);
+                    }}
+                  />
+                  Eliminar también la rama {deleteSummary.branch}
+                </label>
+                {needsForceConfirmation && (
+                  <label className="session-checkbox notice">
+                    <input
+                      type="checkbox"
+                      checked={confirmForce}
+                      onChange={(e) => setConfirmForce(e.target.checked)}
+                    />
+                    Confirmo descartar los cambios locales sin guardar
+                  </label>
+                )}
+                <div className="session-form-actions">
+                  <button
+                    type="button"
+                    className="danger"
+                    disabled={busy || (needsForceConfirmation && !confirmForce)}
+                    onClick={handleConfirmDelete}
+                  >
+                    Confirmar eliminación
+                  </button>
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() => {
+                      setDeleteSummary(null);
+                      setConfirmForce(false);
+                    }}
+                  >
+                    Cancelar
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {selected.state === "stopped" && (
+              <p role="status" className="sessions-state-banner muted">
+                Sesión detenida. Reabrila con «Abrir / Conectar» para retomar sobre el mismo worktree.
+              </p>
+            )}
+            {selected.state === "missing" && (
+              <p role="status" className="sessions-state-banner notice">
+                {selected.worktree.cause ?? "La carpeta del worktree ya no existe en disco."}
+              </p>
+            )}
+
+            <TerminalPane
+              key={selected.id}
+              api={api}
+              sessionId={selected.id}
+              isRunning={selected.state === "running"}
+              onEscapeFocus={() => toolbarFocusRef.current?.focus()}
+              createTerminal={createTerminal}
+            />
+          </>
+        ) : (
+          <div className="sessions-empty">
+            <p className="muted">
+              Seleccioná una sesión del proyecto o creá una nueva para trabajar en un worktree aislado.
+            </p>
+          </div>
+        )}
+      </section>
+    </div>
+  );
+}

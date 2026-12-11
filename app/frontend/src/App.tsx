@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
-import { errorMessage, type DocsApi, type EnvironmentsApi, type GitHubApi, type ProfileApi, type Project, type ProjectsApi, type TaskboardsApi, type TraceApi } from "./api";
+import { errorMessage, type DocsApi, type EnvironmentsApi, type GitHubApi, type ProfileApi, type Project, type ProjectsApi, type SessionsApi, type TaskboardsApi, type TraceApi } from "./api";
 import { DocsView } from "./Docs";
 import { EnvironmentsView } from "./Environments";
 import { GitHubView } from "./GitHub";
 import { ProfileView } from "./Profile";
+import { SessionsView } from "./Sessions";
 import { TaskboardsView } from "./Taskboards";
+import type { TerminalHandle } from "./TerminalPane";
 import { TraceView } from "./Trace";
 
 interface Props {
@@ -15,25 +17,30 @@ interface Props {
   profileApi?: ProfileApi;
   traceApi?: TraceApi;
   environmentsApi?: EnvironmentsApi;
+  sessionsApi?: SessionsApi;
+  createTerminal?: () => TerminalHandle;
 }
 
-type View = "docs" | "boards" | "github" | "trace" | "environments";
+type View = "docs" | "boards" | "github" | "trace" | "environments" | "sessions";
 const allViews: { id: View; label: string }[] = [
   { id: "docs", label: "Documentos" },
   { id: "boards", label: "Tableros" },
   { id: "github", label: "GitHub" },
   { id: "trace", label: "Trazabilidad" },
   { id: "environments", label: "Entornos" },
+  { id: "sessions", label: "Sesiones" },
 ];
 
-export function App({ api, docsApi, boardsApi, githubApi, profileApi, traceApi, environmentsApi }: Props) {
+export function App({ api, docsApi, boardsApi, githubApi, profileApi, traceApi, environmentsApi, sessionsApi, createTerminal }: Props) {
   const [projects, setProjects] = useState<Project[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [pendingRemove, setPendingRemove] = useState<string | null>(null);
+  const [closePromptCount, setClosePromptCount] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
-  // Last document opened in each project, so coming back resumes the reading.
+  // Last document or session opened in each project, so coming back resumes the context.
   const [openDocs, setOpenDocs] = useState<Record<string, string>>({});
+  const [openSessions, setOpenSessions] = useState<Record<string, string>>({});
   const [view, setView] = useState<View>("docs");
   // The Chuli profile is global, not per project: it has its own section.
   const [section, setSection] = useState<"project" | "profile">("project");
@@ -42,12 +49,12 @@ export function App({ api, docsApi, boardsApi, githubApi, profileApi, traceApi, 
   const [profileOpened, setProfileOpened] = useState(false);
   // Board to bring into view when Tableros opens from Trazabilidad.
   const [boardFocus, setBoardFocus] = useState<string | null>(null);
-  const tabRefs = useRef<Record<View, HTMLButtonElement | null>>({ docs: null, boards: null, github: null, trace: null, environments: null });
+  const tabRefs = useRef<Record<View, HTMLButtonElement | null>>({ docs: null, boards: null, github: null, trace: null, environments: null, sessions: null });
   // Only the views whose API is available get a tab.
   const views = useMemo(() => {
-    const available: Record<View, unknown> = { docs: true, boards: boardsApi, github: githubApi, trace: traceApi, environments: environmentsApi };
+    const available: Record<View, unknown> = { docs: true, boards: boardsApi, github: githubApi, trace: traceApi, environments: environmentsApi, sessions: sessionsApi };
     return allViews.filter((v) => available[v.id]);
-  }, [boardsApi, githubApi, traceApi, environmentsApi]);
+  }, [boardsApi, githubApi, traceApi, environmentsApi, sessionsApi]);
 
   function selectView(v: View) {
     setView(v);
@@ -96,6 +103,24 @@ export function App({ api, docsApi, boardsApi, githubApi, profileApi, traceApi, 
   useEffect(() => {
     void refresh();
   }, [refresh]);
+
+  useEffect(() => {
+    if (!sessionsApi) return;
+    return sessionsApi.onCloseRequested((ev) => {
+      setClosePromptCount(ev.runningCount);
+    });
+  }, [sessionsApi]);
+
+  async function confirmAppClose() {
+    if (!sessionsApi) return;
+    setError(null);
+    try {
+      setClosePromptCount(null);
+      await sessionsApi.confirmClose();
+    } catch (err) {
+      setError(errorMessage(err));
+    }
+  }
 
   async function addProject() {
     setError(null);
@@ -178,6 +203,20 @@ export function App({ api, docsApi, boardsApi, githubApi, profileApi, traceApi, 
       </nav>
 
       <main className="content">
+        {closePromptCount !== null && (
+          <div className="confirm close-confirm" role="alertdialog" aria-labelledby="close-app-title">
+            <p id="close-app-title">
+              Hay {closePromptCount} {closePromptCount === 1 ? "sesión activa" : "sesiones activas"} en
+              ejecución. ¿Querés detenerlas antes de cerrar Chuli?
+            </p>
+            <button type="button" className="danger" onClick={confirmAppClose}>
+              Detener sesiones y cerrar
+            </button>
+            <button type="button" onClick={() => setClosePromptCount(null)}>
+              Seguir trabajando
+            </button>
+          </div>
+        )}
         {error && (
           <div role="alert" className="alert">
             {error}
@@ -258,6 +297,22 @@ export function App({ api, docsApi, boardsApi, githubApi, profileApi, traceApi, 
                   <GitHubView api={githubApi} projectId={selected.id} />
                 ) : view === "environments" && environmentsApi ? (
                   <EnvironmentsView api={environmentsApi} projectId={selected.id} />
+                ) : view === "sessions" && sessionsApi ? (
+                  <SessionsView
+                    api={sessionsApi}
+                    projectId={selected.id}
+                    selectedSessionId={openSessions[selected.id]}
+                    onSelectSession={(sid) =>
+                      setOpenSessions((prev) => {
+                        if (!sid) {
+                          const { [selected.id]: _dropped, ...rest } = prev;
+                          return rest;
+                        }
+                        return prev[selected.id] === sid ? prev : { ...prev, [selected.id]: sid };
+                      })
+                    }
+                    createTerminal={createTerminal}
+                  />
                 ) : view === "trace" && traceApi ? (
                   <TraceView
                     api={traceApi}

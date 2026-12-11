@@ -102,15 +102,15 @@
 - **Blocker:** none
 
 ### TASK-007 — Construir pestaña Sesiones con terminal xterm y confirmaciones UI
-- **State:** PLANNED
+- **State:** DONE
 - **Depends on:** TASK-006
 - **Owner:** chuli_worker
 - **Requirements:** REQ-006, REQ-007, REQ-008
 - **Risk:** standard
 - **Verification:** {"frontend":{"kind":"test","target":"app/frontend/src/sessions.test.tsx (selector concurrente, crear sesión, degradación sin CLI, terminal xterm simulada, confirmación de borrado dirty, cambio entre proyectos sin perder sesión, confirmación de cierre)"},"bundle":{"kind":"test","target":"cd app/frontend && npx tsc --noEmit && npx vitest run && npm run build"}}
 - **Acceptance:** La pestaña **Sesiones** aparece por proyecto y se recorre con teclado, crea sesiones o avisa si falta un CLI, renderiza salida de `@xterm/xterm` por sesión sin mezclar proyectos, exige confirmación al eliminar con cambios sin commitear o cerrar con sesiones activas, y pasa `tsc`, Vitest y Vite build.
-- **Scope:** ["app/frontend/src/Sessions.tsx", "app/frontend/src/TerminalPane.tsx", "app/frontend/src/sessions.test.tsx", "app/frontend/src/App.tsx", "app/frontend/src/App.css", "app/frontend/src/api.ts", "app/frontend/package.json", "app/frontend/package-lock.json"]
-- **Evidence:** none
+- **Scope:** ["app/frontend/src/Sessions.tsx", "app/frontend/src/TerminalPane.tsx", "app/frontend/src/sessions.test.tsx", "app/frontend/src/App.tsx", "app/frontend/src/App.css", "app/frontend/src/api.ts", "app/frontend/src/main.tsx", "app/frontend/package.json", "app/frontend/package-lock.json"]
+- **Evidence:** {"candidate":"sha256:03bc9fb098fa95aa848825154a6bfa4f593e00cdaa81d5477d383a4f6c6d0601","runs":{"frontend":{"status":"passed","command":"cd app/frontend && npx vitest run","observed_at":"2026-12-11T19:48:14Z","version":"vitest 3.2.7 / @xterm/xterm 6.0.0","result":"GREEN: 11 archivos de prueba / 125 tests PASS (7.54s). app/frontend/src/sessions.test.tsx (3/3 PASS en 1392ms): navegacion por teclado a Sesiones, degradacion sin CLIs de IA usando Shell, terminal xterm con streaming/Write/Resize/Shift+Esc/reapertura, aislamiento concurrente entre proyectos y pestanas sin detener procesos, y confirmaciones de borrado dirty y cierre de app."},"bundle":{"status":"passed","command":"cd app/frontend && npx tsc --noEmit && npm run build && cd .. && go vet . && go test -count=1 . && go build -o NUL . && python tests/validate_repository.py","observed_at":"2026-12-11T19:48:14Z","version":"vite 7.0 / go1.27.1 windows/amd64","result":"GREEN: tsc --noEmit OK; vite build OK (2142 modulos en 16.09s); app go vet, go test -count=1 . (1.926s) y go build con dist embebido OK; validate_repository.py OK (6 agents, 25 skills, EWP/CES and install scripts)."}}}
 - **Blocker:** none
 
 ### TASK-008 — Validar CI multiplataforma y presupuesto del paquete del perfil
