@@ -524,3 +524,121 @@ export const profileApi: ProfileApi = {
   apply: async (token) => (await Call.ByName(`${profileService}.Apply`, token)) ?? "",
   discard: (token) => Call.ByName(`${profileService}.Discard`, token),
 };
+
+export interface AgentClient {
+  id: string;
+  label: string;
+  binary: string;
+  path?: string;
+  available: boolean;
+  cause?: string;
+  hint?: string;
+}
+
+export interface WorktreeStatus {
+  exists: boolean;
+  branch?: string;
+  dirty: boolean;
+  changedFiles: number;
+  aheadCommits: number;
+  cause?: string;
+}
+
+export type SessionState = "running" | "stopped" | "missing";
+
+export interface SessionView {
+  id: string;
+  projectID: string;
+  title: string;
+  client: string;
+  branch: string;
+  baseRef: string;
+  worktreePath: string;
+  createdAt: string;
+  lastActiveAt: string;
+  state: SessionState;
+  worktree: WorktreeStatus;
+  exitCode?: number;
+}
+
+export interface CreateSessionRequest {
+  projectID: string;
+  title: string;
+  slug?: string;
+  client: string;
+  baseRef?: string;
+  cols?: number;
+  rows?: number;
+}
+
+export interface SessionRemoveSummary {
+  sessionID: string;
+  projectID: string;
+  title: string;
+  branch: string;
+  baseRef: string;
+  worktreePath: string;
+  running: boolean;
+  worktree: WorktreeStatus;
+  dirty: boolean;
+  changedFiles: number;
+  aheadCommits: number;
+  requiresForce: boolean;
+}
+
+export interface RemoveSessionOptions {
+  confirm: boolean;
+  force: boolean;
+  deleteBranch: boolean;
+}
+
+export interface SessionOutputEvent {
+  sessionID: string;
+  data: string;
+}
+
+export interface SessionExitEvent {
+  sessionID: string;
+  exitCode: number;
+  error?: string;
+}
+
+export interface SessionCloseRequestedEvent {
+  runningCount: number;
+}
+
+export interface SessionsApi {
+  clients(): Promise<AgentClient[]>;
+  list(projectId: string): Promise<SessionView[]>;
+  create(req: CreateSessionRequest): Promise<SessionView>;
+  open(sessionId: string, cols: number, rows: number): Promise<SessionView>;
+  write(sessionId: string, data: string): Promise<void>;
+  resize(sessionId: string, cols: number, rows: number): Promise<void>;
+  history(sessionId: string): Promise<string>;
+  stop(sessionId: string): Promise<void>;
+  removeSummary(sessionId: string): Promise<SessionRemoveSummary>;
+  remove(sessionId: string, opts: RemoveSessionOptions): Promise<void>;
+  onOutput(cb: (ev: SessionOutputEvent) => void): () => void;
+  onExit(cb: (ev: SessionExitEvent) => void): () => void;
+  confirmClose(): Promise<void>;
+  onCloseRequested(cb: (ev: SessionCloseRequestedEvent) => void): () => void;
+}
+
+const sessionsService = "main.SessionsService";
+
+export const sessionsApi: SessionsApi = {
+  clients: async () => (await Call.ByName(`${sessionsService}.Clients`)) ?? [],
+  list: async (projectId) => (await Call.ByName(`${sessionsService}.List`, projectId)) ?? [],
+  create: (req) => Call.ByName(`${sessionsService}.Create`, req),
+  open: (sessionId, cols, rows) => Call.ByName(`${sessionsService}.Open`, sessionId, cols, rows),
+  write: (sessionId, data) => Call.ByName(`${sessionsService}.Write`, sessionId, data),
+  resize: (sessionId, cols, rows) => Call.ByName(`${sessionsService}.Resize`, sessionId, cols, rows),
+  history: async (sessionId) => (await Call.ByName(`${sessionsService}.History`, sessionId)) ?? "",
+  stop: (sessionId) => Call.ByName(`${sessionsService}.Stop`, sessionId),
+  removeSummary: (sessionId) => Call.ByName(`${sessionsService}.RemoveSummary`, sessionId),
+  remove: (sessionId, opts) => Call.ByName(`${sessionsService}.Remove`, sessionId, opts),
+  onOutput: (cb) => Events.On("sessions:output", (ev) => cb(ev.data as SessionOutputEvent)),
+  onExit: (cb) => Events.On("sessions:exit", (ev) => cb(ev.data as SessionExitEvent)),
+  confirmClose: () => Call.ByName(`${sessionsService}.ConfirmClose`),
+  onCloseRequested: (cb) => Events.On("sessions:close-requested", (ev) => cb(ev.data as SessionCloseRequestedEvent)),
+};

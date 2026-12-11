@@ -10,6 +10,7 @@ import (
 	"log"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
+	"github.com/wailsapp/wails/v3/pkg/events"
 
 	chuliapp "github.com/AlejoPalavecino/codex-engineering-harness/v2/internal/app"
 )
@@ -30,6 +31,10 @@ func main() {
 	trace := &TraceService{docs: docs}
 	environments := &EnvironmentsService{docs: docs}
 	profile := &ProfileService{profiles: chuliapp.NewProfiles()}
+	sessions, err := NewSessionsService(store)
+	if err != nil {
+		log.Fatal(err)
+	}
 
 	app := application.New(application.Options{
 		Name:        "Chuli",
@@ -42,6 +47,7 @@ func main() {
 			application.NewService(trace),
 			application.NewService(environments),
 			application.NewService(profile),
+			application.NewService(sessions),
 		},
 		Assets: application.AssetOptions{
 			Handler: application.BundledAssetFileServer(assets),
@@ -51,13 +57,19 @@ func main() {
 		},
 	})
 
-	app.Window.NewWithOptions(application.WebviewWindowOptions{
+	win := app.Window.NewWithOptions(application.WebviewWindowOptions{
 		Title:     "Chuli",
 		Width:     1280,
 		Height:    820,
 		MinWidth:  900,
 		MinHeight: 600,
 		URL:       "/",
+	})
+	win.RegisterHook(events.Common.WindowClosing, func(e *application.WindowEvent) {
+		if sessions.shouldInterceptClose() {
+			e.Cancel()
+			sessions.notifyCloseRequested()
+		}
 	})
 
 	if err := app.Run(); err != nil {
