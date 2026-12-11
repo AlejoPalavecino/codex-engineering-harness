@@ -46,10 +46,11 @@ for source, text in (("config/AGENTS.md", instructions), ("docs/protocols/CES.md
     for required in ("sin dar por sabido", "qué se rompe", "causas posibles", "por qué de esa manera"):
         assert required in text, f"{source}: {required}"
 
-# v3.1 REQ-008: the profile's Git protocol asks for the PR trace section that
-# Chuli App reads, with qualified IDs, and points to the convention.
+# v3.1 REQ-008 & Corte 2 REQ-009: the profile's Git protocol asks for the PR trace section
+# (including Hotfix, Back-merge and Promoción when .chuli/environments.json is used)
+# that Chuli App reads, with qualified IDs, and points to the convention.
 git_github = (root / "docs/protocols/GIT-GITHUB.md").read_text(encoding="utf-8")
-for required in ("## Trazabilidad", "Tareas:", "Requisitos:", "<tablero>#TASK-###", "<tablero>#REQ-###", "TRACEABILITY.md"):
+for required in ("## Trazabilidad", "Tareas:", "Requisitos:", "<tablero>#TASK-###", "<tablero>#REQ-###", "TRACEABILITY.md", "Hotfix:", "Back-merge:", "Promoción:", ".chuli/environments.json"):
     assert required in git_github, f"docs/protocols/GIT-GITHUB.md: {required}"
 
 for required_path in ("docs/protocols/TTP.md", "templates/feature-tasks.md", "scripts/taskboard.py", "scripts/legacy-managed-hashes.json", "tests/test_taskboard.py", "VERSION", "config/models.json", "scripts/client_targets.py", "docs/specs/multi-client-v2.md"):

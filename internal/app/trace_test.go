@@ -535,8 +535,10 @@ func TestTraceabilityDocExamplesAreValid(t *testing.T) {
 	}
 	repo := newGitRepo(t)
 	var bodies []string
+	var prTargets []string
 	for _, m := range docExample.FindAllStringSubmatch(string(data), -1) {
-		if m[1] == "pr" {
+		if m[1] == "pr" || strings.HasPrefix(m[1], "pr:") {
+			prTargets = append(prTargets, m[1])
 			bodies = append(bodies, m[2])
 			continue
 		}
@@ -591,10 +593,26 @@ func TestTraceabilityDocExamplesAreValid(t *testing.T) {
 	if len(problems) != 0 || len(links) != len(bodies) {
 		t.Fatalf("PRs: vínculos %+v, problemas %s", links, fmtProblems(problems))
 	}
-	for _, l := range links {
-		if len(l.Tasks) == 0 || len(l.Requirements) == 0 {
+	var hasHotfix, hasPromo, hasBackMerge bool
+	for i, l := range links {
+		if prTargets[i] == "pr" && (len(l.Tasks) == 0 || len(l.Requirements) == 0) {
 			t.Errorf("el ejemplo de PR debería vincular tareas y requisitos: %+v", l)
 		}
+		d := parseTraceDirectives(bodies[i])
+		if len(d.Hotfixes) > 0 {
+			hasHotfix = true
+		}
+		for _, n := range d.Named {
+			if strings.HasPrefix(n, "Promoción:") {
+				hasPromo = true
+			}
+			if strings.HasPrefix(n, "Back-merge:") {
+				hasBackMerge = true
+			}
+		}
+	}
+	if !hasHotfix || !hasPromo || !hasBackMerge {
+		t.Errorf("faltan ejemplos en docs/TRACEABILITY.md: hotfix=%v promocion=%v back-merge=%v", hasHotfix, hasPromo, hasBackMerge)
 	}
 }
 

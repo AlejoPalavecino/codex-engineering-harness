@@ -37,7 +37,13 @@ Tareas: reservas#TASK-001, reservas#TASK-002
 Requisitos: reservas#REQ-001
 ```
 
-La convención completa, con épicas, historias y `type: doc`, está en `docs/TRACEABILITY.md` del repositorio de Chuli.
+Si el repositorio declara entornos en `.chuli/environments.json`, agregá también en `## Trazabilidad` la línea correspondiente cuando aplique:
+
+- **`Hotfix: <etapa> — <motivo>`** en un arreglo urgente que saltea etapas (motivo obligatorio).
+- **`Promoción: #N`** al promover un PR por *squash* o *cherry-pick* a la rama de una etapa posterior.
+- **`Back-merge: #N`** al traer un hotfix de vuelta a una etapa anterior (por *squash* o *cherry-pick*).
+
+La convención completa, con épicas, historias, `type: doc` y entornos, está en `docs/TRACEABILITY.md` del repositorio de Chuli.
 
 Retomar: leé el tablero [TTP](TTP.md), cotejá issue, base, rama, commits, PRs y checks con Git y GitHub. Actualizá referencias, bloqueos, próximo paso y estrategia según lo observado.
 

@@ -2,7 +2,7 @@
 
 Esta guía explica cómo escribir épicas, historias, requisitos, tareas y PRs para que la pestaña **Trazabilidad** de Chuli App los conecte. Todo vive como texto dentro del repositorio. La app solo lee esos archivos y nunca los modifica.
 
-Los ejemplos de esta página forman un proyecto mínimo. La prueba `TestTraceabilityDocExamplesAreValid` (`internal/app/trace_test.go`) los copia a un proyecto vacío y comprueba dos cosas: que la app los vincula sin problemas y que el tablero pasa `taskboard.py check`. Si cambiás la convención, el ejemplo y la prueba tienen que cambiar juntos.
+Los ejemplos de esta página forman un proyecto mínimo. La prueba `TestTraceabilityDocExamplesAreValid` (`internal/app/trace_test.go`) los copia a un proyecto vacío y comprueba dos cosas: que la app los vincula sin problemas y que el tablero pasa `taskboard.py check`. La prueba `TestEnvironmentsDocExamplesAreValid` (`internal/app/pipeline_test.go`) comprueba también el archivo de entornos y las líneas de promoción, hotfix y back-merge. Si cambiás la convención, el ejemplo y las pruebas tienen que cambiar juntos.
 
 ## La cadena
 
@@ -14,6 +14,7 @@ Los ejemplos de esta página forman un proyecto mínimo. La prueba `TestTraceabi
 | Tarea | El mismo tablero | `<tablero>#TASK-###` |
 | PR | Sección `## Trazabilidad` del cuerpo del PR | Número del PR |
 | Prueba | Campo `Evidence` de la tarea, comprobado con `taskboard.py check --current` | — |
+| Entorno | `.chuli/environments.json` más ramas, tags o GitHub Environments | Nombre de etapa (p. ej. `dev`, `preprod`, `prod`) |
 
 Las épicas y las historias se buscan en todos los markdown que Git no ignora, estén en la carpeta que estén. Las carpetas recomendadas solo ordenan el proyecto. Tienen un efecto: cuando la app propone un frontmatter, usa la carpeta para elegir el tipo.
 
@@ -156,6 +157,58 @@ Requisitos: reservas#REQ-001
 
 El [protocolo de Git](protocols/GIT-GITHUB.md) del perfil les pide esta sección a los agentes, y la [plantilla de PR](../.github/PULL_REQUEST_TEMPLATE.md) de este repositorio la incluye.
 
+### Hotfix, promoción y back-merge
+
+Cuando el proyecto declara entornos en `.chuli/environments.json`, la misma sección `## Trazabilidad` del PR puede sumar tres directivas opcionales:
+
+- **`Hotfix: <etapa> — <motivo>`:** marca un arreglo urgente que salteó etapas anteriores. El motivo es obligatorio y `<etapa>` debe existir en `.chuli/environments.json`. Mientras falte en alguna etapa previa, la pestaña **Entornos** muestra un hueco `hotfix sin back-merge` con la tarea propuesta para copiar.
+- **`Promoción: #N`:** indica que este PR lleva los cambios del PR `#N` a la rama de una etapa posterior mediante *squash* o *cherry-pick* (cuando el commit original no queda como ancestro).
+- **`Back-merge: #N`:** indica que este PR trae de vuelta un hotfix `#N` hacia una etapa anterior, cerrando el hueco pendiente aun si se aplicó con *squash* o *cherry-pick*.
+
+<!-- ejemplo: pr:hotfix -->
+```markdown
+## Trazabilidad
+
+Tareas: reservas#TASK-001
+Requisitos: reservas#REQ-001
+Hotfix: prod — Caída al confirmar un turno
+```
+
+<!-- ejemplo: pr:promocion -->
+```markdown
+## Trazabilidad
+
+Promoción: #1
+```
+
+<!-- ejemplo: pr:back-merge -->
+```markdown
+## Trazabilidad
+
+Back-merge: #2
+```
+
+## Entornos
+
+El archivo `.chuli/environments.json` declara las etapas del pipeline en orden de promoción (al menos dos etapas) y vive versionado en el repositorio:
+
+<!-- ejemplo: .chuli/environments.json -->
+```json
+{
+  "version": 1,
+  "stages": [
+    { "name": "dev", "branch": "develop" },
+    { "name": "preprod", "branch": "release" },
+    { "name": "prod", "deployment": "production", "branch": "main" }
+  ]
+}
+```
+
+- Cada etapa tiene `name` (minúsculas, números y `-`, único) y **una señal**: `branch` (punta de la rama en el remoto), `tag` (patrón como `v*`, tomado por el tag más reciente según fecha de commit) o `deployment` (último deployment `success` de ese GitHub Environment; puede sumar `branch` para leer las reglas de la rama desde la que despliega).
+- La etapa de cada PR es la más avanzada en la que está su commit de merge (por ancestros o por `Promoción:` / `Back-merge:`). En **Trazabilidad**, una tarea o historia muestra la etapa a la que llegaron todos sus PRs mergeados.
+- Si el proyecto todavía no tiene `.chuli/environments.json`, la pestaña **Entornos** muestra los **niveles guiados** (0 a 3) y propuestas para copiar; la app nunca escribe en el proyecto ni ejecuta comandos.
+- Si el archivo y GitHub no coinciden (rama o Environment inexistente, patrón sin tags, rama sin reglas), manda el archivo y la app muestra la diferencia sin corregir nada sola.
+
 ## Documentos de referencia: `type: doc`
 
 Una guía, un manual o un acta no forman parte de la cadena. Con `type: doc` quedan fuera del grafo y dejan de figurar como «sin clasificar». Se recomienda completar igual `id` (`DOC-###`), `title` y `status`, que son los campos que la app propone.
@@ -192,11 +245,14 @@ Un documento con problemas igual aparece en el grafo con los datos válidos que 
 | Épica o historia | falta un campo obligatorio, `id` con formato inválido, `id` duplicado, `status` desconocido |
 | Historia | épica inexistente, requisito con formato inválido, requisito inexistente |
 | Tarea | requisito no definido en su tablero |
-| PR | ID con formato inválido, ID inexistente |
+| PR | ID con formato inválido, ID inexistente, `Hotfix` sin motivo o con etapa inexistente, `Promoción` o `Back-merge` a un PR no leído |
+| Archivo de entornos | JSON ilegible, `version` desconocida, campo desconocido, nombre repetido o inválido, falta de señal, dos señales o menos de dos etapas válidas |
 
 Además, el panel de huecos cuenta:
 
 - historias sin requisitos;
 - requisitos sin tareas;
 - tareas DONE sin PR;
-- tareas DONE sin evidencia o con evidencia desactualizada.
+- tareas DONE sin evidencia o con evidencia desactualizada;
+- hotfixes sin back-merge hacia etapas anteriores;
+- etapas sin comprobar (por ejemplo si el commit remoto no está en el clon local y hace falta `git fetch`) y diferencias entre `.chuli/environments.json` y GitHub.
