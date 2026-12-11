@@ -1,6 +1,7 @@
 # Chuli App v3.3 · Plan en vivo — Especificación
 
-**Estado:** borrador para revisión y aprobación (`2026-12-11`). Deriva de la [visión v3](chuli-app-v3.md#5-alcance-por-entrega-propuesto), de [Chuli App v3.2 · Sesiones de agente](chuli-app-v3.2-sesiones.md) y de las decisiones `P1`–`P4` acordadas en el relevamiento EWP R2 del `2026-12-11`.
+**Estado:** diseño aprobado y ejecución autorizada el `2026-12-11` ([issue #123](https://github.com/AlejoPalavecino/codex-engineering-harness/issues/123), `status:approved`). Deriva de la [visión v3](chuli-app-v3.md#5-alcance-por-entrega-propuesto), de [Chuli App v3.2 · Sesiones de agente](chuli-app-v3.2-sesiones.md) y de las decisiones `P1`–`P4` acordadas en el relevamiento EWP R2 del `2026-12-11`.
+**Tablero:** [odd/tasks/chuli-app-v3.3-plan-en-vivo.md](../../odd/tasks/chuli-app-v3.3-plan-en-vivo.md)
 
 ---
 
@@ -72,7 +73,7 @@ En **v3.2**, cada proyecto de Chuli App puede lanzar, reabrir, detener y elimina
 
 ### REQ-007 · Frontera de seguridad, privacidad y solo lectura intacta (`Criticidad C`)
 - Los 7 servicios previos (`ProjectsService`, `DocsService`, `TaskboardsService`, `GitHubService`, `TraceService`, `EnvironmentsService`, `ProfileService`) permanecen sin cambios ni métodos mutantes.
-- `SessionsService` amplía su lista cerrada inventariada en `app/services_test.go` únicamente con métodos de **lectura pura**: `LiveSnapshot(ctx, sessionID)` y `WorktreeFileDiff(ctx, sessionID, relPath)`, ambos restringidos al `worktreePath` validado bajo `<UserCacheDir>/chuli-app/worktrees/` y a rutas de logs habilitadas en modo solo lectura.
+- `SessionsService` amplía su lista cerrada inventariada en `app/services_test.go` únicamente con métodos de **lectura pura**: `LiveSnapshot(ctx, sessionID)`, `WorktreeFileDiff(ctx, sessionID, relPath)` y `PendingDecisions(ctx)`, restringidos al `worktreePath` validado bajo `<UserCacheDir>/chuli-app/worktrees/` y a rutas de logs habilitadas en modo solo lectura.
 - Ningún adaptador ni `sessions:live` persiste logs de chat, prompts ni tokens en `sessions.json` ni en el repositorio del proyecto; todo contenido no confiable (mensajes de log, rutas de archivo, fragmentos de diff o prompts del agente) se limpia de secuencias de control ANSI y se renderiza como texto plano en React sin `dangerouslySetInnerHTML`.
 
 ### REQ-008 · Compilación multiplataforma sin `cgo` e independencia del perfil
@@ -92,7 +93,7 @@ En **v3.2**, cada proyecto de Chuli App puede lanzar, reabrir, detener y elimina
 | `internal/app/live_worktree.go` (+ `live_worktree_test.go`) | Listado solo lectura de archivos cambiados en worktree (`status --porcelain=v1 -uall --no-optional-locks`), validación estricta de `relPath` dentro de `worktreePath`, diff acotado a `64 KiB` + detección binaria, y proyección de respaldo `odd/tasks/*.md` (`worktree-ttp`). |
 | `internal/app/live_adapters.go` (+ `live_adapters_test.go`) | Lectores incrementales por *offset* solo lectura para Codex (`sessions/**/*.jsonl`), Claude (`projects/*/*.jsonl`) y AGY (`brain/*/transcript.jsonl`), con *matching* estricto de `cwd` → `worktreePath`, tolerancia a JSON malformado (`degraded`), filtrado de credenciales y abstracción `LiveAdapter`. |
 | `internal/app/live_monitor.go` (+ `live_monitor_test.go`) | Coordinador `LiveMonitor` sobre `SessionManager`: caché en memoria de último `LiveSnapshot`, detector de decisiones pendientes (`adapter` + heurística PTY ANSI-stripped con `quietMs >= 2000`), limpieza automática al escribir/salir y ciclo de vida ligado a sesiones activas (`Close`). |
-| `app/services.go`, `app/services_test.go` | Exposición de `LiveSnapshot` y `WorktreeFileDiff` en `SessionsService` con emisión coalescida `sessions:live`, inventario cerrado en `services_test.go` y parada limpia en `ServiceShutdown`. |
+| `app/services.go`, `app/services_test.go` | Exposición de `LiveSnapshot`, `WorktreeFileDiff` y `PendingDecisions` en `SessionsService` con emisión coalescida `sessions:live`, inventario cerrado en `services_test.go` y parada limpia en `ServiceShutdown`. |
 | `app/frontend/src/api.ts`, `LiveInspector.tsx`, `DecisionsInbox.tsx`, `TerminalPane.tsx`, `Sessions.tsx`, `App.tsx`, `App.css`, `sessions_live.test.tsx` | Panel plegable `Plan \| Archivos` con visor diff seguro, vista/badge global `Decisiones`, método `focus()` hacia `TerminalPane` y pruebas Testing Library. |
 
 ### Cortes de tareas propuestos (cuando se apruebe la especificación)
@@ -102,7 +103,7 @@ En **v3.2**, cada proyecto de Chuli App puede lanzar, reabrir, detener y elimina
 | `TASK-001` | Inspección de archivos cambiados, diff seguro (<= 64 KiB / anti-escape / binario) y respaldo `worktree-ttp` (`internal/app/live_worktree.go`) | `critical` |
 | `TASK-002` | Adaptadores incrementales de solo lectura para Codex, Claude Code y AGY CLI con degradación ante formato desconocido (`internal/app/live_adapters.go`) | `standard` |
 | `TASK-003` | `LiveMonitor`: fusión de capas, detección de decisiones pendientes + heurística PTY ANSI-stripped y limpieza al escribir/salir (`internal/app/live_monitor.go`) | `standard` |
-| `TASK-004` | `SessionsService.LiveSnapshot` / `WorktreeFileDiff`, evento `sessions:live` e inventario auditado en `app/services_test.go` | `critical` |
+| `TASK-004` | `SessionsService.LiveSnapshot`, `WorktreeFileDiff` y `PendingDecisions`, evento `sessions:live` e inventario auditado en `app/services_test.go` | `critical` |
 | `TASK-005` | UI del panel plegable `Plan \| Archivos` y visor de diff solo lectura en **Sesiones** (`LiveInspector.tsx`) | `standard` |
 | `TASK-006` | Bandeja global **Decisiones** en barra lateral con salto de foco a `@xterm/xterm` (`DecisionsInbox.tsx`, `TerminalPane.tsx`, `App.tsx`) y pruebas `sessions_live.test.tsx` | `standard` |
 | `TASK-007` | Gate CI multiplataforma (`windows-latest`, `ubuntu-latest`, `macos-latest`), `govulncheck` y presupuesto del paquete portable | `standard` |
