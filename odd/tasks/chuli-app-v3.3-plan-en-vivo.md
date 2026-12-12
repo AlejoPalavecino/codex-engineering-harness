@@ -101,7 +101,7 @@
 - **Blocker:** none
 
 ### TASK-007 — Validar CI multiplataforma sin cgo y presupuesto del perfil
-- **State:** IN_PROGRESS
+- **State:** DONE
 - **Depends on:** TASK-004, TASK-006
 - **Owner:** test_engineer
 - **Requirements:** REQ-008
@@ -109,7 +109,7 @@
 - **Verification:** {"ci-gate":{"kind":"test","target":"python tests/validate_repository.py && package_release.py profile + verify_release.py + checks de validate.yml en windows-latest, ubuntu-latest y macos-latest"}}
 - **Acceptance:** Todos los jobs de `validate.yml` (`chuli-go`, `chuli-app`, `security` con `govulncheck`, `structure`, `windows-installer`, `posix-installer`, `release-candidate`) pasan en los tres sistemas operativos y el paquete del perfil excluye `app/` e `internal/app/`.
 - **Scope:** ["scripts/verify_release.py", "tests/validate_repository.py"]
-- **Evidence:** none
+- **Evidence:** {"candidate":"sha256:cdd0ba9b80e1191f0aa5d0415d9ce46c4cf37e3f88a8339a7a626e4231c45caa","runs":{"ci-gate":{"status":"passed","command":"gh run watch 48925574621 --exit-status + espejo local CI (gofmt, go test ./..., app go test, npm test && npm run build, validate_repository.py, unittest, package_release.py + verify_release.py)","observed_at":"2026-12-12T03:38:49Z","version":"GitHub Actions run 48925574621 (commit d6f6a56)","result":"Run https://github.com/AlejoPalavecino/codex-engineering-harness/actions/runs/48925574621: security=success (govulncheck, actionlint, gitleaks con Go 1.26.x parchado), structure=success, windows-installer=success, posix-installer(ubuntu-latest,macos-latest)=success, chuli-go(ubuntu-latest,windows-latest,macos-latest)=success, chuli-app(ubuntu-latest,windows-latest,macos-latest)=success, release-candidate=success, review-size=skipped (push sin PR). Espejo local en verde: gofmt limpio; app go test 9.969s PASS; frontend Vitest 129/129 PASS + vite build 24.07s; validate_repository.py OK; unittest 129 tests OK (3 skipped); chuli-profile-v2.1.7.zip = 1589722 bytes verificado con verify_release.verify_zip excluyendo app/ e internal/app/; raiz go test ./... PASS (cmd/chuli, internal/app, internal/eval, internal/integrations, internal/manager, internal/tui). Nota: govulncheck local con go1.27.1 reporta 15 CVEs de stdlib corregidas en parches posteriores; validado en CI."}}}
 - **Blocker:** none
 
 ### TASK-008 — Validar recorrido real de Plan en vivo con chuli-app.exe
