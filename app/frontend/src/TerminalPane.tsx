@@ -82,6 +82,19 @@ interface TerminalPaneProps {
   createTerminal?: () => TerminalHandle;
 }
 
+let pendingTerminalFocusSessionId: string | null = null;
+const terminalFocusListeners = new Set<(sessionId: string) => void>();
+
+/** Requests focusing the mounted or soon-to-mount xterm instance for sessionId without writing PTY bytes. */
+export function requestTerminalFocus(sessionId: string): void {
+  pendingTerminalFocusSessionId = sessionId;
+  terminalFocusListeners.forEach((listener) => listener(sessionId));
+}
+
+export function clearPendingTerminalFocus(): void {
+  pendingTerminalFocusSessionId = null;
+}
+
 export function TerminalPane({
   api,
   sessionId,
@@ -111,6 +124,16 @@ export function TerminalPane({
       term.fit();
     } catch {
       // Ignore layout fit errors when container is detached or 0x0 in headless tests.
+    }
+
+    const consumeFocusRequest = (targetId: string) => {
+      if (targetId !== sessionId) return;
+      pendingTerminalFocusSessionId = null;
+      term.focus();
+    };
+    terminalFocusListeners.add(consumeFocusRequest);
+    if (pendingTerminalFocusSessionId === sessionId) {
+      consumeFocusRequest(sessionId);
     }
 
     term.attachCustomKeyEventHandler((ev: KeyboardEvent) => {
@@ -186,6 +209,7 @@ export function TerminalPane({
 
     return () => {
       cancelled = true;
+      terminalFocusListeners.delete(consumeFocusRequest);
       observer?.disconnect();
       dataSub.dispose();
       resizeSub.dispose();

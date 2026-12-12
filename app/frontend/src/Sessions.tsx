@@ -7,7 +7,26 @@ import {
   type SessionView,
   type SessionsApi,
 } from "./api";
+import { LiveInspector } from "./LiveInspector";
 import { TerminalPane, type TerminalHandle } from "./TerminalPane";
+
+const INSPECTOR_STORAGE_KEY = "chuli.liveInspector.open";
+
+function readInspectorOpen(): boolean {
+  try {
+    return window.localStorage.getItem(INSPECTOR_STORAGE_KEY) !== "false";
+  } catch {
+    return true;
+  }
+}
+
+function saveInspectorOpen(open: boolean) {
+  try {
+    window.localStorage.setItem(INSPECTOR_STORAGE_KEY, open ? "true" : "false");
+  } catch {
+    // Ignorar si storage está deshabilitado.
+  }
+}
 
 interface SessionsViewProps {
   api: SessionsApi;
@@ -57,6 +76,7 @@ export function SessionsView({
   const [deleteSummary, setDeleteSummary] = useState<SessionRemoveSummary | null>(null);
   const [deleteBranch, setDeleteBranch] = useState(false);
   const [confirmForce, setConfirmForce] = useState(false);
+  const [inspectorOpen, setInspectorOpen] = useState<boolean>(() => readInspectorOpen());
 
   const toolbarFocusRef = useRef<HTMLButtonElement | null>(null);
   const selectedSessionRef = useRef(selectedSessionId);
@@ -435,6 +455,18 @@ export function SessionsView({
                     Eliminar…
                   </button>
                 )}
+                <button
+                  type="button"
+                  aria-expanded={inspectorOpen}
+                  aria-controls="live-inspector-panel"
+                  onClick={() => {
+                    const next = !inspectorOpen;
+                    setInspectorOpen(next);
+                    saveInspectorOpen(next);
+                  }}
+                >
+                  Plan | Archivos
+                </button>
               </div>
               <p className="sessions-kbd-hint muted">
                 Atajo: <code>Shift+Esc</code> vuelve desde la terminal
@@ -521,14 +553,19 @@ export function SessionsView({
               </p>
             )}
 
-            <TerminalPane
-              key={selected.id}
-              api={api}
-              sessionId={selected.id}
-              isRunning={selected.state === "running"}
-              onEscapeFocus={() => toolbarFocusRef.current?.focus()}
-              createTerminal={createTerminal}
-            />
+            <div className={inspectorOpen ? "sessions-workspace with-inspector" : "sessions-workspace"}>
+              <TerminalPane
+                key={selected.id}
+                api={api}
+                sessionId={selected.id}
+                isRunning={selected.state === "running"}
+                onEscapeFocus={() => toolbarFocusRef.current?.focus()}
+                createTerminal={createTerminal}
+              />
+              {inspectorOpen && (
+                <LiveInspector api={api} projectId={projectId} session={selected} />
+              )}
+            </div>
           </>
         ) : (
           <div className="sessions-empty">

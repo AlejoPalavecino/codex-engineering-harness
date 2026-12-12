@@ -607,6 +607,81 @@ export interface SessionCloseRequestedEvent {
   runningCount: number;
 }
 
+export type AdapterSourceStatus = "active" | "degraded" | "unavailable";
+
+export interface LivePlanStep {
+  id?: string;
+  title: string;
+  status: "pending" | "in_progress" | "done" | "blocked" | "skipped" | string;
+}
+
+export interface WorktreeFileChange {
+  path: string;
+  status: string;
+  additions: number;
+  deletions: number;
+  binary?: boolean;
+}
+
+export interface WorktreeFileDiff {
+  path: string;
+  status: string;
+  diff: string;
+  truncated?: boolean;
+  binary?: boolean;
+}
+
+export interface PendingDecision {
+  id?: string;
+  sessionID: string;
+  projectID: string;
+  projectName: string;
+  sessionTitle: string;
+  client: string;
+  branch: string;
+  source: string;
+  kind: string;
+  summary: string;
+  detectedAt: string;
+}
+
+export interface LiveSnapshot {
+  sessionID: string;
+  projectID: string;
+  planSource: string;
+  sourceStatus: AdapterSourceStatus;
+  sourceCause?: string;
+  focus?: string;
+  boardPath?: string;
+  steps: LivePlanStep[];
+  files: WorktreeFileChange[];
+  pendingDecision?: PendingDecision | null;
+  updatedAt: string;
+}
+
+export interface LiveEventPayload {
+  snapshots: LiveSnapshot[];
+  pendingDecisions: PendingDecision[];
+  removedSessionIDs?: string[];
+}
+
+export function normalizeLiveSnapshot(s: LiveSnapshot): LiveSnapshot {
+  return {
+    ...s,
+    steps: s.steps ?? [],
+    files: s.files ?? [],
+    pendingDecision: s.pendingDecision ?? null,
+  };
+}
+
+export function normalizeLiveEvent(ev: LiveEventPayload): LiveEventPayload {
+  return {
+    snapshots: (ev.snapshots ?? []).map(normalizeLiveSnapshot),
+    pendingDecisions: ev.pendingDecisions ?? [],
+    removedSessionIDs: ev.removedSessionIDs ?? [],
+  };
+}
+
 export interface SessionsApi {
   clients(): Promise<AgentClient[]>;
   list(projectId: string): Promise<SessionView[]>;
@@ -622,6 +697,10 @@ export interface SessionsApi {
   onExit(cb: (ev: SessionExitEvent) => void): () => void;
   confirmClose(): Promise<void>;
   onCloseRequested(cb: (ev: SessionCloseRequestedEvent) => void): () => void;
+  liveSnapshot?(sessionId: string): Promise<LiveSnapshot>;
+  worktreeFileDiff?(sessionId: string, relPath: string): Promise<WorktreeFileDiff>;
+  pendingDecisions?(): Promise<PendingDecision[]>;
+  onLive?(cb: (ev: LiveEventPayload) => void): () => void;
 }
 
 const sessionsService = "main.SessionsService";
@@ -641,4 +720,11 @@ export const sessionsApi: SessionsApi = {
   onExit: (cb) => Events.On("sessions:exit", (ev) => cb(ev.data as SessionExitEvent)),
   confirmClose: () => Call.ByName(`${sessionsService}.ConfirmClose`),
   onCloseRequested: (cb) => Events.On("sessions:close-requested", (ev) => cb(ev.data as SessionCloseRequestedEvent)),
+  liveSnapshot: async (sessionId) =>
+    normalizeLiveSnapshot(await Call.ByName(`${sessionsService}.LiveSnapshot`, sessionId)),
+  worktreeFileDiff: (sessionId, relPath) =>
+    Call.ByName(`${sessionsService}.WorktreeFileDiff`, sessionId, relPath),
+  pendingDecisions: async () =>
+    (await Call.ByName(`${sessionsService}.PendingDecisions`)) ?? [],
+  onLive: (cb) => Events.On("sessions:live", (ev) => cb(normalizeLiveEvent(ev.data as LiveEventPayload))),
 };
