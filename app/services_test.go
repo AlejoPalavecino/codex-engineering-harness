@@ -67,19 +67,22 @@ var serviceInventory = map[string]map[string]string{
 // <UserConfigDir>/chuli-app/sessions.json (never main project checkouts).
 var sessionsServiceInventory = map[string]map[string]string{
 	"SessionsService": {
-		"Clients":         "descubre CLIs disponibles en PATH sin lanzarlos; solo lectura",
-		"List":            "lee sessions.json e inspecciona worktrees aislados con core.fsmonitor=false",
-		"Create":          "crea worktree aislado bajo UserCacheDir/chuli-app/worktrees y persiste en sessions.json",
-		"Open":            "reabre un PTY dentro del worktree aislado existente y actualiza lastActiveAt en sessions.json",
-		"Write":           "envía bytes por stdin al PTY de una sesión activa en memoria",
-		"Resize":          "actualiza dimensiones del PTY de una sesión activa",
-		"History":         "lee el buffer reciente en memoria del PTY de una sesión",
-		"Stop":            "detiene el proceso PTY de una sesión activa",
-		"RemoveSummary":   "inspecciona estado dirty/commits de un worktree antes de pedir confirmación de borrado",
-		"Remove":          "tras confirmación explícita elimina el worktree bajo UserCacheDir/chuli-app/worktrees y su registro en sessions.json",
-		"RunningCount":    "cuenta sesiones PTY activas en memoria; solo lectura",
-		"ConfirmClose":    "detiene todas las sesiones PTY activas y ejecuta el cierre confirmado de la app",
-		"ServiceShutdown": "hook de cierre (no expuesto): detiene sesiones PTY activas y limpia buffers pendientes",
+		"Clients":          "descubre CLIs disponibles en PATH sin lanzarlos; solo lectura",
+		"List":             "lee sessions.json e inspecciona worktrees aislados con core.fsmonitor=false",
+		"Create":           "crea worktree aislado bajo UserCacheDir/chuli-app/worktrees y persiste en sessions.json",
+		"Open":             "reabre un PTY dentro del worktree aislado existente y actualiza lastActiveAt en sessions.json",
+		"Write":            "envía bytes por stdin al PTY de una sesión activa en memoria",
+		"Resize":           "actualiza dimensiones del PTY de una sesión activa",
+		"History":          "lee el buffer reciente en memoria del PTY de una sesión",
+		"Stop":             "detiene el proceso PTY de una sesión activa",
+		"RemoveSummary":    "inspecciona estado dirty/commits de un worktree antes de pedir confirmación de borrado",
+		"Remove":           "tras confirmación explícita elimina el worktree bajo UserCacheDir/chuli-app/worktrees y su registro en sessions.json",
+		"RunningCount":     "cuenta sesiones PTY activas en memoria; solo lectura",
+		"LiveSnapshot":     "lee en memoria y worktree el snapshot en vivo de Plan, Archivos y decisión pendiente; solo lectura",
+		"WorktreeFileDiff": "lee el diff acotado a 64 KiB de un archivo validado dentro del worktree aislado; solo lectura",
+		"PendingDecisions": "lista decisiones humanas pendientes en sesiones activas; solo lectura",
+		"ConfirmClose":     "detiene todas las sesiones PTY activas y ejecuta el cierre confirmado de la app",
+		"ServiceShutdown":  "hook de cierre (no expuesto): detiene sesiones PTY activas, el monitor en vivo y buffers pendientes",
 	},
 }
 
@@ -431,5 +434,320 @@ func TestSessionsServiceLifecycleEventsAndShutdown(t *testing.T) {
 	}
 	if err := svc.ServiceShutdown(); err != nil {
 		t.Fatalf("ServiceShutdown: %v", err)
+	}
+}
+
+func TestSessionsServiceLiveEndpointsAndEvents(t *testing.T) {
+	ctx := context.Background()
+	repo := initTestRepoForService(t)
+	cfgDir := t.TempDir()
+	wtRoot := filepath.Join(t.TempDir(), "worktrees")
+	codexDir := filepath.Join(t.TempDir(), "codex")
+	projStore := chuliapp.NewProjectStore(filepath.Join(cfgDir, "projects.json"))
+	sessStore := chuliapp.NewSessionStore(filepath.Join(cfgDir, "sessions.json"))
+
+	proj, err := projStore.Add(ctx, repo)
+	if err != nil {
+		t.Fatalf("Add repo: %v", err)
+	}
+
+	var eventMu sync.Mutex
+	type emittedEvent struct {
+		name    string
+		payload any
+	}
+	var emitted []emittedEvent
+	var ptysMu sync.Mutex
+	var ptys []*stubServicePTY
+
+	svc, err := newSessionsServiceWithLiveConfig(
+		chuliapp.SessionManagerConfig{
+			Projects:      projStore,
+			Sessions:      sessStore,
+			WorktreesRoot: wtRoot,
+			Discovery: chuliapp.ClientDiscovery{
+				GOOS: "linux",
+				LookPath: func(bin string) (string, error) {
+					if bin == "codex" || bin == "sh" {
+						return "/usr/bin/" + bin, nil
+					}
+					return "", errors.New("missing")
+				},
+				Getenv: func(string) string { return "" },
+			},
+			StartPTY: func(chuliapp.PTYOptions) (chuliapp.PTYProcess, error) {
+				p := newStubServicePTY()
+				ptysMu.Lock()
+				ptys = append(ptys, p)
+				ptysMu.Unlock()
+				return p, nil
+			},
+		},
+		chuliapp.LiveMonitorConfig{
+			Adapters: chuliapp.LiveAdapterConfig{
+				CodexDir:  codexDir,
+				ClaudeDir: filepath.Join(cfgDir, "empty-claude"),
+				AGYDir:    filepath.Join(cfgDir, "empty-agy"),
+			},
+			PollInterval:   25 * time.Millisecond,
+			QuietThreshold: 50 * time.Millisecond,
+		},
+		func(name string, payload any) {
+			eventMu.Lock()
+			emitted = append(emitted, emittedEvent{name: name, payload: payload})
+			eventMu.Unlock()
+		},
+		func() {},
+	)
+	if err != nil {
+		t.Fatalf("newSessionsServiceWithLiveConfig: %v", err)
+	}
+	t.Cleanup(func() {
+		_ = svc.ServiceShutdown()
+	})
+
+	view, err := svc.Create(ctx, chuliapp.CreateSessionRequest{
+		ProjectID: proj.ID,
+		Title:     "Live bridge test",
+		Client:    chuliapp.ClientCodex,
+	})
+	if err != nil {
+		t.Fatalf("Create: %v", err)
+	}
+	if svc.live == nil || !svc.live.IsPolling() {
+		t.Fatalf("expected live monitor polling to start on Create")
+	}
+
+	// Write changed file and fallback TTP board strictly inside session worktree.
+	if err := os.WriteFile(filepath.Join(view.WorktreePath, "changed.txt"), []byte("cambio en vivo\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Join(view.WorktreePath, "odd", "tasks"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(view.WorktreePath, "odd", "tasks", "demo.md"), []byte(`# Demo
+- **Spec:** docs/specs/demo.md
+- **Design:** docs/specs/demo.md
+- **Approval:** user
+
+### TASK-001 — Revisar live bridge
+- **State:** IN_PROGRESS
+- **Depends on:** none
+- **Owner:** chuli_worker
+- **Acceptance:** funciona
+- **Evidence:** none
+- **Blocker:** none
+`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	snap, err := svc.LiveSnapshot(ctx, view.ID)
+	if err != nil {
+		t.Fatalf("LiveSnapshot: %v", err)
+	}
+	if snap.PlanSource != chuliapp.PlanSourceWorktreeTTP {
+		t.Fatalf("PlanSource = %q, want %q", snap.PlanSource, chuliapp.PlanSourceWorktreeTTP)
+	}
+	if len(snap.Files) == 0 || snap.Files[0].Path != "changed.txt" {
+		t.Fatalf("expected changed.txt in snap.Files, got %+v", snap.Files)
+	}
+
+	diff, err := svc.WorktreeFileDiff(ctx, view.ID, "changed.txt")
+	if err != nil {
+		t.Fatalf("WorktreeFileDiff valid: %v", err)
+	}
+	if !strings.Contains(diff.Diff, "+cambio en vivo") {
+		t.Fatalf("unexpected diff: %+v", diff)
+	}
+	if _, err := svc.WorktreeFileDiff(ctx, view.ID, "../escape.txt"); err == nil {
+		t.Fatal("expected WorktreeFileDiff to reject path escape")
+	}
+
+	// Main checkout must remain completely clean (REQ-001 / REQ-007).
+	mainSt, err := exec.Command("git", "-C", repo, "status", "--porcelain").CombinedOutput()
+	if err != nil || strings.TrimSpace(string(mainSt)) != "" {
+		t.Fatalf("main repo modified unexpectedly: err=%v status=%q", err, string(mainSt))
+	}
+
+	// Uninitialized (&SessionsService{}) must reject read endpoints cleanly instead of panicking.
+	zeroSvc := &SessionsService{}
+	if _, err := zeroSvc.LiveSnapshot(ctx, view.ID); err == nil {
+		t.Fatal("expected error calling LiveSnapshot on zero SessionsService")
+	}
+	if _, err := zeroSvc.WorktreeFileDiff(ctx, view.ID, "changed.txt"); err == nil {
+		t.Fatal("expected error calling WorktreeFileDiff on zero SessionsService")
+	}
+	if got := zeroSvc.PendingDecisions(ctx); len(got) != 0 {
+		t.Fatalf("expected empty PendingDecisions on zero SessionsService, got %+v", got)
+	}
+
+	// Cancelled context must fail early on LiveSnapshot / WorktreeFileDiff and return empty on PendingDecisions.
+	canceledCtx, cancelFn := context.WithCancel(ctx)
+	cancelFn()
+	if _, err := svc.LiveSnapshot(canceledCtx, view.ID); !errors.Is(err, context.Canceled) {
+		t.Fatalf("expected context.Canceled from LiveSnapshot, got %v", err)
+	}
+	if _, err := svc.WorktreeFileDiff(canceledCtx, view.ID, "changed.txt"); !errors.Is(err, context.Canceled) {
+		t.Fatalf("expected context.Canceled from WorktreeFileDiff, got %v", err)
+	}
+	if got := svc.PendingDecisions(canceledCtx); len(got) != 0 {
+		t.Fatalf("expected empty PendingDecisions on canceled ctx, got %+v", got)
+	}
+
+	// Emit Codex JSONL session log with structured question and wait for SessionLiveEvent.
+	logPath := filepath.Join(codexDir, "sessions", "2026", "12", "11", "rollout-svc.jsonl")
+	if err := os.MkdirAll(filepath.Dir(logPath), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	logLines := strings.Join([]string{
+		`{"type":"session_meta","payload":{"cwd":` + `"` + filepath.ToSlash(view.WorktreePath) + `"` + `,"token":"SECRET-TOKEN-DO-NOT-PERSIST"}}`,
+		`{"type":"response_item","payload":{"type":"function_call","name":"ask_user_question","call_id":"call-svc-1","arguments":"{\"question\":\"¿Continuamos con el build?\"}"}}`,
+	}, "\n") + "\n"
+	if err := os.WriteFile(logPath, []byte(logLines), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	var gotPending bool
+	deadline := time.Now().Add(3 * time.Second)
+	for time.Now().Before(deadline) {
+		decs := svc.PendingDecisions(ctx)
+		if len(decs) == 1 && decs[0].Source == chuliapp.PendingDecisionSourceAdapter && decs[0].SessionID == view.ID {
+			eventMu.Lock()
+			for _, ev := range emitted {
+				if ev.name == SessionLiveEvent {
+					payload, ok := ev.payload.(chuliapp.LiveEventPayload)
+					if ok && len(payload.PendingDecisions) == 1 && payload.PendingDecisions[0].SessionID == view.ID {
+						gotPending = true
+						break
+					}
+				}
+			}
+			eventMu.Unlock()
+			if gotPending {
+				break
+			}
+		}
+		time.Sleep(25 * time.Millisecond)
+	}
+	if !gotPending {
+		t.Fatalf("timed out waiting for %s event and adapter pending decision", SessionLiveEvent)
+	}
+
+	// Verify sessions.json never persists chat prompts, log tokens, steps, or diff payloads (REQ-003 / REQ-007).
+	sessBytes, err := os.ReadFile(filepath.Join(cfgDir, "sessions.json"))
+	if err != nil {
+		t.Fatalf("read sessions.json: %v", err)
+	}
+	sessText := string(sessBytes)
+	for _, forbidden := range []string{"¿Continuamos con el build?", "SECRET-TOKEN-DO-NOT-PERSIST", "cambio en vivo", "ask_user_question"} {
+		if strings.Contains(sessText, forbidden) {
+			t.Fatalf("sessions.json leaked forbidden live data %q", forbidden)
+		}
+	}
+
+	// Writing to the PTY clears PendingDecisions immediately.
+	if err := svc.Write(view.ID, "si\n"); err != nil {
+		t.Fatalf("Write: %v", err)
+	}
+	if decs := svc.PendingDecisions(ctx); len(decs) != 0 {
+		t.Fatalf("expected 0 pending decisions immediately after Write, got %+v", decs)
+	}
+
+	// Exercise Stop -> Open -> Remove lifecycle hooks on LiveMonitor (including RemovedSessionIDs).
+	if err := svc.Stop(view.ID); err != nil {
+		t.Fatalf("Stop: %v", err)
+	}
+	if _, err := svc.Open(ctx, view.ID, 80, 24); err != nil {
+		t.Fatalf("Open: %v", err)
+	}
+	sess2, err := svc.Create(ctx, chuliapp.CreateSessionRequest{
+		ProjectID: proj.ID,
+		Title:     "Para remover",
+		Client:    chuliapp.ClientShell,
+	})
+	if err != nil {
+		t.Fatalf("Create sess2: %v", err)
+	}
+	if _, err := svc.LiveSnapshot(ctx, sess2.ID); err != nil {
+		t.Fatalf("LiveSnapshot sess2: %v", err)
+	}
+	if err := svc.Remove(ctx, sess2.ID, chuliapp.RemoveSessionOptions{Confirm: true, Force: true, DeleteBranch: true}); err != nil {
+		t.Fatalf("Remove sess2: %v", err)
+	}
+	eventMu.Lock()
+	var sawRemoved bool
+	for _, ev := range emitted {
+		if ev.name == SessionLiveEvent {
+			if payload, ok := ev.payload.(chuliapp.LiveEventPayload); ok {
+				for _, rid := range payload.RemovedSessionIDs {
+					if rid == sess2.ID {
+						sawRemoved = true
+					}
+				}
+			}
+		}
+	}
+	eventMu.Unlock()
+	if !sawRemoved {
+		t.Fatalf("expected %s RemovedSessionIDs to contain %q", SessionLiveEvent, sess2.ID)
+	}
+
+	// Re-trigger an active PendingDecision right before ServiceShutdown to test CloseAll suppression.
+	appendF, err := os.OpenFile(logPath, os.O_WRONLY|os.O_APPEND, 0o644)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := appendF.WriteString(`{"type":"response_item","payload":{"type":"function_call","name":"ask_user_question","call_id":"call-svc-2","arguments":"{\"question\":\"¿Cerramos en medio de pregunta?\"}"}}` + "\n"); err != nil {
+		_ = appendF.Close()
+		t.Fatal(err)
+	}
+	_ = appendF.Close()
+
+	var sawSecondPending bool
+	deadline2 := time.Now().Add(3 * time.Second)
+	for time.Now().Before(deadline2) {
+		decs := svc.PendingDecisions(ctx)
+		if len(decs) == 1 && decs[0].ID == "call-svc-2" {
+			sawSecondPending = true
+			break
+		}
+		time.Sleep(25 * time.Millisecond)
+	}
+	if !sawSecondPending {
+		t.Fatalf("timed out waiting for second pending decision call-svc-2 before shutdown")
+	}
+
+	// ServiceShutdown closes live monitor, stops active PTYs with active pending decision, and prevents post-shutdown live emits.
+	if err := svc.ServiceShutdown(); err != nil {
+		t.Fatalf("ServiceShutdown: %v", err)
+	}
+	if svc.live.IsPolling() {
+		t.Fatal("expected live monitor to stop polling on ServiceShutdown")
+	}
+
+	eventMu.Lock()
+	liveCountAtShutdown := 0
+	for _, ev := range emitted {
+		if ev.name == SessionLiveEvent {
+			liveCountAtShutdown++
+		}
+	}
+	eventMu.Unlock()
+
+	// Post-shutdown NotifyOutput and RefreshNow must not emit any further SessionLiveEvent.
+	svc.live.NotifyOutput(view.ID, "post-shutdown output\n")
+	svc.live.RefreshNow(ctx)
+	time.Sleep(80 * time.Millisecond)
+
+	eventMu.Lock()
+	liveCountAfterShutdown := 0
+	for _, ev := range emitted {
+		if ev.name == SessionLiveEvent {
+			liveCountAfterShutdown++
+		}
+	}
+	eventMu.Unlock()
+	if liveCountAfterShutdown != liveCountAtShutdown {
+		t.Fatalf("unexpected %s emission after shutdown: %d -> %d", SessionLiveEvent, liveCountAtShutdown, liveCountAfterShutdown)
 	}
 }
