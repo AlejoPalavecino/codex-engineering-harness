@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
-import { errorMessage, type DocsApi, type EnvironmentsApi, type GitHubApi, type ProfileApi, type Project, type ProjectsApi, type SessionsApi, type TaskboardsApi, type TraceApi } from "./api";
+import { errorMessage, type DocsApi, type EnvironmentsApi, type GitHubApi, type PendingDecision, type ProfileApi, type Project, type ProjectsApi, type SessionsApi, type TaskboardsApi, type TraceApi } from "./api";
+import { DecisionsInbox } from "./DecisionsInbox";
 import { DocsView } from "./Docs";
 import { EnvironmentsView } from "./Environments";
 import { GitHubView } from "./GitHub";
 import { ProfileView } from "./Profile";
 import { SessionsView } from "./Sessions";
 import { TaskboardsView } from "./Taskboards";
-import type { TerminalHandle } from "./TerminalPane";
+import { requestTerminalFocus, type TerminalHandle } from "./TerminalPane";
 import { TraceView } from "./Trace";
 
 interface Props {
@@ -42,8 +43,10 @@ export function App({ api, docsApi, boardsApi, githubApi, profileApi, traceApi, 
   const [openDocs, setOpenDocs] = useState<Record<string, string>>({});
   const [openSessions, setOpenSessions] = useState<Record<string, string>>({});
   const [view, setView] = useState<View>("docs");
-  // The Chuli profile is global, not per project: it has its own section.
-  const [section, setSection] = useState<"project" | "profile">("project");
+  // The Chuli profile and Decisions inbox are global, not per project.
+  const [section, setSection] = useState<"project" | "decisions" | "profile">("project");
+  const [pendingDecisions, setPendingDecisions] = useState<PendingDecision[]>([]);
+  const [sessionJumpSeq, setSessionJumpSeq] = useState(0);
   // Once opened, the profile view stays mounted: leaving it while a change is
   // being applied must not lose that state or re-enable its actions.
   const [profileOpened, setProfileOpened] = useState(false);
@@ -110,6 +113,53 @@ export function App({ api, docsApi, boardsApi, githubApi, profileApi, traceApi, 
       setClosePromptCount(ev.runningCount);
     });
   }, [sessionsApi]);
+
+  const refreshPendingDecisions = useCallback(async () => {
+    if (!sessionsApi?.pendingDecisions) return;
+    try {
+      const list = await sessionsApi.pendingDecisions();
+      setPendingDecisions(list);
+    } catch {
+      // Ignorar errores transitorios al refrescar decisiones pendientes.
+    }
+  }, [sessionsApi]);
+
+  useEffect(() => {
+    if (!sessionsApi) {
+      setPendingDecisions([]);
+      return;
+    }
+    let cancelled = false;
+    void sessionsApi
+      .pendingDecisions?.()
+      .then((list) => {
+        if (!cancelled) setPendingDecisions(list);
+      })
+      .catch(() => {});
+
+    const offLive = sessionsApi.onLive?.((ev) => {
+      if (!cancelled) {
+        setPendingDecisions(ev.pendingDecisions ?? []);
+      }
+    });
+    return () => {
+      cancelled = true;
+      offLive?.();
+    };
+  }, [sessionsApi]);
+
+  const handleSelectDecision = useCallback((decision: PendingDecision) => {
+    requestTerminalFocus(decision.sessionID);
+    setOpenSessions((prev) =>
+      prev[decision.projectID] === decision.sessionID
+        ? prev
+        : { ...prev, [decision.projectID]: decision.sessionID },
+    );
+    setSessionJumpSeq((n) => n + 1);
+    setSelectedId(decision.projectID);
+    setView("sessions");
+    setSection("project");
+  }, []);
 
   async function confirmAppClose() {
     if (!sessionsApi) return;
@@ -186,18 +236,36 @@ export function App({ api, docsApi, boardsApi, githubApi, profileApi, traceApi, 
             ))}
           </ul>
         )}
-        {profileApi && (
+        {(sessionsApi || profileApi) && (
           <div className="sidebar-footer">
-            <button
-              type="button"
-              aria-current={section === "profile" ? "page" : undefined}
-              onClick={() => {
-                setSection("profile");
-                setProfileOpened(true);
-              }}
-            >
-              Perfil de Chuli
-            </button>
+            {sessionsApi && (
+              <button
+                type="button"
+                aria-current={section === "decisions" ? "page" : undefined}
+                onClick={() => setSection("decisions")}
+                style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "0.5rem" }}
+              >
+                <span>Decisiones</span>
+                <span
+                  className={pendingDecisions.length > 0 ? "badge warn" : "badge"}
+                  aria-label={`${pendingDecisions.length} ${pendingDecisions.length === 1 ? "decisión pendiente" : "decisiones pendientes"}`}
+                >
+                  {pendingDecisions.length}
+                </span>
+              </button>
+            )}
+            {profileApi && (
+              <button
+                type="button"
+                aria-current={section === "profile" ? "page" : undefined}
+                onClick={() => {
+                  setSection("profile");
+                  setProfileOpened(true);
+                }}
+              >
+                Perfil de Chuli
+              </button>
+            )}
           </div>
         )}
       </nav>
@@ -230,7 +298,13 @@ export function App({ api, docsApi, boardsApi, githubApi, profileApi, traceApi, 
             <ProfileView api={profileApi} />
           </section>
         )}
-        {section === "profile" ? null : selected ? (
+        {section === "decisions" && sessionsApi ? (
+          <DecisionsInbox
+            decisions={pendingDecisions}
+            onSelectDecision={handleSelectDecision}
+            onRefresh={() => void refreshPendingDecisions()}
+          />
+        ) : section === "profile" ? null : selected ? (
           <section aria-labelledby="project-title" className="project">
             <header className="project-header">
             <div className="project-title">
@@ -299,6 +373,7 @@ export function App({ api, docsApi, boardsApi, githubApi, profileApi, traceApi, 
                   <EnvironmentsView api={environmentsApi} projectId={selected.id} />
                 ) : view === "sessions" && sessionsApi ? (
                   <SessionsView
+                    key={`${selected.id}:${sessionJumpSeq}`}
                     api={sessionsApi}
                     projectId={selected.id}
                     selectedSessionId={openSessions[selected.id]}

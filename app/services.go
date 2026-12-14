@@ -313,6 +313,8 @@ const (
 	SessionOutputEvent = "sessions:output"
 	// SessionExitEvent is emitted when a session PTY process exits.
 	SessionExitEvent = "sessions:exit"
+	// SessionLiveEvent is emitted when live Plan, worktree files, or pending decisions change.
+	SessionLiveEvent = "sessions:live"
 	// SessionCloseRequestedEvent is emitted when closing the window is intercepted because sessions are still running.
 	SessionCloseRequestedEvent = "sessions:close-requested"
 
@@ -349,6 +351,7 @@ type pendingSessionOutput struct {
 // Bound name prefix: "main.SessionsService".
 type SessionsService struct {
 	manager *chuliapp.SessionManager
+	live    *chuliapp.LiveMonitor
 	emit    func(event string, payload any)
 	quit    func()
 
@@ -367,6 +370,10 @@ func NewSessionsService(store *chuliapp.ProjectStore) (*SessionsService, error) 
 }
 
 func newSessionsServiceWithConfig(cfg chuliapp.SessionManagerConfig, emit func(string, any), quit func()) (*SessionsService, error) {
+	return newSessionsServiceWithLiveConfig(cfg, chuliapp.LiveMonitorConfig{}, emit, quit)
+}
+
+func newSessionsServiceWithLiveConfig(cfg chuliapp.SessionManagerConfig, liveCfg chuliapp.LiveMonitorConfig, emit func(string, any), quit func()) (*SessionsService, error) {
 	if emit == nil {
 		emit = defaultEmitEvent
 	}
@@ -385,9 +392,15 @@ func newSessionsServiceWithConfig(cfg chuliapp.SessionManagerConfig, emit func(s
 				userCallbacks.OnOutput(sessionID, data)
 			}
 			svc.enqueueOutput(sessionID, data)
+			if svc.live != nil {
+				svc.live.NotifyOutput(sessionID, data)
+			}
 		},
 		OnExit: func(sessionID string, code int, err error) {
 			svc.emitExit(sessionID, code, err)
+			if svc.live != nil {
+				svc.live.NotifyExit(sessionID)
+			}
 			if userCallbacks.OnExit != nil {
 				userCallbacks.OnExit(sessionID, code, err)
 			}
@@ -398,6 +411,21 @@ func newSessionsServiceWithConfig(cfg chuliapp.SessionManagerConfig, emit func(s
 		return nil, err
 	}
 	svc.manager = mgr
+
+	userOnLive := liveCfg.OnUpdate
+	liveCfg.Manager = mgr
+	liveCfg.OnUpdate = func(payload chuliapp.LiveEventPayload) {
+		if userOnLive != nil {
+			userOnLive(payload)
+		}
+		svc.emitLive(payload)
+	}
+	mon, err := chuliapp.NewLiveMonitor(liveCfg)
+	if err != nil {
+		_ = mgr.CloseAll(time.Second)
+		return nil, err
+	}
+	svc.live = mon
 	return svc, nil
 }
 
@@ -425,17 +453,31 @@ func (s *SessionsService) List(ctx context.Context, projectID string) ([]chuliap
 
 // Create provisions an isolated worktree under UserCacheDir and launches the session PTY.
 func (s *SessionsService) Create(ctx context.Context, req chuliapp.CreateSessionRequest) (chuliapp.SessionView, error) {
-	return s.manager.Create(ctx, req)
+	view, err := s.manager.Create(ctx, req)
+	if err == nil && s.live != nil {
+		s.live.NotifyStarted(view.ID)
+	}
+	return view, err
 }
 
 // Open starts a fresh PTY process for a stopped session inside its existing worktree.
 func (s *SessionsService) Open(ctx context.Context, sessionID string, cols, rows int) (chuliapp.SessionView, error) {
-	return s.manager.Open(ctx, sessionID, cols, rows)
+	view, err := s.manager.Open(ctx, sessionID, cols, rows)
+	if err == nil && s.live != nil {
+		s.live.NotifyStarted(view.ID)
+	}
+	return view, err
 }
 
 // Write forwards user terminal input to a running session PTY.
 func (s *SessionsService) Write(sessionID, data string) error {
-	return s.manager.Write(sessionID, []byte(data))
+	if err := s.manager.Write(sessionID, []byte(data)); err != nil {
+		return err
+	}
+	if s.live != nil {
+		s.live.NotifyWrite(sessionID)
+	}
+	return nil
 }
 
 // Resize updates PTY dimensions for a running session.
@@ -450,7 +492,11 @@ func (s *SessionsService) History(sessionID string) string {
 
 // Stop terminates a running session cleanly and waits for its output loop to exit.
 func (s *SessionsService) Stop(sessionID string) error {
-	return s.manager.Stop(sessionID, 3*time.Second)
+	err := s.manager.Stop(sessionID, 3*time.Second)
+	if err == nil && s.live != nil {
+		s.live.NotifyExit(sessionID)
+	}
+	return err
 }
 
 // RemoveSummary inspects uncommitted changes and ahead commits before deletion confirmation.
@@ -460,12 +506,48 @@ func (s *SessionsService) RemoveSummary(ctx context.Context, sessionID string) (
 
 // Remove deletes a session worktree under UserCacheDir and removes its sessions.json entry.
 func (s *SessionsService) Remove(ctx context.Context, sessionID string, opts chuliapp.RemoveSessionOptions) error {
-	return s.manager.Remove(ctx, sessionID, opts)
+	if err := s.manager.Remove(ctx, sessionID, opts); err != nil {
+		return err
+	}
+	if s.live != nil {
+		s.live.NotifyRemoved(sessionID)
+	}
+	return nil
 }
 
 // RunningCount returns the number of active PTY sessions across all projects.
 func (s *SessionsService) RunningCount() int {
 	return s.manager.RunningCount()
+}
+
+// LiveSnapshot reads the current Plan, changed worktree files, and pending decision for sessionID.
+func (s *SessionsService) LiveSnapshot(ctx context.Context, sessionID string) (chuliapp.LiveSnapshot, error) {
+	if ctx != nil && ctx.Err() != nil {
+		return chuliapp.LiveSnapshot{}, ctx.Err()
+	}
+	if s.live == nil {
+		return chuliapp.LiveSnapshot{}, fmt.Errorf("monitor en vivo no inicializado")
+	}
+	return s.live.LiveSnapshot(ctx, sessionID)
+}
+
+// WorktreeFileDiff reads a bounded read-only diff (max 64 KiB) for a validated path inside sessionID's worktree.
+func (s *SessionsService) WorktreeFileDiff(ctx context.Context, sessionID, relPath string) (chuliapp.WorktreeFileDiff, error) {
+	if ctx != nil && ctx.Err() != nil {
+		return chuliapp.WorktreeFileDiff{}, ctx.Err()
+	}
+	if s.live == nil {
+		return chuliapp.WorktreeFileDiff{}, fmt.Errorf("monitor en vivo no inicializado")
+	}
+	return s.live.WorktreeFileDiff(ctx, sessionID, relPath)
+}
+
+// PendingDecisions lists all active sessions currently awaiting user confirmation or input.
+func (s *SessionsService) PendingDecisions(ctx context.Context) []chuliapp.PendingDecision {
+	if (ctx != nil && ctx.Err() != nil) || s.live == nil {
+		return []chuliapp.PendingDecision{}
+	}
+	return s.live.PendingDecisions()
 }
 
 // ConfirmClose marks app shutdown as confirmed, stops active sessions, and quits the app.
@@ -491,9 +573,25 @@ func (s *SessionsService) shutdownSessions() error {
 	s.shuttingDown = true
 	s.outMu.Unlock()
 
+	if s.live != nil {
+		s.live.Close()
+	}
 	err := s.manager.CloseAll(3 * time.Second)
 	s.flushAllPending()
 	return err
+}
+
+func (s *SessionsService) emitLive(payload chuliapp.LiveEventPayload) {
+	s.emitMu.Lock()
+	defer s.emitMu.Unlock()
+
+	s.outMu.Lock()
+	shutting := s.shuttingDown
+	s.outMu.Unlock()
+	if shutting || s.emit == nil {
+		return
+	}
+	s.emit(SessionLiveEvent, payload)
 }
 
 func (s *SessionsService) shouldInterceptClose() bool {
