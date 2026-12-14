@@ -113,7 +113,7 @@
 - **Blocker:** none
 
 ### TASK-008 — Validar recorrido real de Plan en vivo con chuli-app.exe
-- **State:** PLANNED
+- **State:** DONE
 - **Depends on:** TASK-007
 - **Owner:** chuli_worker
 - **Requirements:** REQ-009
@@ -121,5 +121,5 @@
 - **Verification:** {"probe":{"kind":"test","target":"sonda real sobre clon descartable verificando archivos tocados, diff truncado, respaldo TTP y detección de decisión pendiente sin alterar checkout principal"},"walkthrough":{"kind":"review","target":"recorrido documentado con chuli-app.exe compilada sobre repo de prueba en docs/specs/chuli-app-v3.3-plan-en-vivo-recorrido.md"}}
 - **Acceptance:** En `chuli-app.exe` real sobre un proyecto aislado se ven los archivos cambiados y diff del worktree sin ensuciar el checkout principal, se actualiza el panel `Plan` y la bandeja **Decisiones** salta al foco de `@xterm/xterm` sin inyectar teclas, registrado en `docs/specs/chuli-app-v3.3-plan-en-vivo-recorrido.md`.
 - **Scope:** ["docs/specs/chuli-app-v3.3-plan-en-vivo-recorrido.md"]
-- **Evidence:** none
+- **Evidence:** {"candidate":"sha256:f1dfc7f78fd2e3fcc8fd49614710b4642bcfa3e97f10aa9d3436739eaa41a212","runs":{"probe":{"status":"passed","command":"CGO_ENABLED=0 go run ./cmd/chuli-v33-probe <scratch>/demo-clone <scratch>/probe-env (eliminando cmd/chuli-v33-probe al finalizar)","observed_at":"2026-12-12T03:50:41Z","version":"go1.27.1 windows/amd64","result":"Sonda real PASS sobre clon descartable de AlejoPalavecino/chuli-app-entornos-demo: clientes codex/claude/agy/shell detectados; ConPTY real con worktree-ttp (2 pasos, 4 archivos cambiados); diff normal +PROBE_V33_OK, large.txt truncado en 65536 bytes UTF-8 v\u00e1lidos, sample.bin binario vac\u00edo, escape ../README.md rechazado; pty-heuristic approval tras Read-Host con quietMs >= 2000 limpiado al responder; capa 2 rollout codex priorizada sobre worktree-ttp; sessions.json sin tokens/prompts/diffs y checkout principal intacto (mainCheckoutStatusSame=true, mainCheckoutHeadSame=true)."},"walkthrough":{"status":"passed","command":"Compilaci\u00f3n chuli-app.exe (26110976 bytes, frontend vite 2144 m\u00f3dulos 28.55s) + prueba interactiva aislada en escritorio (abrir-chuli-v33.cmd sobre WebView2 159.0.4402.55) + docs/specs/chuli-app-v3.3-plan-en-vivo-recorrido.md","observed_at":"2026-12-14T01:18:50Z","version":"chuli-app.exe / WebView2 159.0.4402.55","result":"Recorrido documentado en docs/specs/chuli-app-v3.3-plan-en-vivo-recorrido.md sin rutas personales (validate_repository.py OK). La persona responsable prob\u00f3 en escritorio la instancia aislada sobre demo-clone y confirm\u00f3 aprobaci\u00f3n el 2026-12-13."}}}
 - **Blocker:** none
