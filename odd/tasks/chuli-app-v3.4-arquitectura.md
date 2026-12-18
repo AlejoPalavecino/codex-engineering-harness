@@ -27,7 +27,7 @@
 ## Tasks
 
 ### TASK-001 — Indexador solo lectura de ADRs, cadenas, diagramas y guardas de ruta
-- **State:** PLANNED
+- **State:** DONE
 - **Depends on:** none
 - **Owner:** chuli_worker
 - **Requirements:** REQ-001, REQ-002, REQ-003
@@ -35,7 +35,7 @@
 - **Verification:** {"architecture":{"kind":"test","target":"internal/app/architecture_test.go (indexación ADR-###, cadenas supersedes/supersededBy con detección de ciclos/huecos, diagramas DG-###/.mmd/imagen, cruce con odd/tasks/*.md y propuestas copiables)"},"guards":{"kind":"negative","target":"internal/app/architecture_test.go (rechazo de escapes .., rutas absolutas, enlaces/junctions, límites de tamaño en ReadDiagramAsset y no mutación del repo)"}}
 - **Acceptance:** `BuildArchitecture` indexa ADRs con estados válidos, cadenas `supersedes`/`supersededBy` y diagramas locales (`.md` con Mermaid, `.mmd` e imágenes en `docs/diagrams/`) cruzando `<tablero>#REQ-###` con TTP, genera propuestas copiables sin escribir y `ReadDiagramAsset` rechaza escapes o enlaces externos.
 - **Scope:** ["internal/app/docs.go", "internal/app/architecture.go", "internal/app/architecture_test.go"]
-- **Evidence:** none
+- **Evidence:** {"candidate":"sha256:05bd02915a3a1463ef3e0aea07a234e48e826bac8e37beabe1ec6155edef0ad1","runs":{"architecture":{"status":"passed","command":"CGO_ENABLED=0 go test -count=1 -v ./internal/app -run 'TestReadDocParsesArchitectureFields|TestBuildArchitecture'","observed_at":"2026-12-18T12:21:12Z","version":"go1.26.0 linux/amd64","result":"5/5 PASS: frontmatter date/supersedes/superseded_by/kind en lista inline y de bloque; ADR-### por tipo en cualquier carpeta, cadena supersedes/supersededBy por ID y por ruta, ciclo, auto-referencia, destino inexistente, accepted ya reemplazado, superseded sin reemplazo, ids duplicados o invalidos y status/date invalidos sin abortar el indice; diagramas DG-###, bloques mermaid en orden con tipo, .mmd e imagenes solo bajo docs/diagrams/; cruce <tablero>#REQ-### (known/missing/invalid/unchecked) y propuestas copiables que se leen de vuelta. Sin fase RED previa: las pruebas se escribieron junto con la implementacion. Suite completa ./internal/app PASS (33.4s) y go vet OK en linux, windows/amd64 y darwin/arm64."},"guards":{"status":"passed","command":"CGO_ENABLED=0 go test -count=1 -v ./internal/app -run 'TestReadDiagramAsset|TestArchitectureRejectsLinksLeavingTheProject|TestArchitectureLeavesTheProjectUnchanged'","observed_at":"2026-12-18T12:21:12Z","version":"go1.26.0 linux/amd64","result":"5/5 PASS: ReadDiagramAsset rechaza .., barras invertidas, rutas absolutas, .git/node_modules/vendor, extensiones que no son .mmd o imagen, carpetas, UTF-8 invalido, .mmd > 512 KiB e imagen > 8 MiB, y no expone rutas absolutas en sus errores (la primera corrida lo detecto y se corrigio); enlaces simbolicos a archivo y a carpeta fuera del proyecto no se leen ni entran al indice; snapshot de readOnlyFixture (worktree sucio, core.fsmonitor trampa) identico tras BuildArchitecture y ReadDiagramAsset. Los casos de junction y alias NTFS solo corren en Windows y no se ejecutaron en esta corrida."}}}
 - **Blocker:** none
 
 ### TASK-002 — Exponer ArchitectureService en solo lectura y auditar inventario
