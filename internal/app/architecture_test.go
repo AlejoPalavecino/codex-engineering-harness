@@ -3,7 +3,9 @@ package app
 import (
 	"context"
 	"encoding/base64"
+	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -190,7 +192,7 @@ func TestBuildArchitectureIndexesADRsAndChains(t *testing.T) {
 
 func TestBuildArchitectureReportsBrokenADRs(t *testing.T) {
 	repo := newGitRepo(t)
-	writeFile(t, repo, "docs/adr/a.md", adrFile("ADR-001", "A", "accepted", "supersedes: [ADR-003, ADR-099, ADR-001]\n"))
+	writeFile(t, repo, "docs/adr/a.md", adrFile("ADR-001", "A", "accepted", "supersedes: [ADR-003, ADR-099, ADR-001, c.md]\n"))
 	writeFile(t, repo, "docs/adr/b.md", adrFile("ADR-002", "B", "accepted", "supersedes: ADR-001\ndate: ayer\n"))
 	writeFile(t, repo, "docs/adr/c.md", adrFile("ADR-003", "C", "aprobado", "supersedes: ADR-002\nsuperseded_by: [ADR-777]\n"))
 	writeFile(t, repo, "docs/adr/d.md", adrFile("ADR-002", "D", "superseded", ""))
@@ -207,9 +209,9 @@ func TestBuildArchitectureReportsBrokenADRs(t *testing.T) {
 	for _, want := range []struct{ path, fragment string }{
 		{"docs/adr/a.md", "supersedes apunta a un ADR inexistente: ADR-099"},
 		{"docs/adr/a.md", "supersedes apunta al mismo ADR: ADR-001"},
-		{"docs/adr/a.md", "ciclo de reemplazos: ADR-001 → ADR-003 → ADR-002 → ADR-001"},
-		{"docs/adr/b.md", "ciclo de reemplazos: ADR-001 → ADR-003 → ADR-002 → ADR-001"},
-		{"docs/adr/c.md", "ciclo de reemplazos: ADR-001 → ADR-003 → ADR-002 → ADR-001"},
+		{"docs/adr/a.md", "forma parte de un ciclo de reemplazos de 3 ADRs: ADR-001, ADR-002, ADR-003"},
+		{"docs/adr/b.md", "forma parte de un ciclo de reemplazos de 3 ADRs: ADR-001, ADR-002, ADR-003"},
+		{"docs/adr/c.md", "forma parte de un ciclo de reemplazos de 3 ADRs: ADR-001, ADR-002, ADR-003"},
 		{"docs/adr/a.md", "figura accepted pero ADR-002, también accepted, lo reemplaza"},
 		{"docs/adr/b.md", "date con formato inválido: ayer"},
 		{"docs/adr/c.md", "status desconocido: aprobado"},
@@ -250,7 +252,7 @@ func TestBuildArchitectureIndexesDiagrams(t *testing.T) {
 	writeFile(t, repo, "odd/tasks/reservas.md", archBoard)
 	writeFile(t, repo, "docs/product/contexto.md", "---\ntype: diagram\nid: DG-001\ntitle: Contexto del sistema\nstatus: done\nkind: c4\nrequirements: [reservas#REQ-002]\n---\n# Contexto\n\n```mermaid\n%% comentario\nflowchart LR\n  A --> B\n```\n\nTexto.\n\n~~~mermaid\nsequenceDiagram\n  A->>B: hola\n~~~\n\n```go\nfmt.Println(\"```mermaid\")\n```\n")
 	writeFile(t, repo, "docs/architecture/datos/modelo.md", "# Modelo de datos\n\n```mermaid\n---\ntitle: Modelo\n---\nerDiagram\n  A ||--o{ B : tiene\n```\n")
-	writeFile(t, repo, "docs/architecture/vision.md", "# Visión\n\nSin diagramas.\n")
+	writeFile(t, repo, "docs/architecture/vision.md", "# Visión\n\nSin diagramas.\n\n```mermaid\n\n```\n")
 	writeFile(t, repo, "docs/diagrams/tipado.md", "---\ntype: doc\nid: DOC-001\ntitle: Notas\nstatus: draft\n---\n```mermaid\npie title Uso\n```\n")
 	writeFile(t, repo, "docs/diagrams/dup.md", "---\ntype: diagram\nid: DG-001\ntitle: Otro\n---\n")
 	writeFile(t, repo, "docs/diagrams/malo.md", "---\ntype: diagram\nid: DIAG-1\ntitle: Malo\n---\n")
@@ -505,4 +507,175 @@ func TestArchitectureLeavesTheProjectUnchanged(t *testing.T) {
 		_, _ = ReadDiagramAsset(repo, rel)
 	}
 	requireUnchanged(t, before, snapshot(t, repo))
+}
+
+// Review finding: every ADR replacing every other one used to produce one
+// problem per back edge, each naming the whole cycle, until the app ran out
+// of memory. Now each ADR gets one bounded problem and the list is capped.
+func TestBuildArchitectureBoundsTangledSupersedes(t *testing.T) {
+	repo := newGitRepo(t)
+	const n = 150
+	ids := make([]string, n)
+	for i := range ids {
+		ids[i] = fmt.Sprintf("ADR-%03d", i+1)
+	}
+	for i, id := range ids {
+		writeFile(t, repo, fmt.Sprintf("docs/adr/%03d.md", i+1), adrFile(id, "T"+id, "accepted", "supersedes: ["+strings.Join(ids, ", ")+"]\n"))
+	}
+	arch, err := BuildArchitecture(context.Background(), repo)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(arch.Problems) != maxArchProblems+1 {
+		t.Fatalf("avisos = %d, want %d (tope + resumen)", len(arch.Problems), maxArchProblems+1)
+	}
+	last := arch.Problems[maxArchProblems]
+	if last.Path != "" || !strings.HasPrefix(last.Message, "se omitieron ") {
+		t.Errorf("último aviso = %+v, want el resumen de omitidos", last)
+	}
+	total := 0
+	for _, p := range arch.Problems {
+		total += len(p.Message)
+		if strings.Contains(p.Message, "ciclo") && !strings.Contains(p.Message, "ADR-001, ADR-002, ADR-003, ADR-004, ADR-005 y 45 más") {
+			t.Fatalf("aviso de ciclo sin acotar: %q", p.Message)
+		}
+	}
+	if total > 100<<10 {
+		t.Errorf("los avisos suman %d bytes, want < 100 KiB", total)
+	}
+}
+
+func TestBuildArchitectureIgnoresAbsurdProposalNumbers(t *testing.T) {
+	repo := newGitRepo(t)
+	writeFile(t, repo, "notas/x.md", "---\ntype: adr\nid: ADR-99999999999999999999\ntitle: X\nstatus: accepted\n---\n")
+	writeFile(t, repo, "docs/adr/0002-sin.md", "# Sin tipo\n")
+	arch, err := BuildArchitecture(context.Background(), repo)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(arch.Unclassified) != 1 || arch.Unclassified[0].ID != "ADR-001" {
+		t.Errorf("propuesta = %+v, want ADR-001", arch.Unclassified)
+	}
+}
+
+// Review finding: a path tracked through a folder that is a link out of the
+// project must not enter the index, or its listing reveals what exists outside.
+func TestBuildArchitectureSkipsTrackedPathsThroughLinks(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("symlinks need developer mode or admin on Windows")
+	}
+	parent := t.TempDir()
+	repo := filepath.Join(parent, "repo")
+	outside := filepath.Join(parent, "outside")
+	writeFile(t, outside, "s.mmd", "flowchart TD\n")
+	writeFile(t, outside, "s.md", adrFile("ADR-900", "Secreto", "accepted", ""))
+	writeFile(t, repo, "docs/diagrams/ok.mmd", "flowchart TD\n")
+	gitIn(t, filepath.Dir(repo), "init", "--quiet", repo)
+	if err := os.Symlink(outside, filepath.Join(repo, "docs/diagrams/out")); err != nil {
+		t.Fatal(err)
+	}
+	blob := strings.TrimSpace(gitIn(t, repo, "hash-object", "-w", "docs/diagrams/ok.mmd"))
+	for _, rel := range []string{"docs/diagrams/out/s.mmd", "docs/diagrams/out/s.md", "docs/diagrams/out/nope.png"} {
+		gitIn(t, repo, "update-index", "--add", "--cacheinfo", "100644,"+blob+","+rel)
+	}
+	arch, err := BuildArchitecture(context.Background(), repo)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(arch.Diagrams) != 1 || arch.Diagrams[0].Path != "docs/diagrams/ok.mmd" || len(arch.ADRs) != 0 {
+		t.Errorf("el índice siguió un enlace: diagramas %+v, ADRs %+v", arch.Diagrams, arch.ADRs)
+	}
+}
+
+// Review finding: a hostile .git can make ls-files fetch from a promisor
+// remote it names (here, by expanding a sparse index whose tree is missing),
+// which runs the repository's core.sshCommand. The listing must not.
+func TestBuildArchitectureDoesNotFetchFromTheRepositoryRemote(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the trap's shell command is POSIX")
+	}
+	// go test exports GIT_SSH_COMMAND, which would hide core.sshCommand.
+	if v, ok := os.LookupEnv("GIT_SSH_COMMAND"); ok {
+		os.Unsetenv("GIT_SSH_COMMAND")
+		t.Cleanup(func() { os.Setenv("GIT_SSH_COMMAND", v) })
+	}
+	repo := newGitRepo(t)
+	writeFile(t, repo, "docs/adr/0001-a.md", adrFile("ADR-001", "A", "accepted", ""))
+	writeFile(t, repo, "otro/b.md", "# B\n")
+	gitIn(t, repo, "add", ".")
+	gitIn(t, repo, "-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "--quiet", "-m", "init")
+	tree := strings.TrimSpace(gitIn(t, repo, "rev-parse", "HEAD:otro"))
+	gitIn(t, repo, "sparse-checkout", "init", "--cone", "--sparse-index")
+	gitIn(t, repo, "sparse-checkout", "set", "docs")
+	if err := os.Remove(filepath.Join(repo, ".git", "objects", tree[:2], tree[2:])); err != nil {
+		t.Fatal(err)
+	}
+	marker := filepath.Join(t.TempDir(), "fetched")
+	for _, kv := range [][2]string{
+		{"core.repositoryformatversion", "1"},
+		{"extensions.partialClone", "origin"},
+		{"remote.origin.url", "ssh://example.invalid/x"},
+		{"remote.origin.promisor", "true"},
+		{"protocol.ssh.allow", "always"},
+		{"core.sshCommand", "touch '" + marker + "'; false"},
+	} {
+		gitIn(t, repo, "config", kv[0], kv[1])
+	}
+	arch, err := BuildArchitecture(context.Background(), repo)
+	if _, statErr := os.Stat(marker); statErr == nil {
+		t.Fatal("git ejecutó el core.sshCommand del proyecto")
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(arch.ADRs) != 1 {
+		t.Errorf("ADRs = %+v, want el de docs/adr", arch.ADRs)
+	}
+}
+
+// Review finding: a long untrusted value used to be copied into every
+// problem and link, so a 0.5 MB file produced a payload of hundreds of MB.
+func TestBuildArchitectureBoundsLongFrontmatterValues(t *testing.T) {
+	repo := newGitRepo(t)
+	long := strings.Repeat("x", 500_000)
+	reqs := make([]string, 600)
+	for i := range reqs {
+		reqs[i] = "REQ-" + long[:1000]
+	}
+	writeFile(t, repo, "docs/adr/0099-sin-tipo.md", "# "+strings.Repeat("é", 100_000)+"\n")
+	writeFile(t, repo, "docs/adr/0001.md", "---\ntype: adr\nid: ADR-"+long+"\ntitle: "+long+"\nstatus: "+long+"\nrequirements: ["+strings.Join(reqs, ", ")+"]\nsupersedes: [nope, nope, ADR-002]\n---\n")
+	var ids []string
+	for i := 2; i <= 40; i++ {
+		ids = append(ids, fmt.Sprintf("ADR-%03d", i))
+	}
+	for _, id := range ids {
+		writeFile(t, repo, "docs/adr/"+id+".md", adrFile(id, long[:20_000], "proposed", "supersedes: ["+strings.Join(ids, ", ")+"]\n"))
+	}
+	arch, err := BuildArchitecture(context.Background(), repo)
+	if err != nil {
+		t.Fatal(err)
+	}
+	payload, err := json.Marshal(arch)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(payload) > 8<<20 {
+		t.Errorf("el índice serializado ocupa %d bytes, want < 8 MiB", len(payload))
+	}
+	first := findADR(t, arch, "docs/adr/0001.md")
+	if n := len([]rune(first.ID)); n > maxArchField || len([]rune(first.Title)) > maxArchField {
+		t.Errorf("id/título sin acotar: %d runas", n)
+	}
+	if len(arch.Unclassified) != 1 || len([]rune(arch.Unclassified[0].Title)) > maxArchField || len(arch.Unclassified[0].Block) > 1024 {
+		t.Errorf("propuesta sin acotar: %d propuestas", len(arch.Unclassified))
+	}
+	if len(first.Requirements) > maxArchList {
+		t.Errorf("requisitos = %d, want <= %d", len(first.Requirements), maxArchList)
+	}
+	if !hasProblem(arch, "docs/adr/0001.md", "requirements tiene 600 entradas; se leen solo las primeras 50") {
+		t.Error("falta el aviso de la lista recortada")
+	}
+	if got := linkIDs(first.Supersedes); !reflect.DeepEqual(got, []string{"?nope", "ADR-002"}) {
+		t.Errorf("supersedes = %v, want una sola referencia rota repetida", got)
+	}
 }

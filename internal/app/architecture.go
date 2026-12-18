@@ -147,6 +147,49 @@ var (
 
 const adrStatusLabel = "proposed, accepted, superseded o deprecated"
 
+const (
+	// maxProposalNumber bounds the IDs that count for the next proposal.
+	maxProposalNumber = 999999
+	// maxArchProblems bounds the problems sent to the frontend; the rest are
+	// counted in one last problem.
+	maxArchProblems = 500
+	// maxCycleNames bounds the ADRs a cycle problem names.
+	maxCycleNames = 5
+	// maxArchField and maxArchList bound what one document puts in the index:
+	// every value is copied into links and problems and then serialised for
+	// the frontend, so an untrusted long value must not be multiplied.
+	maxArchField = 200
+	maxArchList  = 50
+)
+
+// clipField cuts an untrusted frontmatter value to maxArchField runes.
+func clipField(v string) string {
+	if len(v) <= maxArchField {
+		return v
+	}
+	r := []rune(v)
+	if len(r) <= maxArchField {
+		return v
+	}
+	return string(r[:maxArchField-1]) + "…"
+}
+
+// clipMeta bounds every field and list of a document's metadata.
+func clipMeta(m DocMeta) DocMeta {
+	list := func(items []string) []string {
+		if len(items) > maxArchList {
+			items = items[:maxArchList]
+		}
+		out := make([]string, 0, len(items))
+		for _, it := range items {
+			out = append(out, clipField(it))
+		}
+		return out
+	}
+	return DocMeta{ID: clipField(m.ID), Type: m.Type, Title: clipField(m.Title), Status: clipField(m.Status), Epic: clipField(m.Epic),
+		Date: clipField(m.Date), Kind: clipField(m.Kind), Requirements: list(m.Requirements), Supersedes: list(m.Supersedes), SupersededBy: list(m.SupersededBy)}
+}
+
 // BuildArchitecture indexes the project's ADRs and diagrams. It lists the
 // files with one git call, reads documents and boards with bounded reads and
 // never writes. A document that cannot be read or does not follow the
@@ -211,13 +254,27 @@ func BuildArchitecture(ctx context.Context, root string) (Architecture, error) {
 			}
 			continue
 		}
-		meta := doc.Meta
-		if meta == nil {
-			meta = &DocMeta{}
+		meta := &DocMeta{}
+		if doc.Meta != nil {
+			clipped := clipMeta(*doc.Meta)
+			meta = &clipped
+			if t := doc.Meta.Type; t == "adr" || t == "diagram" {
+				for _, l := range []struct {
+					key   string
+					items []string
+				}{{"requirements", doc.Meta.Requirements}, {"supersedes", doc.Meta.Supersedes}, {"superseded_by", doc.Meta.SupersededBy}} {
+					if len(l.items) > maxArchList {
+						add(rel, meta.ID, "%s tiene %d entradas; se leen solo las primeras %d", l.key, len(l.items), maxArchList)
+					}
+				}
+			}
 		}
 		if m := archProposalID.FindStringSubmatch(meta.ID); m != nil {
-			n, _ := strconv.Atoi(m[2])
-			usedIDs[m[1]] = max(usedIDs[m[1]], n)
+			// An absurd number would make the next proposal overflow; it is
+			// ignored and the format problem stays in the index.
+			if n, err := strconv.Atoi(m[2]); err == nil && n <= maxProposalNumber {
+				usedIDs[m[1]] = max(usedIDs[m[1]], n)
+			}
 		}
 		switch meta.Type {
 		case "adr":
@@ -347,8 +404,16 @@ func BuildArchitecture(ctx context.Context, root string) (Architecture, error) {
 	missingBy := make([][]ArchLink, len(adrs))
 	for i, a := range adrs {
 		supersedes[i] = []ArchLink{}
+		linked, named := map[int]bool{}, map[string]bool{}
 		for _, ref := range a.meta.Supersedes {
 			j, ok := resolve(i, ref)
+			if (ok && linked[j]) || named[ref] {
+				continue // the same ADR named twice, by ID and path or repeated
+			}
+			named[ref] = true
+			if ok {
+				linked[j] = true
+			}
 			switch {
 			case !ok:
 				add(a.path, a.meta.ID, "supersedes apunta a un ADR inexistente: %s", ref)
@@ -360,7 +425,12 @@ func BuildArchitecture(ctx context.Context, root string) (Architecture, error) {
 			}
 			supersedes[i] = append(supersedes[i], link(ref, j, ok))
 		}
+		namedBy := map[string]bool{}
 		for _, ref := range a.meta.SupersededBy {
+			if namedBy[ref] {
+				continue
+			}
+			namedBy[ref] = true
 			j, ok := resolve(i, ref)
 			switch {
 			case !ok:
@@ -373,14 +443,17 @@ func BuildArchitecture(ctx context.Context, root string) (Architecture, error) {
 			}
 		}
 	}
-	for _, cycle := range supersedesCycles(replaces) {
-		names := make([]string, 0, len(cycle)+1)
-		for _, i := range cycle {
+	for _, group := range supersedesCycles(replaces) {
+		names := make([]string, 0, maxCycleNames)
+		for _, i := range group[:min(len(group), maxCycleNames)] {
 			names = append(names, name(i))
 		}
-		names = append(names, name(cycle[0]))
-		for _, i := range cycle {
-			add(adrs[i].path, adrs[i].meta.ID, "ciclo de reemplazos: %s", strings.Join(names, " → "))
+		list := strings.Join(names, ", ")
+		if extra := len(group) - len(names); extra > 0 {
+			list += fmt.Sprintf(" y %d más", extra)
+		}
+		for _, i := range group {
+			add(adrs[i].path, adrs[i].meta.ID, "forma parte de un ciclo de reemplazos de %d ADRs: %s", len(group), list)
 		}
 	}
 	for i, a := range adrs {
@@ -446,6 +519,10 @@ func BuildArchitecture(ctx context.Context, root string) (Architecture, error) {
 		arch.Unclassified = append(arch.Unclassified, proposeArch(u.doc, u.typ, usedIDs))
 	}
 	sortProblems(arch.Problems)
+	if extra := len(arch.Problems) - maxArchProblems; extra > 0 {
+		arch.Problems = append(arch.Problems[:maxArchProblems:maxArchProblems],
+			TraceProblem{Message: fmt.Sprintf("se omitieron %d avisos más; corregí los primeros y volvé a abrir la vista", extra)})
+	}
 	return arch, nil
 }
 
@@ -470,13 +547,24 @@ type untypedArchDoc struct {
 	typ string
 }
 
+// localOnlyEnv keeps a git command that only reads the working tree from
+// reaching any remote or asking for credentials.
+var localOnlyEnv = []string{"GIT_NO_LAZY_FETCH=1", "GIT_ALLOW_PROTOCOL=none", "GIT_TERMINAL_PROMPT=0", "GCM_INTERACTIVE=never"}
+
 // listProjectFiles returns every file Git does not ignore, as slash paths
 // sorted by name, leaving out .git, node_modules, vendor, folders and
 // whatever is not a regular file (links included).
 func listProjectFiles(ctx context.Context, root string) ([]string, error) {
 	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
 	defer cancel()
-	out, err := gitCommand(ctx, root, "ls-files", "-z", "--cached", "--others", "--exclude-standard").Output()
+	// --sparse keeps a sparse index from being expanded, and the environment
+	// forbids any transport: expanding it, or a missing object in a partial
+	// clone, would otherwise make git fetch from a remote the repository's own
+	// config names, running whatever core.sshCommand says.
+	cmd := gitCommand(ctx, root, "ls-files", "-z", "--sparse", "--cached", "--others", "--exclude-standard")
+	cmd.Env = append(os.Environ(), localOnlyEnv...)
+	hideConsole(cmd)
+	out, err := cmd.Output()
 	if err != nil {
 		return nil, fmt.Errorf("no se pudo listar los archivos con git: %w", err)
 	}
@@ -492,9 +580,14 @@ func listProjectFiles(ctx context.Context, root string) ([]string, error) {
 		if _, asset := diagramAssetExts[strings.ToLower(path.Ext(rel))]; !asset && !isMarkdown(rel) {
 			continue
 		}
-		info, err := os.Lstat(filepath.Join(root, filepath.FromSlash(rel)))
-		if err != nil || !info.Mode().IsRegular() {
+		// Every folder on the way is checked, not only the file: a tracked
+		// path can go through a link to a folder outside the project.
+		full, err := resolveFileInside(root, rel)
+		if err != nil {
 			continue // deleted from disk but still in the index, or a link
+		}
+		if info, err := os.Lstat(full); err != nil || !info.Mode().IsRegular() {
+			continue
 		}
 		files = append(files, rel)
 	}
@@ -531,12 +624,12 @@ func isDirectChild(rel string, dirs []string) bool {
 // name without extension.
 func docTitle(meta DocMeta, doc Doc) string {
 	if meta.Title != "" {
-		return meta.Title
+		return clipField(meta.Title)
 	}
 	if h := firstHeading(doc.Body); h != "" {
-		return h
+		return clipField(h)
 	}
-	return strings.TrimSuffix(path.Base(doc.Path), path.Ext(doc.Path))
+	return clipField(strings.TrimSuffix(path.Base(doc.Path), path.Ext(doc.Path)))
 }
 
 // mermaidBlocks returns the fenced ```mermaid blocks of a markdown body, in
@@ -547,7 +640,9 @@ func mermaidBlocks(body string) []MermaidBlock {
 	fence, inMermaid := "", false
 	flush := func() {
 		text := strings.Join(code, "\n")
-		blocks = append(blocks, MermaidBlock{Index: len(blocks), Kind: mermaidKind(text), Code: text})
+		if strings.TrimSpace(text) != "" { // an empty block draws nothing
+			blocks = append(blocks, MermaidBlock{Index: len(blocks), Kind: mermaidKind(text), Code: text})
+		}
 		code = nil
 	}
 	for _, line := range strings.Split(body, "\n") {
@@ -602,55 +697,59 @@ func mermaidKind(code string) string {
 	return ""
 }
 
-// supersedesCycles returns each cycle of the supersedes graph once, as the
-// node indexes along it, starting at its lowest index.
+// supersedesCycles returns the groups of ADRs that replace each other in a
+// cycle (the strongly connected components with more than one ADR), each
+// sorted by index and the groups ordered by their first index. It is linear
+// in ADRs and edges, however tangled the graph is (Tarjan's algorithm).
 func supersedesCycles(replaces [][]int) [][]int {
-	const (
-		unseen = iota
-		open
-		done
-	)
-	state := make([]int, len(replaces))
+	n := len(replaces)
+	index, low := make([]int, n), make([]int, n)
+	onStack := make([]bool, n)
+	for i := range index {
+		index[i] = -1
+	}
 	var stack []int
-	var cycles [][]int
-	seen := map[string]bool{}
-	var visit func(i int)
-	visit = func(i int) {
-		state[i] = open
-		stack = append(stack, i)
-		for _, j := range replaces[i] {
-			switch state[j] {
-			case unseen:
-				visit(j)
-			case open:
-				start := len(stack) - 1
-				for stack[start] != j {
-					start--
-				}
-				cycle := append([]int{}, stack[start:]...)
-				low := 0
-				for k, n := range cycle {
-					if n < cycle[low] {
-						low = k
-					}
-				}
-				cycle = append(cycle[low:], cycle[:low]...)
-				key := fmt.Sprint(cycle)
-				if !seen[key] {
-					seen[key] = true
-					cycles = append(cycles, cycle)
-				}
+	var groups [][]int
+	next := 0
+	var visit func(v int)
+	visit = func(v int) {
+		index[v], low[v] = next, next
+		next++
+		stack = append(stack, v)
+		onStack[v] = true
+		for _, w := range replaces[v] {
+			if index[w] < 0 {
+				visit(w)
+				low[v] = min(low[v], low[w])
+			} else if onStack[w] {
+				low[v] = min(low[v], index[w])
 			}
 		}
-		stack = stack[:len(stack)-1]
-		state[i] = done
-	}
-	for i := range replaces {
-		if state[i] == unseen {
-			visit(i)
+		if low[v] != index[v] {
+			return
+		}
+		var group []int
+		for {
+			w := stack[len(stack)-1]
+			stack = stack[:len(stack)-1]
+			onStack[w] = false
+			group = append(group, w)
+			if w == v {
+				break
+			}
+		}
+		if len(group) > 1 {
+			sort.Ints(group)
+			groups = append(groups, group)
 		}
 	}
-	return cycles
+	for v := 0; v < n; v++ {
+		if index[v] < 0 {
+			visit(v)
+		}
+	}
+	sort.Slice(groups, func(i, j int) bool { return groups[i][0] < groups[j][0] })
+	return groups
 }
 
 // proposeArch builds the frontmatter for an untyped document of an
@@ -663,8 +762,8 @@ func proposeArch(doc Doc, typ string, used map[string]int) UnclassifiedArchDoc {
 	}
 	used[prefix]++
 	id := fmt.Sprintf("%s-%03d", prefix, used[prefix])
-	file := strings.TrimSuffix(path.Base(doc.Path), path.Ext(doc.Path))
-	title := firstHeading(doc.Body)
+	file := clipField(strings.TrimSuffix(path.Base(doc.Path), path.Ext(doc.Path)))
+	title := clipField(firstHeading(doc.Body))
 	if title == "" {
 		title = file
 	}
@@ -709,18 +808,32 @@ func ReadDiagramAsset(root, rel string) (DiagramAsset, error) {
 	if throughExcludedDir(root, clean) {
 		return DiagramAsset{}, fmt.Errorf("%s está en una carpeta que la app no lee: %w", clean, ErrPathOutsideProject)
 	}
-	if info, err := os.Lstat(full); err != nil || !info.Mode().IsRegular() {
+	checked, err := os.Lstat(full)
+	if err != nil || !checked.Mode().IsRegular() {
 		return DiagramAsset{}, fmt.Errorf("%s no es un archivo común", clean)
 	}
 	limit, tooLarge := int64(maxImageBytes), ErrImageTooLarge
 	if !isImage {
 		limit, tooLarge = maxMermaidFileBytes, ErrDiagramTooLarge
 	}
-	f, err := os.Open(full)
+	// Open through os.Root: a folder on the way swapped for a link to outside
+	// the project after the checks above cannot be followed (os.Root refuses
+	// to leave root), and SameFile below catches a swapped final file.
+	r, err := os.OpenRoot(root)
+	if err != nil {
+		return DiagramAsset{}, fmt.Errorf("no se pudo abrir %s", clean)
+	}
+	defer r.Close()
+	f, err := r.Open(filepath.FromSlash(clean))
 	if err != nil {
 		return DiagramAsset{}, fmt.Errorf("no se pudo abrir %s", clean)
 	}
 	defer f.Close()
+	// The file opened must be the one checked: if it was swapped for a link
+	// in between, the open followed it somewhere else.
+	if opened, err := f.Stat(); err != nil || !opened.Mode().IsRegular() || !os.SameFile(checked, opened) {
+		return DiagramAsset{}, fmt.Errorf("%s cambió mientras se abría: %w", clean, ErrPathOutsideProject)
+	}
 	// Bound the read itself, not a prior Stat: the file may grow in between.
 	data, err := io.ReadAll(io.LimitReader(f, limit+1))
 	if err != nil {
