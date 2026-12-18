@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
-import { errorMessage, type DocsApi, type EnvironmentsApi, type GitHubApi, type PendingDecision, type ProfileApi, type Project, type ProjectsApi, type SessionsApi, type TaskboardsApi, type TraceApi } from "./api";
+import { errorMessage, type ArchitectureApi, type DocsApi, type EnvironmentsApi, type GitHubApi, type PendingDecision, type ProfileApi, type Project, type ProjectsApi, type SessionsApi, type TaskboardsApi, type TraceApi } from "./api";
+import { ArchitectureView } from "./Architecture";
 import { DecisionsInbox } from "./DecisionsInbox";
 import { DocsView } from "./Docs";
 import { EnvironmentsView } from "./Environments";
@@ -18,21 +19,23 @@ interface Props {
   profileApi?: ProfileApi;
   traceApi?: TraceApi;
   environmentsApi?: EnvironmentsApi;
+  architectureApi?: ArchitectureApi;
   sessionsApi?: SessionsApi;
   createTerminal?: () => TerminalHandle;
 }
 
-type View = "docs" | "boards" | "github" | "trace" | "environments" | "sessions";
+type View = "docs" | "boards" | "github" | "trace" | "architecture" | "environments" | "sessions";
 const allViews: { id: View; label: string }[] = [
   { id: "docs", label: "Documentos" },
   { id: "boards", label: "Tableros" },
   { id: "github", label: "GitHub" },
   { id: "trace", label: "Trazabilidad" },
+  { id: "architecture", label: "Arquitectura" },
   { id: "environments", label: "Entornos" },
   { id: "sessions", label: "Sesiones" },
 ];
 
-export function App({ api, docsApi, boardsApi, githubApi, profileApi, traceApi, environmentsApi, sessionsApi, createTerminal }: Props) {
+export function App({ api, docsApi, boardsApi, githubApi, profileApi, traceApi, environmentsApi, architectureApi, sessionsApi, createTerminal }: Props) {
   const [projects, setProjects] = useState<Project[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [pendingRemove, setPendingRemove] = useState<string | null>(null);
@@ -52,12 +55,12 @@ export function App({ api, docsApi, boardsApi, githubApi, profileApi, traceApi, 
   const [profileOpened, setProfileOpened] = useState(false);
   // Board to bring into view when Tableros opens from Trazabilidad.
   const [boardFocus, setBoardFocus] = useState<string | null>(null);
-  const tabRefs = useRef<Record<View, HTMLButtonElement | null>>({ docs: null, boards: null, github: null, trace: null, environments: null, sessions: null });
+  const tabRefs = useRef<Record<View, HTMLButtonElement | null>>({ docs: null, boards: null, github: null, trace: null, architecture: null, environments: null, sessions: null });
   // Only the views whose API is available get a tab.
   const views = useMemo(() => {
-    const available: Record<View, unknown> = { docs: true, boards: boardsApi, github: githubApi, trace: traceApi, environments: environmentsApi, sessions: sessionsApi };
+    const available: Record<View, unknown> = { docs: true, boards: boardsApi, github: githubApi, trace: traceApi, architecture: architectureApi, environments: environmentsApi, sessions: sessionsApi };
     return allViews.filter((v) => available[v.id]);
-  }, [boardsApi, githubApi, traceApi, environmentsApi, sessionsApi]);
+  }, [boardsApi, githubApi, traceApi, architectureApi, environmentsApi, sessionsApi]);
 
   function selectView(v: View) {
     setView(v);
@@ -371,6 +374,23 @@ export function App({ api, docsApi, boardsApi, githubApi, profileApi, traceApi, 
                   <GitHubView api={githubApi} projectId={selected.id} />
                 ) : view === "environments" && environmentsApi ? (
                   <EnvironmentsView api={environmentsApi} projectId={selected.id} />
+                ) : view === "architecture" && architectureApi ? (
+                  <ArchitectureView
+                    api={architectureApi}
+                    projectId={selected.id}
+                    onOpenDoc={(path) => {
+                      rememberDoc(selected.id, path);
+                      setView("docs");
+                    }}
+                    onOpenBoard={
+                      boardsApi
+                        ? (path) => {
+                            setBoardFocus(path);
+                            setView("boards");
+                          }
+                        : undefined
+                    }
+                  />
                 ) : view === "sessions" && sessionsApi ? (
                   <SessionsView
                     key={`${selected.id}:${sessionJumpSeq}`}
