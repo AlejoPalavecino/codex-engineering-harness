@@ -30,6 +30,7 @@ func main() {
 	github := &GitHubService{docs: docs}
 	trace := &TraceService{docs: docs}
 	environments := &EnvironmentsService{docs: docs}
+	architecture := &ArchitectureService{docs: docs}
 	profile := &ProfileService{profiles: chuliapp.NewProfiles()}
 	sessions, err := NewSessionsService(store)
 	if err != nil {
@@ -46,6 +47,7 @@ func main() {
 			application.NewService(github),
 			application.NewService(trace),
 			application.NewService(environments),
+			application.NewService(architecture),
 			application.NewService(profile),
 			application.NewService(sessions),
 		},
