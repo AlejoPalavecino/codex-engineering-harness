@@ -45,6 +45,12 @@ type DocMeta struct {
 	// Epic and Requirements feed the traceability graph (v3.1 REQ-001).
 	Epic         string   `json:"epic,omitempty"`
 	Requirements []string `json:"requirements,omitempty"`
+	// Date, Supersedes, SupersededBy and Kind feed the architecture view
+	// (v3.4 REQ-001). Supersedes and SupersededBy hold ADR IDs or paths.
+	Date         string   `json:"date,omitempty"`
+	Supersedes   []string `json:"supersedes,omitempty"`
+	SupersededBy []string `json:"supersededBy,omitempty"`
+	Kind         string   `json:"kind,omitempty"`
 }
 
 // Doc is a markdown document split into optional metadata and body.
@@ -162,8 +168,8 @@ func hasExcludedSegment(rel string) bool {
 }
 
 // splitFrontmatter separates a leading "---" YAML block. Only the fields of
-// DocMeta are read: scalars, plus requirements as an inline ([a, b]) or block
-// (- a) list. Anything else is ignored; there is no general YAML parser, so
+// DocMeta are read: scalars, plus requirements, supersedes and superseded_by
+// as an inline ([a, b]) or block (- a) list. Anything else is ignored; there is no general YAML parser, so
 // anchors, aliases and tags in untrusted content have no effect (v3.1 T1).
 func splitFrontmatter(text string) (*DocMeta, string) {
 	if !strings.HasPrefix(text, "---\n") {
@@ -181,29 +187,37 @@ func splitFrontmatter(text string) (*DocMeta, string) {
 		return nil, text
 	}
 	var meta DocMeta
-	inList := false // reading the block list under "requirements:"
+	var list *[]string // block list being read under a list key, if any
+	lists := map[string]*[]string{
+		"requirements":  &meta.Requirements,
+		"supersedes":    &meta.Supersedes,
+		"superseded_by": &meta.SupersededBy,
+	}
 	for _, line := range strings.Split(block, "\n") {
 		trimmed := strings.TrimSpace(line)
-		if inList {
+		if list != nil {
 			if item, ok := strings.CutPrefix(trimmed, "-"); ok && (item == "" || item[0] == ' ' || item[0] == '\t') {
 				if v := stripYAMLScalar(item); v != "" {
-					meta.Requirements = append(meta.Requirements, v)
+					*list = append(*list, v)
 				}
 				continue
 			}
 			if trimmed == "" || strings.HasPrefix(trimmed, "#") {
 				continue
 			}
-			inList = false
+			list = nil
 		}
 		key, value, ok := strings.Cut(line, ":")
 		if !ok || strings.HasPrefix(line, " ") || strings.HasPrefix(line, "\t") {
 			continue
 		}
 		key = strings.TrimSpace(key)
-		if key == "requirements" {
-			list, block := parseYAMLList(value)
-			meta.Requirements, inList = list, block
+		if target, ok := lists[key]; ok {
+			items, block := parseYAMLList(value)
+			*target = items
+			if block {
+				list = target
+			}
 			continue
 		}
 		value = stripYAMLScalar(value)
@@ -218,6 +232,10 @@ func splitFrontmatter(text string) (*DocMeta, string) {
 			meta.Status = value
 		case "epic":
 			meta.Epic = value
+		case "date":
+			meta.Date = value
+		case "kind":
+			meta.Kind = value
 		}
 	}
 	// Without the card fields there is no card to show, as in v3.0; a document
