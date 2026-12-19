@@ -77,7 +77,7 @@
 - **Reopen reason:** Corregir la evidencia: atribuia a chuli-app pruebas de internal/app que corren en chuli-go y afirmaba sin respaldo la ejecucion de casos solo-Windows
 
 ### TASK-005 — Validar recorrido real de Arquitectura con chuli-app.exe
-- **State:** IN_PROGRESS
+- **State:** DONE
 - **Depends on:** TASK-004
 - **Owner:** chuli_worker
 - **Requirements:** REQ-007
@@ -85,5 +85,5 @@
 - **Verification:** {"probe":{"kind":"test","target":"verificación real sobre clon descartable con ADRs (supersedes), diagramas Mermaid/imagen y requisitos TTP sin alterar el checkout"},"walkthrough":{"kind":"review","target":"recorrido documentado y prueba visual interactiva con chuli-app.exe en docs/specs/chuli-app-v3.4-arquitectura-recorrido.md"}}
 - **Acceptance:** En `chuli-app.exe` real sobre clon descartable se navega la pestaña **Arquitectura** (`ADRs` + cadena `supersedes`, `Diagramas` con zoom/Mermaid e imagen segura) sin modificar el checkout, aprobado en escritorio y registrado en `docs/specs/chuli-app-v3.4-arquitectura-recorrido.md`.
 - **Scope:** ["docs/specs/chuli-app-v3.4-arquitectura-recorrido.md"]
-- **Evidence:** none
+- **Evidence:** {"candidate":"sha256:60ee143e0cf057807f9841465d68eab3714596fd40485bc429cd0a98a686980e","runs":{"probe":{"status":"passed","command":"BuildArchitecture + ReadDiagramAsset sobre clon descartable de chuli-app-entornos-demo (e7ebb0e + commit local de fixtures f4bd4fa)","observed_at":"2026-12-19T01:56:42Z","version":"go1.26.0 linux/amd64","result":"3 ADRs con cadena supersedes en ambos sentidos, requisitos demo#REQ-001..003 known y demo#REQ-404 missing, 2 avisos esperados, 4 diagramas (2 bloques Mermaid en DG-001, .mmd, SVG), 2 propuestas copiables; enlace externo, ../, .git/config y .md rechazados sin rutas absolutas; git status, HEAD y hash del arbol iguales antes y despues. Vista previa de ArchitectureView en Chromium con esos datos: Mermaid, zoom, cadena navegable y SVG sin ejecutar su script."},"walkthrough":{"status":"passed","command":"Recorrido manual de la pesta\u00f1a Arquitectura en chuli-app.exe (Windows, escritorio) segun docs/specs/chuli-app-v3.4-arquitectura-recorrido.md seccion 4","observed_at":"2026-12-19T02:05:20Z","version":"chuli-app.exe compilado por la persona responsable desde la rama del PR #128","result":"Aprobado por la persona responsable: 'sali\u00f3 todo bien'. No se informaron por separado tama\u00f1o del binario, version de WebView2 ni git status posterior."}}}
 - **Blocker:** none

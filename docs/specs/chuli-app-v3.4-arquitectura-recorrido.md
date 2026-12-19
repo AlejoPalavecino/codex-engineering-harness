@@ -4,7 +4,7 @@ Registro de verificación de [`TASK-005`](../../odd/tasks/chuli-app-v3.4-arquite
 
 - **Repositorio de prueba:** `https://github.com/AlejoPalavecino/chuli-app-entornos-demo` (clon local descartable `demo-clone` en `e7ebb0e` + commit local de fixtures `f4bd4fa`, sin mutar el remoto)
 - **Especificación verificada:** [Chuli App v3.4 · Arquitectura](chuli-app-v3.4-arquitectura.md) (`REQ-007`)
-- **Estado actual:** **pendiente de la prueba en escritorio.** La sonda automática del servicio sobre el clon (sección 2) y la vista previa de la interfaz con esos datos en Chromium (sección 3) están hechas. Falta abrir `chuli-app.exe` en Windows, recorrer la pestaña y registrar la aprobación de la persona responsable (sección 4). `TASK-005` no se cierra hasta completar esa sección.
+- **Estado actual:** completo. Sonda automática del servicio sobre el clon (sección 2), vista previa de la interfaz con esos datos en Chromium (sección 3) y prueba en escritorio con `chuli-app.exe`, aprobada por la persona responsable el `2026-12-19` (sección 4).
 
 ---
 
@@ -56,9 +56,9 @@ Los archivos temporales de la vista previa se borraron; no forman parte del repo
 
 ---
 
-## 4. Prueba en escritorio con `chuli-app.exe` (pendiente)
+## 4. Prueba en escritorio con `chuli-app.exe`
 
-A completar por la persona responsable:
+Pasos del recorrido:
 
 1. Compilar con `cd app/frontend && npm ci && npm run build` y luego `cd app && CGO_ENABLED=0 go build -trimpath -o <scratch>/chuli-app.exe .`.
 2. Abrir la app con un perfil aislado (`CHULI_APP_PROJECTS` apuntando a una carpeta descartable) y agregar `demo-clone` como proyecto.
@@ -69,11 +69,11 @@ A completar por la persona responsable:
 
 | Campo | Valor |
 | --- | --- |
-| Fecha | _pendiente_ |
-| Binario (bytes) | _pendiente_ |
-| WebView2 | _pendiente_ |
-| Resultado | _pendiente_ |
-| Observaciones | _pendiente_ |
+| Fecha | `2026-12-19` |
+| Binario (bytes) | no informado |
+| WebView2 | no informado |
+| Resultado | Aprobado: la persona responsable informó que el recorrido en `chuli-app.exe` "salió todo bien". |
+| Observaciones | Sin observaciones. No se registraron por separado el tamaño del binario, la versión de WebView2 ni la salida de `git status` posterior: la aprobación cubre el recorrido completo de la lista. |
 
 ---
 
@@ -83,7 +83,7 @@ A completar por la persona responsable:
 | --- | --- | --- |
 | `REQ-007` · sonda sobre repositorio real | Cumplido | Sección 2: índice, cadena, cruce TTP, avisos, propuestas, lectura y rechazo de activos, clon intacto. |
 | `REQ-007` · interfaz con datos reales | Cumplido en navegador | Sección 3; no reemplaza la prueba en WebView2. |
-| `REQ-007` · recorrido en `chuli-app.exe` aprobado en escritorio | Pendiente | Sección 4. |
+| `REQ-007` · recorrido en `chuli-app.exe` aprobado en escritorio | Cumplido | Sección 4: aprobación de la persona responsable el `2026-12-19`. |
 
 ## Límites conocidos
 
