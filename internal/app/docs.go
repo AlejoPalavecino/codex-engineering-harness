@@ -65,7 +65,9 @@ type Doc struct {
 func ListDocs(ctx context.Context, root string) ([]DocEntry, error) {
 	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
 	defer cancel()
-	out, err := gitCommand(ctx, root, "ls-files", "-z", "--cached", "--others", "--exclude-standard", "--", "*.md", "*.MD", "*.markdown").Output()
+	// --sparse keeps a sparse index from being expanded: expanding it needs
+	// every tree, and git 2.56 crashes when a missing one cannot be fetched.
+	out, err := gitCommand(ctx, root, "ls-files", "-z", "--sparse", "--cached", "--others", "--exclude-standard", "--", "*.md", "*.MD", "*.markdown").Output()
 	if err != nil {
 		return nil, fmt.Errorf("no se pudo listar los documentos con git: %w", err)
 	}

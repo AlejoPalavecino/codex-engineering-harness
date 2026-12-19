@@ -465,13 +465,11 @@ func hasGitHEAD(ctx context.Context, cleanWT string) bool {
 
 func gitBytes(ctx context.Context, dir string, args ...string) ([]byte, error) {
 	cmd := gitCommand(ctx, dir, args...)
-	hideConsole(cmd)
 	return cmd.Output()
 }
 
 func runGitDiffBounded(ctx context.Context, dir string, maxBytes int, args ...string) ([]byte, bool, error) {
 	cmd := gitCommand(ctx, dir, args...)
-	hideConsole(cmd)
 	stdout, err := cmd.StdoutPipe()
 	if err != nil {
 		return nil, false, err

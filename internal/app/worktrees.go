@@ -244,8 +244,9 @@ func CreateWorktree(ctx context.Context, spec WorktreeSpec) (WorktreeInfo, error
 	}
 	defer os.RemoveAll(emptyHooks)
 
-	cmd := gitCommand(gctx, spec.RepoPath, "-c", "core.hooksPath="+emptyHooks, "worktree", "add", "-b", branch, cleanTarget, baseRef)
-	hideConsole(cmd)
+	// A worktree of a partial clone may need to fetch the blobs it checks
+	// out, so this one command keeps transports (without prompts).
+	cmd := gitRemoteCommand(gctx, spec.RepoPath, "-c", "core.hooksPath="+emptyHooks, "worktree", "add", "-b", branch, cleanTarget, baseRef)
 	if out, err := cmd.CombinedOutput(); err != nil {
 		return WorktreeInfo{}, fmt.Errorf("no se pudo crear el worktree: %w (%s)", err, strings.TrimSpace(string(out)))
 	}
