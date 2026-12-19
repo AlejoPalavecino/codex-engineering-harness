@@ -64,7 +64,7 @@
 - **Blocker:** none
 
 ### TASK-004 — Validar CI multiplataforma sin cgo y presupuesto del perfil
-- **State:** PLANNED
+- **State:** DONE
 - **Depends on:** TASK-003
 - **Owner:** test_engineer
 - **Requirements:** REQ-006
@@ -72,8 +72,9 @@
 - **Verification:** {"ci-gate":{"kind":"test","target":"python tests/validate_repository.py && package_release.py profile + verify_release.py + checks de validate.yml en windows-latest, ubuntu-latest y macos-latest"}}
 - **Acceptance:** Todos los jobs de `validate.yml` (`chuli-go`, `chuli-app`, `security`, `structure`, `windows-installer`, `posix-installer`, `release-candidate`) pasan en los tres sistemas operativos sin `cgo` y el paquete del perfil excluye `app/` e `internal/app/`.
 - **Scope:** ["scripts/verify_release.py", "tests/validate_repository.py"]
-- **Evidence:** none
+- **Evidence:** {"candidate":"sha256:ed10f8b98038847dcf5a34bfa4bc930ddff5f67290ec511d6975374b959addc2","runs":{"ci-gate":{"status":"passed","command":"GitHub Actions validate.yml sobre el PR #128 (head e9f2cf7) + espejo local: python tests/validate_repository.py, python -m unittest discover -s tests, python scripts/package_release.py profile dist y verify_release.verify_zip(zip, VERSION)","observed_at":"2026-12-19T01:51:33Z","version":"GitHub Actions run 50299081786 (commit e9f2cf7); python3 local / go1.26.0 linux/amd64","result":"Run https://github.com/AlejoPalavecino/codex-engineering-harness/actions/runs/50299081786: security=success, structure=success, review-size=success, windows-installer=success, posix-installer (ubuntu-latest, macos-latest)=success, chuli-go (ubuntu-latest, windows-latest, macos-latest)=success, chuli-app (ubuntu-latest, windows-latest, macos-latest)=success, release-candidate=success. Espejo local: validate_repository.py OK (6 agents, 25 skills); unittest 129 tests OK; chuli-profile-v2.1.7.zip = 1588755 bytes, 382 entradas, verify_zip OK y 0 entradas bajo app/ o internal/app/. En windows-latest y macos-latest, chuli-go corrio go test ./... de la raiz (incluye internal/app con las pruebas de arquitectura) y chuli-app corrio go test del modulo app y la suite Vitest de v3.4. Los logs no usan -v, asi que no consta si los casos solo-Windows de junctions y alias NTFS se ejecutaron o se saltaron (se saltan si mklink /J no esta disponible)."}}}
 - **Blocker:** none
+- **Reopen reason:** Corregir la evidencia: atribuia a chuli-app pruebas de internal/app que corren en chuli-go y afirmaba sin respaldo la ejecucion de casos solo-Windows
 
 ### TASK-005 — Validar recorrido real de Arquitectura con chuli-app.exe
 - **State:** PLANNED
