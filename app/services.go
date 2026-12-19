@@ -272,6 +272,42 @@ func (s *EnvironmentsService) Levels(ctx context.Context, projectID string) (chu
 	return chuliapp.BuildLevels(ctx, root, chuliapp.GitHub{}), nil
 }
 
+// ArchitectureService shows a project's ADRs and diagrams (v3.4). Both calls
+// only read. Bound name prefix: "main.ArchitectureService".
+type ArchitectureService struct {
+	docs *DocsService
+}
+
+// Index lists the project's ADRs with their supersedes chain, its diagrams,
+// what does not follow the convention and the frontmatter proposed for
+// unclassified documents. Proposals are text to copy; nothing is applied.
+func (s *ArchitectureService) Index(ctx context.Context, projectID string) (chuliapp.Architecture, error) {
+	if err := ctx.Err(); err != nil {
+		return chuliapp.Architecture{}, err
+	}
+	if s.docs == nil {
+		return chuliapp.Architecture{}, fmt.Errorf("el servicio de arquitectura no está disponible")
+	}
+	root, err := s.docs.root(projectID)
+	if err != nil {
+		return chuliapp.Architecture{}, err
+	}
+	return chuliapp.BuildArchitecture(ctx, root)
+}
+
+// ReadDiagram returns a .mmd file of the project as text, or an image as a
+// data: URL. The path must stay inside the project.
+func (s *ArchitectureService) ReadDiagram(projectID, path string) (chuliapp.DiagramAsset, error) {
+	if s.docs == nil {
+		return chuliapp.DiagramAsset{}, fmt.Errorf("el servicio de arquitectura no está disponible")
+	}
+	root, err := s.docs.root(projectID)
+	if err != nil {
+		return chuliapp.DiagramAsset{}, err
+	}
+	return chuliapp.ReadDiagramAsset(root, path)
+}
+
 // ProfileService manages the Chuli profile of each client with the same
 // Manager functions and steps as the CLI. Bound name prefix:
 // "main.ProfileService".

@@ -2,6 +2,8 @@ package main
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"io"
 	"os"
@@ -17,8 +19,8 @@ import (
 	chuliapp "github.com/AlejoPalavecino/codex-engineering-harness/v2/internal/app"
 )
 
-// REQ-010 & v3.2 REQ-007: the 7 read-only services expose no operation that
-// writes in a project folder. Every exported method of those bound services is
+// REQ-010, v3.2 REQ-007 & v3.4 REQ-004: the 8 read-only services expose no
+// operation that writes in a project folder. Every exported method of those bound services is
 // listed here with what it may change; a new method fails this test until it is
 // reviewed and added. ServiceShutdown is a Wails lifecycle hook, not callable
 // from the frontend, and is listed because it is exported.
@@ -51,6 +53,10 @@ var serviceInventory = map[string]map[string]string{
 	"EnvironmentsService": {
 		"Pipeline": "lee .chuli/environments.json, tableros y documentos; git ls-remote, cat-file y rev-list; gh pr list y gh api de solo lectura; solo lectura",
 		"Levels":   "lee .github/workflows, manifiestos y .chuli/environments.json; git ls-remote; gh de solo lectura; no aplica propuestas",
+	},
+	"ArchitectureService": {
+		"Index":       "git ls-files una vez y lectura acotada de documentos, tableros y nombres de diagramas; no aplica propuestas; solo lectura",
+		"ReadDiagram": "lee un .mmd o una imagen contenidos en el proyecto, como texto o data: URL; solo lectura",
 	},
 	"ProfileService": {
 		"Clients":         "lee el estado del perfil del usuario",
@@ -123,7 +129,7 @@ func checkServiceInventory(services []any, inventory map[string]map[string]strin
 }
 
 func TestServicesExposeNoProjectWrites(t *testing.T) {
-	readonlyServices := []any{&ProjectsService{}, &DocsService{}, &TaskboardsService{}, &GitHubService{}, &TraceService{}, &EnvironmentsService{}, &ProfileService{}}
+	readonlyServices := []any{&ProjectsService{}, &DocsService{}, &TaskboardsService{}, &GitHubService{}, &TraceService{}, &EnvironmentsService{}, &ArchitectureService{}, &ProfileService{}}
 	for _, msg := range checkServiceInventory(readonlyServices, serviceInventory) {
 		t.Error(msg)
 	}
@@ -138,8 +144,20 @@ func TestServicesExposeNoProjectWrites(t *testing.T) {
 		t.Fatal(err)
 	}
 	totalRegistered := len(readonlyServices) + len(sessionServices)
-	if n := strings.Count(string(src), "application.NewService("); n != totalRegistered {
+	// A prefix, so NewServiceWithOptions cannot slip a service past the count.
+	if n := strings.Count(string(src), "application.NewService"); n != totalRegistered {
 		t.Errorf("main.go registra %d servicios y la prueba revisa %d", n, totalRegistered)
+	}
+	if len(readonlyServices) != 8 {
+		t.Errorf("la prueba revisa %d servicios de solo lectura, se esperan 8", len(readonlyServices))
+	}
+	for _, wantSnippet := range []string{
+		"architecture := &ArchitectureService{docs: docs}",
+		"application.NewService(architecture)",
+	} {
+		if !strings.Contains(string(src), wantSnippet) {
+			t.Errorf("main.go no registra ArchitectureService como se espera: falta %q", wantSnippet)
+		}
 	}
 	for _, wantSnippet := range []string{
 		"events.Common.WindowClosing",
@@ -151,6 +169,149 @@ func TestServicesExposeNoProjectWrites(t *testing.T) {
 			t.Errorf("main.go no incluye el hook de cierre esperado: %q", wantSnippet)
 		}
 	}
+}
+
+// v3.4 REQ-004: ArchitectureService reads a project's ADRs and diagrams and
+// leaves the checkout byte for byte as it was.
+func TestArchitectureServiceReadsWithoutWriting(t *testing.T) {
+	ctx := context.Background()
+	repo := initTestRepoForService(t)
+	outside := filepath.Join(filepath.Dir(repo), "secret.mmd")
+	files := map[string]string{
+		"docs/adr/0001-monolito.md":  "---\ntype: adr\nid: ADR-001\ntitle: Monolito\nstatus: superseded\n---\n# Monolito\n",
+		"docs/adr/0002-servicios.md": "---\ntype: adr\nid: ADR-002\ntitle: Servicios\nstatus: accepted\nsupersedes: ADR-001\n---\n# Servicios\n",
+		"docs/adr/0003-sin-tipo.md":  "# Sin tipo\n",
+		"docs/diagrams/flujo.mmd":    "flowchart TD\n  A --> B\n",
+		"docs/diagrams/logo.svg":     `<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>`,
+		"config.toml":                "token = \"no-leer\"\n",
+	}
+	for rel, content := range files {
+		full := filepath.Join(repo, filepath.FromSlash(rel))
+		if err := os.MkdirAll(filepath.Dir(full), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(full, []byte(content), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.WriteFile(outside, []byte("flowchart TD\n  SECRETO --> B\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	store := chuliapp.NewProjectStore(filepath.Join(t.TempDir(), "projects.json"))
+	proj, err := store.Add(ctx, repo)
+	if err != nil {
+		t.Fatal(err)
+	}
+	svc := &ArchitectureService{docs: &DocsService{store: store}}
+	before := serviceTreeFingerprint(t, repo)
+
+	arch, err := svc.Index(ctx, proj.ID)
+	if err != nil {
+		t.Fatalf("Index: %v", err)
+	}
+	if len(arch.ADRs) != 2 || len(arch.Diagrams) != 2 || len(arch.Unclassified) != 1 {
+		t.Errorf("Index = %d ADRs, %d diagramas, %d sin clasificar; want 2, 2, 1", len(arch.ADRs), len(arch.Diagrams), len(arch.Unclassified))
+	}
+	if len(arch.ADRs) == 2 && (len(arch.ADRs[0].SupersededBy) != 1 || arch.ADRs[0].SupersededBy[0].ID != "ADR-002") {
+		t.Errorf("ADR-001 supersededBy = %+v", arch.ADRs[0].SupersededBy)
+	}
+	mmd, err := svc.ReadDiagram(proj.ID, "docs/diagrams/flujo.mmd")
+	if err != nil || mmd.Text != "flowchart TD\n  A --> B\n" || mmd.DataURL != "" {
+		t.Errorf("ReadDiagram mmd = %+v, %v", mmd, err)
+	}
+	svg, err := svc.ReadDiagram(proj.ID, "docs/diagrams/logo.svg")
+	if err != nil || !strings.HasPrefix(svg.DataURL, "data:image/svg+xml;base64,") || svg.Text != "" {
+		t.Errorf("ReadDiagram svg = %+v, %v", svg, err)
+	}
+
+	// Outside the project, not a diagram, or an unknown project: an error and
+	// no content, without naming the absolute folder.
+	for _, rel := range []string{"../secret.mmd", outside, `..\secret.mmd`, ".git/config", ".git/HEAD.mmd", "config.toml", "docs/adr/0001-monolito.md", "docs/diagrams/falta.mmd"} {
+		got, err := svc.ReadDiagram(proj.ID, rel)
+		if err == nil || got != (chuliapp.DiagramAsset{}) {
+			t.Errorf("ReadDiagram(%q) = %+v, %v; want error sin contenido", rel, got, err)
+		} else if strings.Contains(err.Error(), filepath.Dir(repo)) {
+			t.Errorf("ReadDiagram(%q) expone una ruta absoluta: %v", rel, err)
+		}
+	}
+	for _, rel := range []string{"../secret.mmd", outside} {
+		if _, err := svc.ReadDiagram(proj.ID, rel); !errors.Is(err, chuliapp.ErrPathOutsideProject) {
+			t.Errorf("ReadDiagram(%q) err = %v, want ErrPathOutsideProject", rel, err)
+		}
+	}
+	if _, err := svc.Index(ctx, "no-existe"); err == nil {
+		t.Error("Index de un proyecto desconocido debe fallar")
+	}
+	if _, err := svc.ReadDiagram("no-existe", "docs/diagrams/flujo.mmd"); err == nil {
+		t.Error("ReadDiagram de un proyecto desconocido debe fallar")
+	}
+	cancelled, cancel := context.WithCancel(ctx)
+	cancel()
+	if _, err := svc.Index(cancelled, proj.ID); !errors.Is(err, context.Canceled) {
+		t.Errorf("Index con contexto cancelado err = %v, want context.Canceled", err)
+	}
+	// The zero value Wails could never build still fails safely.
+	if _, err := (&ArchitectureService{}).Index(ctx, proj.ID); err == nil {
+		t.Error("&ArchitectureService{} debe fallar sin entrar en pánico")
+	}
+	if _, err := (&ArchitectureService{}).ReadDiagram(proj.ID, "docs/diagrams/flujo.mmd"); err == nil {
+		t.Error("&ArchitectureService{} debe fallar sin entrar en pánico")
+	}
+
+	if after := serviceTreeFingerprint(t, repo); after != before {
+		t.Error("el checkout cambió al leer la arquitectura")
+	}
+
+	// An unavailable project folder is reported, not created.
+	if err := os.RemoveAll(repo); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.Index(ctx, proj.ID); err == nil {
+		t.Error("Index de una carpeta que ya no existe debe fallar")
+	}
+	if _, err := svc.ReadDiagram(proj.ID, "docs/diagrams/flujo.mmd"); err == nil {
+		t.Error("ReadDiagram de una carpeta que ya no existe debe fallar")
+	}
+	if _, err := os.Stat(repo); !os.IsNotExist(err) {
+		t.Errorf("la carpeta del proyecto reapareció: %v", err)
+	}
+}
+
+// serviceTreeFingerprint hashes every path, mode and content under root,
+// .git included, plus what git status reports.
+func serviceTreeFingerprint(t *testing.T, root string) string {
+	t.Helper()
+	var b strings.Builder
+	err := filepath.WalkDir(root, func(p string, d os.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		rel, _ := filepath.Rel(root, p)
+		info, err := d.Info()
+		if err != nil {
+			return err
+		}
+		b.WriteString(filepath.ToSlash(rel) + " " + info.Mode().String())
+		if info.Mode().IsRegular() {
+			data, err := os.ReadFile(p)
+			if err != nil {
+				return err
+			}
+			sum := sha256.Sum256(data)
+			b.WriteString(" " + hex.EncodeToString(sum[:]))
+		}
+		b.WriteString("\n")
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	fingerprint := b.String()
+	out, err := exec.Command("git", "-c", "core.fsmonitor=false", "-C", root, "--no-optional-locks", "status", "--porcelain").CombinedOutput()
+	if err != nil {
+		t.Fatalf("git status: %v %s", err, out)
+	}
+	return fingerprint + string(out)
 }
 
 type unreviewedDummyService struct{}

@@ -728,3 +728,103 @@ export const sessionsApi: SessionsApi = {
     (await Call.ByName(`${sessionsService}.PendingDecisions`)) ?? [],
   onLive: (cb) => Events.On("sessions:live", (ev) => cb(normalizeLiveEvent(ev.data as LiveEventPayload))),
 };
+
+/** One end of a supersedes relation: ref is the value as written; the rest is set when found. */
+export interface ArchLink {
+  ref: string;
+  id: string;
+  path: string;
+  title: string;
+  status: string;
+  found: boolean;
+}
+
+/** A requirement an ADR or diagram names, checked against the project's boards. */
+export interface ArchRequirement {
+  id: string;
+  board: string;
+  boardPath: string;
+  state: "known" | "missing" | "invalid" | "unchecked";
+}
+
+export interface ArchADR {
+  id: string;
+  title: string;
+  status: string;
+  date: string;
+  path: string;
+  supersedes: ArchLink[];
+  supersededBy: ArchLink[];
+  requirements: ArchRequirement[];
+}
+
+export interface ArchMermaidBlock {
+  index: number;
+  kind: string;
+  code: string;
+}
+
+/** A diagram: mermaid blocks of a markdown file, a .mmd file or an image. */
+export interface ArchDiagram {
+  id: string;
+  title: string;
+  status: string;
+  kind: string;
+  path: string;
+  source: "markdown" | "mermaid" | "image";
+  blocks: ArchMermaidBlock[];
+  requirements: ArchRequirement[];
+}
+
+/** The index behind the Arquitectura tab (v3.4); read-only. */
+export interface Architecture {
+  adrs: ArchADR[];
+  diagrams: ArchDiagram[];
+  problems: TraceProblem[];
+  /** Markdown of an architecture folder without a type, with the frontmatter to copy. */
+  unclassified: UnclassifiedDoc[];
+}
+
+/** A diagram file: a .mmd as text, an image as a data: URL for <img>. */
+export interface DiagramAsset {
+  path: string;
+  source: "mermaid" | "image";
+  text: string;
+  dataUrl: string;
+}
+
+export interface ArchitectureApi {
+  index(projectId: string): Promise<Architecture>;
+  readDiagram(projectId: string, path: string): Promise<DiagramAsset>;
+  /** The body of an ADR, read like any other document. */
+  readDoc(projectId: string, path: string): Promise<Doc>;
+  readImage?(projectId: string, docPath: string, src: string): Promise<string>;
+  openExternal(url: string): Promise<void>;
+  /** Same observer as DocsApi. */
+  watch?(projectId: string): Promise<void>;
+  onChanged?(cb: (e: DocsChanged) => void): () => void;
+}
+
+// Go sends empty slices as null.
+const archLinks = (list: ArchLink[] | null) => list ?? [];
+
+export function normalizeArchitecture(a: Architecture): Architecture {
+  return {
+    adrs: (a.adrs ?? []).map((d) => ({ ...d, supersedes: archLinks(d.supersedes), supersededBy: archLinks(d.supersededBy), requirements: d.requirements ?? [] })),
+    diagrams: (a.diagrams ?? []).map((d) => ({ ...d, blocks: d.blocks ?? [], requirements: d.requirements ?? [] })),
+    problems: a.problems ?? [],
+    unclassified: a.unclassified ?? [],
+  };
+}
+
+const architectureService = "main.ArchitectureService";
+
+export const architectureApi: ArchitectureApi = {
+  index: async (projectId) => normalizeArchitecture(await Call.ByName(`${architectureService}.Index`, projectId)),
+  readDiagram: (projectId, path) => Call.ByName(`${architectureService}.ReadDiagram`, projectId, path),
+  readDoc: (projectId, path) => Call.ByName(`${docsService}.Read`, projectId, path),
+  readImage: async (projectId, docPath, src) => (await Call.ByName(`${docsService}.ReadImage`, projectId, docPath, src)) ?? "",
+  openExternal: (url) => Call.ByName(`${docsService}.OpenExternal`, url),
+  watch: (projectId) => Call.ByName(`${docsService}.Watch`, projectId),
+  onChanged: (cb) => Events.On("docs:changed", (ev) => cb(ev.data as DocsChanged)),
+};
