@@ -77,7 +77,7 @@
 - **Reopen reason:** Corregir la evidencia: atribuia a chuli-app pruebas de internal/app que corren en chuli-go y afirmaba sin respaldo la ejecucion de casos solo-Windows
 
 ### TASK-005 — Validar recorrido real de Arquitectura con chuli-app.exe
-- **State:** PLANNED
+- **State:** IN_PROGRESS
 - **Depends on:** TASK-004
 - **Owner:** chuli_worker
 - **Requirements:** REQ-007
