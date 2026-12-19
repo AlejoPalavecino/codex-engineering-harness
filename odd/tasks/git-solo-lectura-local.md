@@ -31,3 +31,14 @@
 - **Scope:** ["internal/app/git.go", "internal/app/levels.go", "internal/app/worktrees.go", "internal/app/live_worktree.go", "internal/app/sessions_remove.go", "internal/app/docs_test.go", "docs/specs/chuli-app-v3.0.md"]
 - **Evidence:** {"command": "CGO_ENABLED=0 go test -count=1 ./internal/app; (cd app && CGO_ENABLED=0 go test -count=1 -tags purego ./...)", "result": "internal/app: 140 pruebas PASS (git 2.43, Linux); las 3 trampas (sparse ssh, sparse ext::, .gitignore skip-worktree) y la de git status FALLAN sin el entorno de gitCommand y pasan con \u00e9l; TestBuildPipelinePerformance ejecuta lsRemote contra un remoto local y pasa. app: ok con -tags purego (sin GTK/WebKit en el entorno). Windows sin probar: las trampas se omiten ah\u00ed.", "candidate": "sha256:fa10e236f9850c572b1c882cd657bf15f74ba10ac562aa0914869ee5bbb93d13"}
 - **Blocker:** none
+
+### TASK-002 — ListDocs no expande el índice disperso (git 2.56)
+- **State:** DONE
+- **Depends on:** none
+- **Owner:** orchestrator
+- **Requirements:** REQ-001
+- **Verification:** CGO_ENABLED=0 go test -count=1 ./internal/app (con git 2.43 y git 2.56.1)
+- **Acceptance:** Con git 2.56.1, `ListDocs` sobre la trampa del índice disperso lista los documentos sin fallo de segmentación porque pasa `--sparse`; una lectura que sí expande el índice tampoco contacta el remoto; las trampas fallan sin el entorno de `gitCommand` con git 2.43 y con 2.56.1.
+- **Scope:** ["internal/app/docs.go", "internal/app/docs_test.go", "internal/app/git.go", "docs/specs/chuli-app-v3.0.md"]
+- **Evidence:** {"command": "CGO_ENABLED=0 go test -count=1 ./internal/app con git 2.43.0 y con git 2.56.1 compilado de v2.56.1", "result": "internal/app ok con ambas versiones. Sin --sparse, git 2.56.1 termina con SIGSEGV (exit 139) en TestListDocsDoesNotFetchMissingSparseTree, igual que en la CI chuli-go (ubuntu-latest). Sin el entorno de gitCommand, las 4 trampas (sparse ssh, sparse ext::, .gitignore skip-worktree en ListDocs y en status) fallan con ambas versiones.", "candidate": "sha256:31e1a33f58db9ad1aa07a487db2b211c0867c218bf3b81f974916aaea428e615"}
+- **Blocker:** none

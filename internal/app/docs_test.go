@@ -326,6 +326,13 @@ func TestListDocsDoesNotFetchMissingSparseTree(t *testing.T) {
 			marker := promisorTrap(t, repo, tc.extURL)
 			docs, err := ListDocs(context.Background(), repo)
 			assertNoFetch(t, marker, docs, err, "docs/a.md")
+			// ListDocs passes --sparse, so the index is not expanded. Any
+			// other read that expands it must still not fetch; git 2.56
+			// crashes there instead, so only the marker is checked.
+			_, _ = gitOutput(context.Background(), repo, "", "ls-files", "-z", "--cached")
+			if _, err := os.Stat(marker); err == nil {
+				t.Fatal("expandir el índice disperso contactó el remoto promisor")
+			}
 		})
 	}
 }
