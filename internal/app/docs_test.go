@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"runtime"
+	"strings"
 	"testing"
 )
 
@@ -242,5 +243,163 @@ func TestReadDocRejectsOversizedDocument(t *testing.T) {
 	writeFile(t, repo, "big.md", string(big))
 	if _, err := ReadDoc(repo, "big.md"); err == nil {
 		t.Fatal("expected size error")
+	}
+}
+
+// promisorTrap configures repo as a partial clone whose promisor remote runs
+// a command that creates marker whenever git tries to fetch from it. A copied
+// or unzipped project keeps such a .git/config; reading the project must never
+// reach that remote. It returns marker.
+func promisorTrap(t *testing.T, repo string, extURL bool) string {
+	t.Helper()
+	// go test exports GIT_SSH_COMMAND, which would hide core.sshCommand.
+	if v, ok := os.LookupEnv("GIT_SSH_COMMAND"); ok {
+		os.Unsetenv("GIT_SSH_COMMAND")
+		t.Cleanup(func() { os.Setenv("GIT_SSH_COMMAND", v) })
+	}
+	marker := filepath.Join(t.TempDir(), "fetched")
+	url := "ssh://example.invalid/x"
+	if extURL {
+		url = "ext::sh -c touch% '" + marker + "'"
+	}
+	for _, kv := range [][2]string{
+		{"core.repositoryformatversion", "1"},
+		{"extensions.partialClone", "origin"},
+		{"remote.origin.url", url},
+		{"remote.origin.promisor", "true"},
+		{"protocol.allow", "always"},
+		{"protocol.ssh.allow", "always"},
+		{"core.sshCommand", "touch '" + marker + "'; false"},
+	} {
+		gitIn(t, repo, "config", kv[0], kv[1])
+	}
+	return marker
+}
+
+func removeObject(t *testing.T, repo, rev string) {
+	t.Helper()
+	sha := strings.TrimSpace(gitIn(t, repo, "rev-parse", rev))
+	if err := os.Remove(filepath.Join(repo, ".git", "objects", sha[:2], sha[2:])); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func commitAll(t *testing.T, repo string) {
+	t.Helper()
+	gitIn(t, repo, "add", ".")
+	gitIn(t, repo, "-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "--quiet", "-m", "init")
+}
+
+func assertNoFetch(t *testing.T, marker string, docs []DocEntry, err error, want string) {
+	t.Helper()
+	if _, statErr := os.Stat(marker); statErr == nil {
+		t.Fatal("git contactó el remoto promisor del proyecto y ejecutó su comando")
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !docPaths(docs)[want] {
+		t.Errorf("docs = %+v, want %s", docs, want)
+	}
+}
+
+// Security review: a sparse index whose sparse folder tree is missing made
+// ls-files expand the index and lazily fetch the tree from the promisor
+// remote, running core.sshCommand (variant 1) or an ext:: transport
+// (variant 2).
+func TestListDocsDoesNotFetchMissingSparseTree(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the trap's shell command is POSIX")
+	}
+	for _, tc := range []struct {
+		name   string
+		extURL bool
+	}{{"ssh", false}, {"ext", true}} {
+		t.Run(tc.name, func(t *testing.T) {
+			repo := newGitRepo(t)
+			writeFile(t, repo, "docs/a.md", "# A\n")
+			writeFile(t, repo, "otro/b.md", "# B\n")
+			commitAll(t, repo)
+			gitIn(t, repo, "sparse-checkout", "init", "--cone", "--sparse-index")
+			gitIn(t, repo, "sparse-checkout", "set", "docs")
+			removeObject(t, repo, "HEAD:otro")
+			marker := promisorTrap(t, repo, tc.extURL)
+			docs, err := ListDocs(context.Background(), repo)
+			assertNoFetch(t, marker, docs, err, "docs/a.md")
+		})
+	}
+}
+
+// Security review, variant 3: without a sparse index, a skip-worktree
+// .gitignore that is not on disk is read from the index while ls-files walks
+// the untracked files of its folder; a missing blob is fetched lazily from the
+// promisor remote. --sparse alone does not stop it.
+func TestListDocsDoesNotFetchMissingSkipWorktreeBlob(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the trap's shell command is POSIX")
+	}
+	repo := newGitRepo(t)
+	writeFile(t, repo, "docs/a.md", "# A\n")
+	writeFile(t, repo, "otro/.gitignore", "*.tmp\n")
+	commitAll(t, repo)
+	gitIn(t, repo, "update-index", "--skip-worktree", "otro/.gitignore")
+	if err := os.Remove(filepath.Join(repo, "otro", ".gitignore")); err != nil {
+		t.Fatal(err)
+	}
+	removeObject(t, repo, "HEAD:otro/.gitignore")
+	writeFile(t, repo, "otro/nuevo.md", "# Nuevo\n")
+	marker := promisorTrap(t, repo, false)
+	docs, err := ListDocs(context.Background(), repo)
+	assertNoFetch(t, marker, docs, err, "docs/a.md")
+	if !docPaths(docs)["otro/nuevo.md"] {
+		t.Errorf("docs = %+v, want otro/nuevo.md", docs)
+	}
+}
+
+// The same trap through status, the read the live worktree view and
+// InspectWorktree use: every read goes through gitCommand.
+func TestGitStatusDoesNotFetchMissingSkipWorktreeBlob(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the trap's shell command is POSIX")
+	}
+	repo := newGitRepo(t)
+	writeFile(t, repo, "otro/.gitignore", "*.tmp\n")
+	commitAll(t, repo)
+	gitIn(t, repo, "update-index", "--skip-worktree", "otro/.gitignore")
+	if err := os.Remove(filepath.Join(repo, "otro", ".gitignore")); err != nil {
+		t.Fatal(err)
+	}
+	removeObject(t, repo, "HEAD:otro/.gitignore")
+	writeFile(t, repo, "otro/nuevo.md", "# Nuevo\n")
+	marker := promisorTrap(t, repo, false)
+	_, _ = gitOutput(context.Background(), repo, "", "--no-optional-locks", "status", "--porcelain=v1", "-z", "-uall")
+	if _, err := os.Stat(marker); err == nil {
+		t.Fatal("git status contactó el remoto promisor del proyecto")
+	}
+}
+
+// Only gitRemoteCommand may reach a transport: lsRemote and defaultBranch
+// need it, every other call must not.
+func TestGitCommandEnvironments(t *testing.T) {
+	has := func(env []string, kv string) bool {
+		for _, e := range env {
+			if e == kv {
+				return true
+			}
+		}
+		return false
+	}
+	local := gitCommand(context.Background(), t.TempDir(), "status")
+	for _, kv := range gitLocalOnlyEnv {
+		if !has(local.Env, kv) {
+			t.Errorf("gitCommand env sin %s", kv)
+		}
+	}
+	remote := gitRemoteCommand(context.Background(), t.TempDir(), "ls-remote")
+	if has(remote.Env, "GIT_ALLOW_PROTOCOL=none") || has(remote.Env, "GIT_NO_LAZY_FETCH=1") {
+		t.Error("gitRemoteCommand no debe bloquear los transportes")
+	}
+	if !has(remote.Env, "GIT_TERMINAL_PROMPT=0") {
+		t.Error("gitRemoteCommand debe evitar pedir credenciales")
 	}
 }

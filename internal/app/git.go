@@ -9,16 +9,48 @@ import (
 	"time"
 )
 
-// gitCommand runs git inside a project folder treated as untrusted content.
-// A folder copied or unzipped (not cloned) keeps its own .git/config, and
-// core.fsmonitor there names a command that commands such as ls-files would
-// execute; it is forced off. New git invocations must use this helper.
+// gitCommand runs a git command that only reads (or writes locally) inside a
+// project folder treated as untrusted content. A folder copied or unzipped
+// (not cloned) keeps its own .git/config:
+//   - core.fsmonitor there names a command that commands such as ls-files or
+//     status would execute; it is forced off.
+//   - If the index needs an object that is missing and the config declares a
+//     promisor remote, git fetches it lazily and runs core.sshCommand or an
+//     ext:: transport the config names. gitLocalOnlyEnv forbids every
+//     transport and lazy fetch, so such a command fails instead.
+//
+// New git invocations must use this helper; only a command that must reach
+// the remote uses gitRemoteCommand. It also hides the console on Windows.
 // (The rev-parse check in projects.go does not consult fsmonitor; the
 // regression test in docs_test.go asserts that too.)
 func gitCommand(ctx context.Context, dir string, args ...string) *exec.Cmd {
-	full := append([]string{"-c", "core.fsmonitor=false", "-C", dir}, args...)
-	return exec.CommandContext(ctx, "git", full...)
+	cmd := gitBase(ctx, dir, args...)
+	cmd.Env = append(os.Environ(), gitLocalOnlyEnv...)
+	return cmd
 }
+
+// gitRemoteCommand runs a git command that must talk to the project's remote
+// (ls-remote, or creating a worktree in a partial clone, which may need to
+// fetch missing blobs). It keeps transports but never prompts for
+// credentials.
+func gitRemoteCommand(ctx context.Context, dir string, args ...string) *exec.Cmd {
+	cmd := gitBase(ctx, dir, args...)
+	cmd.Env = append(os.Environ(), remoteEnv...)
+	return cmd
+}
+
+func gitBase(ctx context.Context, dir string, args ...string) *exec.Cmd {
+	full := append([]string{"-c", "core.fsmonitor=false", "-C", dir}, args...)
+	cmd := exec.CommandContext(ctx, "git", full...)
+	hideConsole(cmd)
+	return cmd
+}
+
+// gitLocalOnlyEnv keeps a git command from reaching any remote or asking for
+// credentials. GIT_ALLOW_PROTOCOL=none takes precedence over protocol.allow
+// in the repository's config; GIT_NO_LAZY_FETCH (git 2.44+) also stops the
+// lazy fetch itself on versions that know it.
+var gitLocalOnlyEnv = []string{"GIT_NO_LAZY_FETCH=1", "GIT_ALLOW_PROTOCOL=none", "GIT_TERMINAL_PROMPT=0", "GCM_INTERACTIVE=never"}
 
 // remoteEnv keeps git from prompting for credentials: the app reads the
 // remote with whatever access the user already has, or reports it cannot.
@@ -30,9 +62,7 @@ var remoteEnv = []string{"GIT_TERMINAL_PROMPT=0", "GCM_INTERACTIVE=never"}
 func lsRemote(ctx context.Context, root string) (branches, tags map[string]string, err error) {
 	ctx, cancel := context.WithTimeout(ctx, 20*time.Second)
 	defer cancel()
-	cmd := gitCommand(ctx, root, "ls-remote", "--heads", "--tags", "origin")
-	cmd.Env = append(os.Environ(), remoteEnv...)
-	hideConsole(cmd)
+	cmd := gitRemoteCommand(ctx, root, "ls-remote", "--heads", "--tags", "origin")
 	out, err := cmd.Output()
 	if err != nil {
 		return nil, nil, err
@@ -65,7 +95,6 @@ func gitOutput(ctx context.Context, root, stdin string, args ...string) (string,
 	if stdin != "" {
 		cmd.Stdin = strings.NewReader(stdin)
 	}
-	hideConsole(cmd)
 	out, err := cmd.Output()
 	return string(out), err
 }
