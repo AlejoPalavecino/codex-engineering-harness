@@ -385,7 +385,7 @@ func TestGitStatusDoesNotFetchMissingSkipWorktreeBlob(t *testing.T) {
 	}
 }
 
-// Only gitRemoteCommand may reach a transport: lsRemote and defaultBranch
+// Only gitRemoteCommand may reach a transport: lsRemoteOrigin and worktree add
 // need it, every other call must not.
 func TestGitCommandEnvironments(t *testing.T) {
 	has := func(env []string, kv string) bool {

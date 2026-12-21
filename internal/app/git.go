@@ -19,8 +19,10 @@ import (
 //     ext:: transport the config names. gitLocalOnlyEnv forbids every
 //     transport and lazy fetch, so such a command fails instead.
 //
-// New git invocations must use this helper; only a command that must reach
-// the remote uses gitRemoteCommand. It also hides the console on Windows.
+// New git invocations must use this helper. The exceptions: a command that
+// compares file contents (status, diff, worktree remove) uses
+// gitContentCommand, reading origin's refs uses lsRemoteOrigin, and creating
+// a worktree uses gitRemoteCommand. It also hides the console on Windows.
 // (The rev-parse check in projects.go does not consult fsmonitor; the
 // regression test in docs_test.go asserts that too.)
 func gitCommand(ctx context.Context, dir string, args ...string) *exec.Cmd {
@@ -29,10 +31,11 @@ func gitCommand(ctx context.Context, dir string, args ...string) *exec.Cmd {
 	return cmd
 }
 
-// gitRemoteCommand runs a git command that must talk to the project's remote
-// (ls-remote, or creating a worktree in a partial clone, which may need to
-// fetch missing blobs). It keeps transports but never prompts for
-// credentials.
+// gitRemoteCommand runs a git command inside the project that may talk to its
+// remote: creating a worktree in a partial clone may need to fetch missing
+// blobs. It keeps transports, and so the commands the project's config names
+// for them, but never prompts for credentials. To read refs use
+// lsRemoteOrigin, which does not load that config.
 func gitRemoteCommand(ctx context.Context, dir string, args ...string) *exec.Cmd {
 	cmd := gitBase(ctx, dir, args...)
 	cmd.Env = append(os.Environ(), remoteEnv...)
@@ -49,8 +52,9 @@ func gitBase(ctx context.Context, dir string, args ...string) *exec.Cmd {
 // gitLocalOnlyEnv keeps a git command from reaching any remote or asking for
 // credentials. GIT_ALLOW_PROTOCOL=none takes precedence over protocol.allow
 // in the repository's config; GIT_NO_LAZY_FETCH (git 2.44+) also stops the
-// lazy fetch itself on versions that know it.
-var gitLocalOnlyEnv = []string{"GIT_NO_LAZY_FETCH=1", "GIT_ALLOW_PROTOCOL=none", "GIT_TERMINAL_PROMPT=0", "GCM_INTERACTIVE=never"}
+// lazy fetch itself on versions that know it. LC_ALL=C keeps the messages
+// explainGitError looks for in English.
+var gitLocalOnlyEnv = []string{"GIT_NO_LAZY_FETCH=1", "GIT_ALLOW_PROTOCOL=none", "GIT_TERMINAL_PROMPT=0", "GCM_INTERACTIVE=never", "LC_ALL=C"}
 
 // remoteEnv keeps git from prompting for credentials: the app reads the
 // remote with whatever access the user already has, or reports it cannot.
@@ -62,8 +66,7 @@ var remoteEnv = []string{"GIT_TERMINAL_PROMPT=0", "GCM_INTERACTIVE=never"}
 func lsRemote(ctx context.Context, root string) (branches, tags map[string]string, err error) {
 	ctx, cancel := context.WithTimeout(ctx, 20*time.Second)
 	defer cancel()
-	cmd := gitRemoteCommand(ctx, root, "ls-remote", "--heads", "--tags", "origin")
-	out, err := cmd.Output()
+	out, err := lsRemoteOrigin(ctx, root, []string{"--heads", "--tags"})
 	if err != nil {
 		return nil, nil, err
 	}

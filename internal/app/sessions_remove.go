@@ -243,7 +243,11 @@ func removeGitWorktree(ctx context.Context, repoPath, worktreesRoot, cleanWT str
 		args = append(args, "--force")
 	}
 	args = append(args, "--", verified)
-	cmd := gitCommand(gctx, repoPath, args...)
+	// worktree remove runs status inside the worktree.
+	cmd, err := gitContentCommand(gctx, repoPath, args...)
+	if err != nil {
+		return fmt.Errorf("no se pudo eliminar el worktree: %w", err)
+	}
 	if out, err := cmd.CombinedOutput(); err != nil {
 		return fmt.Errorf("no se pudo eliminar el worktree: %w (%s)", err, strings.TrimSpace(string(out)))
 	}
