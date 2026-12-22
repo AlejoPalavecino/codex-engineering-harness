@@ -197,6 +197,27 @@ class ClientTargetsTests(unittest.TestCase):
                     self.assertIn("AGY CLI", rendered)
                     self.assertIn("| `solution_architect` | `pro` |", rendered)
 
+    def test_every_client_shows_the_configured_model_of_each_specialist(self):
+        source = (ct.ROOT / "config/AGENTS.md").read_text(encoding="utf-8")
+        for client in ("codex", "claude", "agy"):
+            _, roles = ct.resolve_role_models(client)
+            body = ct.render_orchestrator_body(client, roles).decode("utf-8")
+            self.assertIn("Modelo configurado para `orchestrator`", body)
+            for role in roles.keys() - {"orchestrator"}:
+                with self.subTest(client=client, role=role):
+                    row = next(line for line in body.splitlines() if line.startswith(f"| `{role}` |"))
+                    original = next(line for line in source.splitlines() if line.startswith(f"| `{role}` |"))
+                    cells = original.split(" | ")
+                    self.assertRegex(row, r"^\| `" + role + r"` \| `[^`|]+` \| ")
+                    self.assertTrue(row.endswith(" | ".join(cells[1:])), "the source duty must survive")
+
+    def test_a_role_table_without_a_specialist_stops_the_render(self):
+        source = (ct.ROOT / "config/AGENTS.md").read_text(encoding="utf-8")
+        for broken in (source.replace("| `test_engineer` |", "| test_engineer |"),
+                       source.replace("| Rol estable |", "| Rol |")):
+            with self.assertRaisesRegex(ValueError, "role table"):
+                ct.add_model_column(broken, lambda role: "model")
+
 
 if __name__ == "__main__":
     unittest.main()

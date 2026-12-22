@@ -1,29 +1,75 @@
-# MRP v1.0 — Model Routing & Reasoning Policy
+# MRP v1.1 — Delegación, modelos y esfuerzo
 
-**Objetivo:** mínimo consumo total para cumplir la calidad, no máximo razonamiento ni mayor número de subagentes.
+**Objetivo:** cumplir la calidad acordada con el menor consumo total. Más agentes o más razonamiento no son una mejora por sí mismos: cada traspaso pierde contexto y suma lectura repetida.
 
-| Rol | Modelo inicial sugerido | Esfuerzo |
+## Elegir la topología
+
+La complejidad sale de la ruta [EWP](EWP.md), no de la cantidad de archivos. La ruta dice cuánto acordar antes de escribir. El motivo dice si conviene un especialista.
+
+| Trabajo | Ejecución | Ejemplo |
 | --- | --- | --- |
-| Orchestrator | GPT-6.1 Sol | Medium |
-| `chuli_explorer` | GPT-6 Luna | Medium |
-| Solution Architect | GPT-6.1 Sol | High |
-| Product Designer | GPT-6.1 Terra | Medium |
-| Test Engineer | GPT-6.1 Sol | Medium |
-| `chuli_worker` | GPT-6.1 Sol | Medium |
-| Quality Reviewer | GPT-6.1 Sol | High |
+| R0 acotado | En línea | Explicar dónde se valida un permiso |
+| R1 | En línea, con prueba focalizada | Renombrar una etiqueta usada en ocho archivos |
+| R2 con diseño resuelto | En línea, siguiendo el tablero | Agregar un filtro ya especificado |
+| R2 con decisiones abiertas | Arquitectura o UX, decisión humana, implementación | Elegir cómo guardar el historial de préstamos |
+| R1 o R2 con C | Lo anterior y revisión independiente del riesgo nombrado | Cambiar una sola línea del control de acceso |
 
-GPT-6 Astra es escalamiento **excepcional** por insuficiencia de razonamiento, no por tamaño del repo.
+Una especificación completa no es requisito para empezar. Se escribe cuando hay decisiones que otra sesión no podría recuperar del diff.
 
-## Ruta de decisión
+## Motivos que habilitan cada especialista
 
-Antes de despachar un especialista, escribí en el encargo la pregunta o resultado concreto, la superficie que le corresponde y la prueba que habilita el próximo paso. Identificá qué podés resolver vos en paralelo. Si se necesita independencia, nombrá el riesgo y el paso que depende de la revisión. Si responder el encargo cuesta lo mismo que resolverlo en línea y no aporta independencia, resolvelo en la sesión actual.
+| Especialista | Delegá cuando | Resolvé en línea cuando |
+| --- | --- | --- |
+| `chuli_explorer` | Necesitás un mapa para decidir y reunirlo supera unas cinco búsquedas encadenadas | Vas a leer esos mismos archivos para editarlos |
+| `chuli_worker` | Hay dos o más unidades independientes, sin archivos en común y con varios minutos de trabajo cada una, o el contexto principal no alcanza | Es una sola unidad, aunque sea grande |
+| `solution_architect` | Queda abierta una decisión técnica costosa de revertir | El proyecto ya tiene una convención aplicable |
+| `product_designer` | Hay un flujo nuevo o un rediseño sin experiencia acordada | Se ajusta un estado dentro de un patrón existente |
+| `test_engineer` | Se acordó TDD estricto o la aceptación debe escribirse sin ver la implementación | La regresión acompaña a un arreglo acotado |
+| `quality_reviewer` | Podés nombrar el riesgo: datos que no se recuperan, permisos, contratos consumidos por otros, concurrencia, entrega, o una regresión que ninguna prueba detectaría | El motivo sería sólo el tamaño o «por las dudas» |
 
-En una instalación multicliente, una persona puede probar que reintentar Claude conserva el perfil de Codex mientras otra verifica qué modelos admite el selector. Ambos resultados se pueden integrar con pruebas independientes. En cambio, corregir la codificación de lectura de un archivo de prueba y volver a ejecutarla cabe en un solo turno de trabajo.
+Los números son orientativos. Si dudás entre delegar y seguir, seguí en línea. Si la persona pide más o menos delegación, eso prevalece.
 
-1. Determinar tipo de trabajo, dificultad, riesgo y necesidad de herramientas visuales.
-2. Si faltan requisitos, consultar al usuario o investigar: cambiar de modelo no resuelve una definición pendiente.
-3. Preferir trabajo inline en tareas pequeñas. Delegar al especialista solo si aporta valor.
-4. Elegir esfuerzo low/medium/high compatible con el modelo y la versión real de Codex.
-5. Ante fallo, distinguir falta de requisitos, contexto, herramientas o capacidad del modelo. Escalar solo en el último caso y con evidencia.
+## Encargo y devolución
 
-Los IDs de modelos de los archivos TOML son valores solicitados por el perfil, **no garantía de disponibilidad universal**. Codex Desktop puede no honrar una selección de subagente en todas las versiones. Verificar mediante sesión real. La suscripción no equivale necesariamente a un presupuesto de API por token.
+Un especialista empieza sin tu conversación. Lo que no figure en el encargo no existe para él.
+
+```text
+Resultado: qué debe poder observarse al terminar
+Criterio de cierre: aceptación o pregunta que se responde
+Contexto: rutas, tarea del tablero y decisiones vigentes
+Puede escribir: rutas exactas, o «nada»
+Fuera de alcance: lo que no debe tocar
+Verificación: comandos exactos y fallos conocidos previos
+Skills: rutas de los SKILL.md pertinentes
+Parada: cuándo devolver en lugar de seguir
+```
+
+```text
+Estado: completo | parcial | bloqueado | requiere decisión
+Resumen: qué cambió o qué se encontró, y por qué
+Archivos: rutas y cambio
+Evidencia: comando exacto y resultado observado, incluido RED cuando aplique
+Sin comprobar: qué falta y cómo se comprobaría
+Riesgos: lo que el orquestador debe mirar
+Para recordar: hallazgo durable, o «nada»
+```
+
+Si al escritor le falta una ruta, la pide con su motivo. El orquestador la agrega cuando sirve al resultado autorizado y nadie más la está editando. Un objetivo nuevo vuelve a la persona.
+
+Antes de aceptar la devolución, el orquestador repite uno de los comandos informados. El especialista no edita el tablero ni delega a otros.
+
+## Paralelo y correcciones
+
+- Como máximo tres especialistas a la vez. Ningún cliente impone este límite; es una regla de trabajo para que puedas integrar lo que vuelve.
+- Dos escritores nunca comparten archivo. Una unidad reúne código, prueba y documentación del mismo comportamiento: no se reparte entre tres agentes.
+- Los bloqueantes de una revisión se corrigen en una tanda y se recomprueban sólo ellos. Una segunda tanda exige que persista el mismo bloqueante y haya una hipótesis nueva. Después se informa el bloqueo con su evidencia.
+- Un hallazgo que ya existía antes del cambio se registra aparte y no frena la entrega.
+- Quien escribió el cambio no lo aprueba. El método del revisor está en [Verificación](VERIFICATION.md).
+
+## Modelos y esfuerzo
+
+Los modelos configurados de cada rol figuran en la tabla del orquestador instalado y se eligen con los presets del Manager. Son valores solicitados por el perfil: algunos clientes no respetan la selección de un subagente en todas las versiones, así que la confirmación requiere mirar una sesión real.
+
+Ante un fallo, distinguí requisito pendiente, contexto, herramienta y capacidad del modelo. Subí de modelo o esfuerzo sólo en el último caso y con evidencia. El esfuerzo se ajusta en la configuración; frases como «pensá mucho» en el encargo no la reemplazan.
+
+Para evaluar un cambio a este flujo, compará calidad, preguntas repetidas, trabajo rehecho y tiempo hasta la primera prueba útil con la [guía de fricción](../evaluations/workflow-friction.md).

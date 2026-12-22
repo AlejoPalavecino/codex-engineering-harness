@@ -29,6 +29,6 @@ Si la proyección supera el presupuesto, intentá separar un comportamiento comp
 
 ## Uso del contexto y recuperación
 
-Leé metadatos antes de abrir skills, pasá rutas exactas al delegado y solicitá la mínima salida verificable. Dos investigadores que leen lo mismo duplican trabajo. Separá escritores por superficies independientes y usá revisión externa al escritor para riesgos identificados. Dos respuestas del mismo contexto no acreditan dos revisiones ciegas.
+[MRP](MRP.md) define cuándo delegar y qué intercambiar. Leé metadatos antes de abrir skills, pasá rutas exactas al delegado y solicitá la mínima salida verificable. Dos investigadores que leen lo mismo duplican trabajo. Separá escritores por superficies independientes y usá revisión externa al escritor para riesgos identificados. Dos respuestas del mismo contexto no acreditan dos revisiones ciegas.
 
 Al retomar, empezá por el tablero, el diff y los criterios. Volvé a ejecutar una prueba si la evidencia no corresponde al candidato actual. Engram es una ayuda opcional y debe resolverse por proyecto. Un cambio en el presupuesto o en el modelo necesita evidencia de costo o calidad en ese entorno. La evaluación histórica de v0.1.3 sigue siendo su propia línea de base.

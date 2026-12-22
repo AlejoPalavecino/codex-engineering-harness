@@ -4,6 +4,8 @@ Además del catálogo de Gentle AI descrito abajo, se distribuyen [Diagram Desig
 
 Chuli integra procedimientos de **Gentle AI™ v4.4.0**, de Gentleman Programming, revisión `55240afb100ad6d2ef5fbe16f7be33a7693f77ad`. Las marcas Gentle AI y Engram pertenecen a Alan Buscaglia. Los nombres identifican la procedencia y los runtimes compatibles. [Código fuente](https://github.com/Gentleman-Programming/gentle-ai/tree/55240afb100ad6d2ef5fbe16f7be33a7693f77ad) · [Política de marcas](https://github.com/Gentleman-Programming/gentle-ai/blob/55240afb100ad6d2ef5fbe16f7be33a7693f77ad/TRADEMARKS.md).
 
+`docs/protocols/VERIFICATION.md` adapta `internal/assets/skills/_shared/verify-method.md` de una revisión posterior, `1f40e2392d532349cc6077df6b090aab8a60e036`, bajo el mismo [MIT](licenses/Gentle-AI-MIT.txt). [Fuente](https://github.com/Gentleman-Programming/gentle-ai/blob/1f40e2392d532349cc6077df6b090aab8a60e036/internal/assets/skills/_shared/verify-method.md). Las skills importadas siguen en v4.4.0.
+
 ## Alcance y licencias
 
 Las cinco skills `harness-*` se rigen por la licencia MIT de Chuli. El material importado conserva autores y licencias declaradas en cada encabezado. Sus archivos de referencia se distribuyen bajo la licencia de su skill. Las referencias comunes y el fuente ODD sin licencia específica usan la licencia MIT del proyecto upstream, © 2025 Gentleman Programming. Se incluyen los textos completos en `licenses/`, además del MIT de Chuli.

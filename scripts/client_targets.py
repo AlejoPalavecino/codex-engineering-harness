@@ -248,6 +248,31 @@ def render_agy_plugin_manifest(version: str) -> bytes:
     return (json.dumps(manifest, indent=2, ensure_ascii=False) + "\n").encode("utf-8")
 
 
+def add_model_column(text: str, label) -> str:
+    """Insert each specialist's configured model into the role table of config/AGENTS.md."""
+    pending = set(role_ids()) - {"orchestrator"}
+    lines = text.split("\n")
+    headers = [i for i, line in enumerate(lines) if line.startswith("| Rol estable |")]
+    if len(headers) != 1:
+        raise ValueError("config/AGENTS.md must contain exactly one role table")
+    start = headers[0]
+    lines[start] = lines[start].replace("| Rol estable |", "| Rol estable | Modelo configurado |", 1)
+    lines[start + 1] = "| --- " + lines[start + 1]
+    for index in range(start + 2, len(lines)):
+        match = re.match(r"\| `([a-z_]+)` \|", lines[index])
+        if not match:
+            break
+        role = match[1]
+        if role not in pending:
+            raise ValueError(f"Unknown or repeated role in the role table: {role}")
+        pending.remove(role)
+        lines[index] = f"{match[0]} `{label(role)}` |{lines[index][match.end():]}"
+    if pending:
+        raise ValueError(f"Missing roles in the role table: {', '.join(sorted(pending))}")
+    lines.insert(start, f"Modelo configurado para `orchestrator`: **{label('orchestrator')}**.\n")
+    return "\n".join(lines)
+
+
 def render_orchestrator_body(
     client: str,
     role_models: dict[str, dict[str, str]] | None = None,
@@ -269,28 +294,7 @@ def render_orchestrator_body(
             return spec.get("label") or format_agy_model(spec["model"], spec["effort"])
         return f"{spec['model']} ({spec['effort']})"
 
-    old_table = (
-        "| Rol estable | Encargo |\n"
-        "| --- | --- |\n"
-        "| `chuli_explorer` | Sol medium. Lectura de rutas, consumidores y contratos. |\n"
-        "| `chuli_worker` | Sol medium. Implementación y verificación focalizada. |\n"
-        "| `solution_architect` | Alternativas de arquitectura, datos y contratos. |\n"
-        "| `product_designer` | Flujos, estados, accesibilidad y dirección visual. |\n"
-        "| `test_engineer` | Pruebas derivadas de aceptación y regresión. |\n"
-        "| `quality_reviewer` | Revisión independiente sobre un candidato identificado. |"
-    )
-    new_table = (
-        f"Modelo configurado para `orchestrator`: **{fmt('orchestrator')}**.\n\n"
-        "| Rol estable | Modelo configurado | Encargo |\n"
-        "| --- | --- | --- |\n"
-        f"| `chuli_explorer` | `{fmt('chuli_explorer')}` | Lectura de rutas, consumidores y contratos. |\n"
-        f"| `chuli_worker` | `{fmt('chuli_worker')}` | Implementación y verificación focalizada. |\n"
-        f"| `solution_architect` | `{fmt('solution_architect')}` | Alternativas de arquitectura, datos y contratos. |\n"
-        f"| `product_designer` | `{fmt('product_designer')}` | Flujos, estados, accesibilidad y dirección visual. |\n"
-        f"| `test_engineer` | `{fmt('test_engineer')}` | Pruebas derivadas de aceptación y regresión. |\n"
-        f"| `quality_reviewer` | `{fmt('quality_reviewer')}` | Revisión independiente sobre un candidato identificado. |"
-    )
-    raw = raw.replace(old_table, new_table)
+    raw = add_model_column(raw, fmt)
     return raw.encode("utf-8")
 
 
