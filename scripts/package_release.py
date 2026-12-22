@@ -1,6 +1,7 @@
-"""Package the profile, native Manager, or standalone Windows installer."""
+"""Package the profile, native Manager, Chuli App, or standalone Windows installer."""
 
 import argparse
+from io import BytesIO
 import subprocess
 import tarfile
 import zipfile
@@ -47,9 +48,24 @@ def package_profile(output, version):
             package.writestr(info, source.read_bytes(), compress_type=zipfile.ZIP_DEFLATED)
 
 
+def package_binaries(base, goos, members):
+    """Write (name, content, executable) members in the archive format of each system."""
+    if goos == "windows":
+        with zipfile.ZipFile(f"{base}.zip", "w", zipfile.ZIP_DEFLATED) as package:
+            for name, content, _ in members:
+                package.writestr(name, content)
+        return
+    with tarfile.open(f"{base}.tar.gz", "w:gz") as package:
+        for name, content, executable in members:
+            info = tarfile.TarInfo(name)
+            info.size = len(content)
+            info.mode = 0o755 if executable else 0o644
+            package.addfile(info, BytesIO(content))
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("kind", choices=("profile", "manager", "installer"))
+    parser.add_argument("kind", choices=("profile", "manager", "app", "installer"))
     parser.add_argument("output", type=Path)
     parser.add_argument("--binary", type=Path)
     parser.add_argument("--goos", choices=("windows", "linux", "darwin"))
@@ -67,17 +83,14 @@ def main():
         package_profile(args.output, version)
         return
     if not (args.binary and args.goos and args.goarch):
-        parser.error("manager requires --binary, --goos and --goarch")
-    base = args.output / f"chuli_v{version}_{args.goos}_{args.goarch}"
-    if args.goos == "windows":
-        with zipfile.ZipFile(str(base) + ".zip", "w", zipfile.ZIP_DEFLATED) as z:
-            z.write(args.binary, "chuli.exe")
-    else:
-        with tarfile.open(str(base) + ".tar.gz", "w:gz") as t:
-            info = t.gettarinfo(str(args.binary), arcname="chuli")
-            info.mode = 0o755
-            with args.binary.open("rb") as binary:
-                t.addfile(info, binary)
+        parser.error("manager and app require --binary, --goos and --goarch")
+    product = "chuli-app" if args.kind == "app" else "chuli"
+    members = [(product + (".exe" if args.goos == "windows" else ""), args.binary.read_bytes(), True)]
+    if args.kind == "app":
+        from app_notices import build_notices
+        members += [("LICENSE", (ROOT / "LICENSE").read_bytes(), False),
+                    ("THIRD_PARTY_LICENSES.txt", build_notices().encode("utf-8"), False)]
+    package_binaries(args.output / f"{product}_v{version}_{args.goos}_{args.goarch}", args.goos, members)
 
 
 if __name__ == "__main__":

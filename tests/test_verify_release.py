@@ -21,8 +21,10 @@ OTHER_VERSION = "0.0.0"
 NAMES = (
     f"chuli-profile-v{VERSION}.zip", f"chuli_v{VERSION}_windows_amd64.zip",
     f"chuli_v{VERSION}_linux_amd64.tar.gz", f"chuli_v{VERSION}_darwin_arm64.tar.gz",
-    "install-chuli-windows.ps1",
+    "install-chuli-windows.ps1", f"chuli-app_v{VERSION}_windows_amd64.zip",
+    f"chuli-app_v{VERSION}_linux_amd64.tar.gz", f"chuli-app_v{VERSION}_darwin_arm64.tar.gz",
 )
+APP_NOTICES = ("LICENSE", "THIRD_PARTY_LICENSES.txt")
 
 
 class VerifyRelease(unittest.TestCase):
@@ -36,18 +38,24 @@ class VerifyRelease(unittest.TestCase):
         for name in NAMES[2:4]:
             self.write_tar(name, 0o755)
         (self.assets / NAMES[4]).write_bytes((ROOT / "scripts/install-manager.ps1").read_bytes())
+        self.write_zip(NAMES[5], "chuli-app.exe", b"Windows App", *APP_NOTICES)
+        for name in NAMES[6:]:
+            self.write_tar(name, 0o755, "chuli-app", *APP_NOTICES)
 
-    def write_zip(self, filename, member, content):
+    def write_zip(self, filename, member, content, *notices):
         with zipfile.ZipFile(self.assets / filename, "w") as archive:
             archive.writestr(member, content)
+            for notice in notices:
+                archive.writestr(notice, b"license text")
 
-    def write_tar(self, filename, mode):
+    def write_tar(self, filename, mode, *members):
         with tarfile.open(self.assets / filename, "w:gz") as archive:
-            info = tarfile.TarInfo("chuli")
-            data = b"Unix Manager"
-            info.mode = mode
-            info.size = len(data)
-            archive.addfile(info, BytesIO(data))
+            for name in members or ("chuli",):
+                info = tarfile.TarInfo(name)
+                data = b"Unix executable or notice"
+                info.mode = mode
+                info.size = len(data)
+                archive.addfile(info, BytesIO(data))
 
     def profile_zip(self, version):
         with zipfile.ZipFile(self.assets / NAMES[0], "w") as archive:
@@ -142,6 +150,29 @@ class VerifyRelease(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         with tarfile.open(self.assets / NAMES[2], "r:gz") as package:
             self.assertEqual(package.getmember("chuli").mode, 0o755)
+
+    def test_rejects_app_without_license_notices(self):
+        self.write_zip(NAMES[5], "chuli-app.exe", b"Windows App", "LICENSE")
+        self.assert_rejected(NAMES[5])
+        self.write_zip(NAMES[5], "chuli-app.exe", b"Windows App", *APP_NOTICES)
+        self.write_tar(NAMES[7], 0o755, "chuli-app")
+        self.assert_rejected(NAMES[7])
+
+    def test_app_notices_skip_development_packages_and_require_a_license(self):
+        import app_notices
+
+        with tempfile.TemporaryDirectory() as temp:
+            frontend = Path(temp)
+            packages = {"": {}, "node_modules/used": {"version": "1.0.0"},
+                        "node_modules/tool": {"version": "2.0.0", "dev": True}}
+            (frontend / "package-lock.json").write_text(json.dumps({"packages": packages}))
+            with self.assertRaisesRegex(ValueError, "npm ci"):
+                list(app_notices.npm_packages(frontend))
+            (frontend / "node_modules/used").mkdir(parents=True)
+            self.assertEqual([name for name, _, _ in app_notices.npm_packages(frontend)], ["used 1.0.0"])
+            self.assertEqual(app_notices.license_texts(frontend / "node_modules/used"), [])
+            (frontend / "node_modules/used/LICENSE.md").write_text("MIT text")
+            self.assertEqual(app_notices.license_texts(frontend / "node_modules/used"), ["MIT text"])
 
     def test_rejects_unexpected_artifact(self):
         (self.assets / "unexpected.txt").touch()
