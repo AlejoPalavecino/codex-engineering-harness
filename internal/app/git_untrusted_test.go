@@ -51,8 +51,9 @@ func TestListDocsWithoutSparseOption(t *testing.T) {
 }
 
 // A real partial clone may lack the .gitignore of a folder left out of the
-// sparse checkout. The read must not fetch it, and must say what to do.
-func TestListDocsExplainsMissingObjectInPartialClone(t *testing.T) {
+// sparse checkout. Whether git then fails (2.43) or lists anyway (2.56) is up
+// to its version; the read must never fetch, and a failure must say what to do.
+func TestListDocsInPartialCloneNeverFetches(t *testing.T) {
 	src := newGitRepo(t)
 	writeFile(t, src, "docs/a.md", "# A\n")
 	writeFile(t, src, "otro/.gitignore", "gen/\n")
@@ -62,16 +63,40 @@ func TestListDocsExplainsMissingObjectInPartialClone(t *testing.T) {
 	gitIn(t, src, "clone", "--quiet", "--filter=blob:none", "--sparse", "file://"+fileURLPath(src), clone)
 	gitIn(t, clone, "sparse-checkout", "set", "docs")
 	writeFile(t, clone, "otro/gen/x.md", "# X\n")
+	missing := func() string {
+		return gitIn(t, clone, "rev-list", "--objects", "--all", "--missing=print")
+	}
 
-	_, err := ListDocs(context.Background(), clone)
+	before := missing()
+	docs, err := ListDocs(context.Background(), clone)
+	if after := missing(); after != before {
+		t.Fatalf("ListDocs descargó objetos:\nantes:\n%s\ndespués:\n%s", before, after)
+	}
+	if err != nil {
+		if !errors.Is(err, ErrMissingGitObject) {
+			t.Fatalf("err = %v, want ErrMissingGitObject", err)
+		}
+		// The step the message gives does solve it.
+		gitIn(t, clone, "status")
+		docs, err = ListDocs(context.Background(), clone)
+	}
+	if err != nil || !docPaths(docs)["docs/a.md"] {
+		t.Fatalf("docs = %+v, err = %v", docs, err)
+	}
+}
+
+// The failure itself, whatever the installed git does with a missing object.
+func TestListDocsExplainsMissingObject(t *testing.T) {
+	skipPOSIXTrap(t)
+	bin := t.TempDir()
+	script := "#!/bin/sh\necho 'fatal: could not fetch e8e450bed89745ad339190fd6ed5e3e0788a1c20 from promisor remote' >&2\nexit 128\n"
+	if err := os.WriteFile(filepath.Join(bin, "git"), []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+	_, err := ListDocs(context.Background(), t.TempDir())
 	if !errors.Is(err, ErrMissingGitObject) || !strings.Contains(err.Error(), "git status") {
 		t.Fatalf("err = %v, want ErrMissingGitObject", err)
-	}
-	// The step the message gives does solve it.
-	gitIn(t, clone, "status")
-	docs, err := ListDocs(context.Background(), clone)
-	if err != nil || !docPaths(docs)["docs/a.md"] || docPaths(docs)["otro/gen/x.md"] {
-		t.Fatalf("docs = %+v, err = %v", docs, err)
 	}
 }
 
