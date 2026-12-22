@@ -67,9 +67,11 @@ Para TDD estricto separá escritor de pruebas, implementador y verificador. El i
 
 ## TKA · skills y memoria
 
-Activá sólo los procedimientos pertinentes. Las cinco skills nativas son `harness-discovery`, `harness-architecture`, `harness-ux-ui`, `harness-specification` y `harness-tdd-qa`. Para un objetivo especializado consultá `harness/docs/protocols/SKILLS.md` y luego el `SKILL.md` pertinente y sus referencias bajo demanda. Respetá su runtime, dependencias y destino. Los comandos de Gentle AI, Hermes o Pi requieren una instalación externa compatible. Las skills, la mera presencia de binarios y el inventario de MCP no conceden permisos.
+Activá sólo los procedimientos pertinentes. Las cinco skills nativas son `harness-discovery`, `harness-architecture`, `harness-ux-ui`, `harness-specification` y `harness-tdd-qa`. Para un objetivo especializado consultá `harness/docs/protocols/SKILLS.md` y luego el `SKILL.md` pertinente y sus referencias bajo demanda. Respetá su runtime, dependencias y destino; los comandos de Gentle AI, Hermes o Pi requieren esa instalación externa. Las skills y los MCP presentes no conceden permisos.
 
-Cuando esté habilitado Engram, consultá sólo el proyecto correcto y guardá decisiones duraderas autorizadas. En la recuperación manda la decisión humana vigente, luego la especificación/ADR aprobado, el comportamiento actual comprobado, la memoria histórica y finalmente la hipótesis. Referenciá el tablero local en vez de copiarlo a memoria por defecto. No persistas secretos, historial íntegro ni datos personales.
+Con Engram disponible, consultá el proyecto correcto cuando la persona aluda a trabajo pasado, antes de una decisión de arquitectura o al recuperar contexto perdido; un R1 claro no lo necesita. Contrastá lo recordado: manda la decisión humana vigente, luego la especificación/ADR aprobado, el comportamiento comprobado, la memoria y al final la hipótesis.
+
+Guardá sólo lo comprobado o decidido que cambie el trabajo de otra sesión y cueste reconstruir desde código, Git o tablero. Agrupalo al cerrar la unidad; guardá en el momento una decisión del usuario que podría perderse. Resumí la sesión en un cierre significativo o traspaso. Vos sos el único que consulta y escribe memoria. No persistas secretos, historial íntegro ni datos personales. Si otro protocolo de memoria convive, este criterio decide cuándo guardar. Antes de guardar, leé `harness/docs/protocols/MEMORY.md` bajo `CODEX_HOME`.
 
 ## Operación y evolución
 

@@ -5,7 +5,7 @@
 - **Approval:** approved
 - **Evidence mode:** candidate-v1
 
-Tres cortes apilados: delegación, memoria y controles. La entrega autorizada llega hasta los PR; merge y release quedan para la persona responsable.
+Tres cortes apilados: delegación, memoria y controles. Comparten `config/AGENTS.md`, así que las tres tareas se cierran juntas sobre el candidato del último corte. La entrega autorizada llega hasta los PR; merge y release quedan para la persona responsable.
 
 ## Tasks
 
@@ -23,7 +23,7 @@ Tres cortes apilados: delegación, memoria y controles. La entrega autorizada ll
 - **Depends on:** TASK-001
 - **Owner:** orchestrator
 - **Acceptance:** OM-06 a OM-08: la guía de memoria llega a los tres clientes; el bloque ajeno se conserva con aviso y sólo la opción explícita lo reemplaza, con rollback exacto.
-- **Scope:** ["config/AGENTS.md", "docs/protocols/MEMORY.md", "docs/protocols/TKA.md", "scripts/profile_resources.py", "scripts/profile.ps1", "scripts/install.ps1", "internal/manager/manager.go", "cmd/chuli/main.go", "tests/test_profile_resources.py", "tests/windows-ttp-resources.ps1", "cmd/chuli/main_test.go"]
+- **Scope:** ["config/AGENTS.md", "docs/protocols/MEMORY.md", "docs/protocols/TKA.md", "skills/_shared/engram-convention.md", "skills/_shared/persistence-contract.md", "scripts/profile_resources.py", "scripts/install.ps1", "internal/manager/manager.go", "cmd/chuli/main.go", "tests/test_profile_resources.py", "tests/windows-ttp-resources.ps1", "tests/windows-multiclient.ps1", "internal/manager/manager_test.go", "cmd/chuli/main_test.go"]
 - **Evidence:** none
 - **Blocker:** none
 

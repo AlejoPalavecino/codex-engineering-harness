@@ -211,3 +211,20 @@ func TestApplyRejectsChangedInstallation(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestGentleMemoryRequiresCompatibleInstaller(t *testing.T) {
+	root := t.TempDir()
+	if err := os.Mkdir(filepath.Join(root, "scripts"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	old := []byte("param([switch]$AdoptGentleRouting)")
+	if err := os.WriteFile(filepath.Join(root, "scripts", "install.ps1"), old, 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := requireGentleMemorySupport(root); err == nil || !strings.Contains(err.Error(), "--adopt-gentle-memory") {
+		t.Fatalf("an older installer must be explained, got %v", err)
+	}
+	if err := requireGentleMemorySupport("../.."); err != nil {
+		t.Fatal(err)
+	}
+}

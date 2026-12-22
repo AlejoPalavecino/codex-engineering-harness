@@ -48,6 +48,7 @@ type Prepared struct {
 	archive            *profileArchive
 	stateID            [sha256.Size]byte
 	adoptGentleRouting bool
+	adoptGentleMemory  bool
 	configureModels    bool
 	preset             string
 	roleModelsJSON     string
@@ -317,8 +318,21 @@ func trunc(b []byte) string {
 
 type scriptOptions struct {
 	apply, adoptGentleRouting, configureModels bool
+	adoptGentleMemory                          bool
 	preset, roleModelsJSON                     string
 	disabledSkills                             []string
+}
+
+// requireGentleMemorySupport explains the problem before an older installer rejects an unknown parameter.
+func requireGentleMemorySupport(root string) error {
+	installer, err := os.ReadFile(filepath.Join(root, "scripts", "install.ps1"))
+	if err != nil {
+		return err
+	}
+	if !strings.Contains(string(installer), "$AdoptGentleMemory") {
+		return errors.New("esta versión del perfil no admite --adopt-gentle-memory; elegí una versión más nueva o repetí sin esa opción")
+	}
+	return nil
 }
 
 func (m Manager) script(ctx context.Context, root, file string, opts scriptOptions) (string, error) {
@@ -370,6 +384,15 @@ func (m Manager) script(ctx context.Context, root, file string, opts scriptOptio
 			return "", errors.New("la adopción solo se permite durante instalación o actualización")
 		}
 		args = append(args, "-AdoptGentleRouting")
+	}
+	if opts.adoptGentleMemory {
+		if file != "install.ps1" {
+			return "", errors.New("el reemplazo de reglas de memoria solo se permite durante instalación o actualización")
+		}
+		if err := requireGentleMemorySupport(root); err != nil {
+			return "", err
+		}
+		args = append(args, "-AdoptGentleMemory")
 	}
 	if opts.apply {
 		if file == "verify.ps1" {
@@ -427,8 +450,10 @@ func (m Manager) Doctor(ctx context.Context) (string, error) {
 type PrepareOptions struct {
 	Action             string
 	AdoptGentleRouting bool
-	AllowDowngrade     bool
-	ConfigureModels    bool
+	// AdoptGentleMemory replaces only Gentle AI's memory instructions; stored memories are untouched.
+	AdoptGentleMemory bool
+	AllowDowngrade    bool
+	ConfigureModels   bool
 }
 
 func (m Manager) Prepare(ctx context.Context, action string, adoptGentleRouting bool) (Prepared, error) {
@@ -525,6 +550,9 @@ func (m Manager) PrepareWithOptions(ctx context.Context, opts PrepareOptions) (P
 		if adoptGentleRouting {
 			return Prepared{}, errors.New("rollback no admite adopción de Gentle")
 		}
+		if opts.AdoptGentleMemory {
+			return Prepared{}, errors.New("rollback no admite reemplazar reglas de memoria")
+		}
 		if state.Version == "" {
 			return Prepared{}, errors.New("no existe instalación registrada")
 		}
@@ -560,6 +588,7 @@ func (m Manager) PrepareWithOptions(ctx context.Context, opts PrepareOptions) (P
 		}
 	}
 	p.adoptGentleRouting = adoptGentleRouting
+	p.adoptGentleMemory = opts.AdoptGentleMemory
 	p.configureModels = opts.ConfigureModels
 	p.preset = m.Preset
 	if len(m.RoleModels) > 0 {
@@ -590,8 +619,16 @@ func (m Manager) PrepareWithOptions(ctx context.Context, opts PrepareOptions) (P
 	if err == nil && sameVersion && !hasSelection {
 		// An unchanged release may be reapplied only to reconcile a recognized
 		// conflict. Ask the installer, which owns the exact marker grammar.
+		if opts.AdoptGentleMemory {
+			if err = requireGentleMemorySupport(p.Root); err != nil {
+				p.Cleanup()
+				return Prepared{}, err
+			}
+		}
 		p.Preview, err = m.script(ctx, p.Root, script, scriptOptions{})
 		switch {
+		case err == nil && opts.AdoptGentleMemory && strings.Contains(p.Preview, "CHULI_GENTLE_MEMORY:"):
+			// The installed version still coexists with the block the user asked to replace.
 		case err == nil:
 			p.Cleanup()
 			return Prepared{}, fmt.Errorf("sin actualización: la versión %s ya está instalada", p.Version)
@@ -602,6 +639,7 @@ func (m Manager) PrepareWithOptions(ctx context.Context, opts PrepareOptions) (P
 	if err == nil {
 		p.Preview, err = m.script(ctx, p.Root, script, scriptOptions{
 			adoptGentleRouting: adoptGentleRouting,
+			adoptGentleMemory:  opts.AdoptGentleMemory,
 			configureModels:    p.configureModels,
 			preset:             p.preset,
 			roleModelsJSON:     p.roleModelsJSON,
@@ -660,6 +698,7 @@ func (m Manager) ApplyWithProgress(ctx context.Context, p Prepared, onStage func
 	log, err := m.script(ctx, p.Root, file, scriptOptions{
 		apply:              true,
 		adoptGentleRouting: p.adoptGentleRouting,
+		adoptGentleMemory:  p.adoptGentleMemory,
 		configureModels:    p.configureModels,
 		preset:             p.preset,
 		roleModelsJSON:     p.roleModelsJSON,

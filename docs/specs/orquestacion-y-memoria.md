@@ -39,7 +39,7 @@ Los escenarios O-01 a O-06 están en la [evaluación](../evaluations/orquestacio
 
 - `config/AGENTS.md` conserva las reglas que se necesitan siempre. El detalle vive en `docs/protocols/`, que se instala igual en los tres clientes y se lee a pedido.
 - El modelo de cada rol se inserta leyendo la tabla del orquestador. Antes dependía de un texto idéntico y una edición lo borraba en silencio.
-- El orquestador es el único que consulta y escribe memoria. Los especialistas de lectura no tienen esas herramientas, y varios escritores duplicarían recuerdos.
+- El orquestador es el único que consulta y escribe memoria. Varios escritores duplicarían recuerdos. En los especialistas que escriben es una instrucción, no un permiso: el cliente puede exponerles las herramientas de Engram.
 
 ## Límites, riesgos y reversión
 

@@ -53,6 +53,7 @@ class ProfileTests(unittest.TestCase):
             with self.subTest(client=client):
                 resources = profile.preflight(self.home, "install", False, client)
                 self.assertEqual(resources.get(guide), "docs/protocols/OPERATIONS.md")
+                self.assertEqual(resources.get("harness/docs/protocols/MEMORY.md"), "docs/protocols/MEMORY.md")
                 profile.prepare_instructions(self.home, self.output, False, client=client)
                 self.assertIn(guide, self.output.read_text(encoding="utf-8"))
                 document = (profile.ROOT / resources[guide]).read_text(encoding="utf-8")
@@ -94,6 +95,75 @@ class ProfileTests(unittest.TestCase):
         output = self.output.read_bytes()
         self.assertEqual(output[:output.index(profile.BEGIN)], profile.BOM + before + middle + after + b"\n")
         self.assertEqual((self.home / "AGENTS.md").read_bytes(), original)
+
+    def test_foreign_memory_rules_stay_and_are_reported_unless_adopted(self):
+        def pair(section, body):
+            return f"<!-- gentle-ai:{section} -->\r\n{body}\r\n<!-- /gentle-ai:{section} -->\r\n".encode()
+        before = profile.BOM + b"My rules\r\n" + pair("persona", "speak naturally")
+        after = "Vale, café\r\n".encode()
+        memory = pair("engram-protocol", "save everything")
+        original = before + memory + after
+        for client in ("codex", "claude"):
+            path = self.home / profile.instruction_rel(client)
+            path.write_bytes(original)
+            with self.subTest(client=client, adopt=False):
+                report = profile.prepare_instructions(self.home, self.output, False, client=client)
+                self.assertTrue(self.output.read_bytes().startswith(original))
+                self.assertEqual(report["adopted_gentle"], [])
+                self.assertEqual(report["foreign_memory"], [str(path)])
+            with self.subTest(client=client, adopt=True):
+                report = profile.prepare_instructions(self.home, self.output, False, client=client, adopt_memory=True)
+                self.assertTrue(self.output.read_bytes().startswith(before + after + profile.BEGIN))
+                self.assertEqual(report["adopted_gentle"], ["engram-protocol"])
+                self.assertEqual(report["foreign_memory"], [])
+            self.assertEqual(path.read_bytes(), original)
+
+    def test_memory_adoption_does_not_authorize_routing_adoption(self):
+        op, cl = b"<!-- gentle-ai:orchestrator -->\n", b"<!-- /gentle-ai:orchestrator -->\n"
+        mem = b"<!-- gentle-ai:engram-protocol -->\nm\n<!-- /gentle-ai:engram-protocol -->\n"
+        (self.home / "AGENTS.md").write_bytes(op + b"r\n" + cl + mem)
+        with self.assertRaisesRegex(ValueError, "CHULI_GENTLE_CONFLICT"):
+            profile.prepare_instructions(self.home, self.output, False, adopt_memory=True)
+        report = profile.prepare_instructions(self.home, self.output, False, True, adopt_memory=True)
+        self.assertEqual(report["adopted_gentle"], ["orchestrator", "engram-protocol"])
+        self.assertTrue(self.output.read_bytes().startswith(profile.BEGIN))
+
+    def test_documented_memory_example_is_neither_reported_nor_removed(self):
+        example = b"<!-- gentle-ai:engram-protocol -->\nx\n<!-- /gentle-ai:engram-protocol -->\n"
+        # An indented fence line does not close the block, so the example is still documentation.
+        for data in (b"```md\n" + example + b"```\n", b"```md\n    ```\n" + example + b"```\n"):
+            with self.subTest(data=data), tempfile.TemporaryDirectory() as temp:
+                path, output = Path(temp) / "AGENTS.md", Path(temp) / "out"
+                path.write_bytes(data)
+                report = profile.prepare_instructions(Path(temp), output, False)
+                self.assertEqual(report["foreign_memory"], [])
+                with self.assertRaisesRegex(ValueError, "CHULI_GENTLE_AMBIGUOUS"):
+                    profile.prepare_instructions(Path(temp), output, False, adopt_memory=True)
+                self.assertEqual(path.read_bytes(), data)
+
+    def test_ambiguous_memory_block_is_never_removed(self):
+        op, cl = b"<!-- gentle-ai:engram-protocol -->\n", b"<!-- /gentle-ai:engram-protocol -->\n"
+        for data in (op, cl, op + b"a\n" + op + b"b\n" + cl + cl, op + cl + op + cl,
+                     b"inline " + op + cl, b"```html\n" + op + cl + b"```\n",
+                     op + profile.BEGIN + b"\nx\n" + profile.END + b"\n" + cl):
+            path = self.home / "AGENTS.md"
+            path.write_bytes(data)
+            with self.subTest(data=data), self.assertRaisesRegex(ValueError, "CHULI_GENTLE_AMBIGUOUS"):
+                profile.prepare_instructions(self.home, self.output, False, adopt_memory=True)
+            self.assertEqual(path.read_bytes(), data)
+
+    def test_agy_reports_the_shared_gemini_file_without_adopting_it(self):
+        home = self.home / ".gemini/config"
+        home.mkdir(parents=True)
+        shared = home.parent / "GEMINI.md"
+        content = b"<!-- gentle-ai:engram-protocol -->\nm\n<!-- /gentle-ai:engram-protocol -->\n"
+        shared.write_bytes(content)
+        for adopt in (False, True):
+            with self.subTest(adopt=adopt):
+                report = profile.prepare_instructions(home, self.output, False, client="agy", adopt_memory=adopt)
+                self.assertEqual(report["foreign_memory"], [str(shared)])
+                self.assertEqual(report["adopted_gentle"], [])
+                self.assertEqual(shared.read_bytes(), content)
 
     def test_refuses_unpaired_nested_and_ambiguous_gentle_markers(self):
         op = b"<!-- gentle-ai:orchestrator -->\n"

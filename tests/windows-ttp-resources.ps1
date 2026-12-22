@@ -327,6 +327,44 @@ try {
         $null = Run-Script 'rollback' $homePath @('-Apply')
         Assert-That ([IO.File]::ReadAllText($target) -eq ($source + 'personal post-install note')) 'Rollback perdió la nota inequívoca agregada al final.'
     }
+    Case 'gentle-memory-kept-then-replaced-and-restored' {
+        param($homePath)
+        $target = Join-Path $homePath 'AGENTS.md'
+        $source = "my rules`r`n<!-- gentle-ai:persona -->`r`nmy persona`r`n<!-- /gentle-ai:persona -->`r`n" +
+            "<!-- gentle-ai:engram-protocol -->`r`nsave everything`r`n<!-- /gentle-ai:engram-protocol -->`r`npersonal tail`r`n"
+        Write-Fixture $target $source
+        $original = Hash $target
+        $before = Snapshot $homePath
+        $plan = Run-Script 'install' $homePath @()
+        Assert-That ($plan.Contains('CHULI_GENTLE_MEMORY') -and (Snapshot $homePath) -eq $before) 'La vista previa no informó la memoria ajena o escribió.'
+        $null = Run-Script 'install' $homePath @('-AdoptGentleMemory')
+        Assert-That ((Snapshot $homePath) -eq $before) 'La vista previa del reemplazo escribió.'
+        $null = Run-Script 'install' $homePath @('-AdoptGentleMemory','-Apply')
+        $null = Run-Script 'verify' $homePath
+        Assert-That ((Hash (Join-Path (Read-State $homePath).backup_dir 'AGENTS.md')) -eq $original) 'No se respaldó el original exacto.'
+        $installed = [IO.File]::ReadAllText($target)
+        foreach ($text in @('my rules','gentle-ai:persona','personal tail','chuli:orchestrator')) {
+            Assert-That ($installed.Contains($text)) ('Contenido perdido: ' + $text)
+        }
+        Assert-That (-not $installed.Contains('gentle-ai:engram-protocol')) 'Las reglas de memoria ajenas siguen activas.'
+        $null = Run-Script 'rollback' $homePath @('-Apply')
+        Assert-That ((Hash $target) -eq $original) 'Rollback no restauró los bytes originales.'
+    }
+    Case 'gentle-memory-replacement-reports-customized-chuli-block' {
+        param($homePath)
+        $target = Join-Path $homePath 'AGENTS.md'
+        Write-Fixture $target ("<!-- gentle-ai:engram-protocol -->`r`nsave everything`r`n<!-- /gentle-ai:engram-protocol -->`r`n" +
+            "<!-- chuli:orchestrator -->`r`nmy edited rules`r`n<!-- /chuli:orchestrator -->`r`n")
+        $plan = Run-Script 'install' $homePath @('-AdoptGentleMemory')
+        Assert-That ($plan.Contains('customized Chuli block') -and $plan.Contains('engram-protocol')) 'El plan no avisa que las reglas de Chuli personalizadas quedan sin actualizar.'
+    }
+    Case 'malformed-gentle-memory-not-replaced' {
+        param($homePath)
+        Write-Fixture (Join-Path $homePath 'AGENTS.md') '<!-- gentle-ai:engram-protocol -->'
+        $snapshot = Snapshot $homePath
+        $message = Run-Script 'install' $homePath @('-AdoptGentleMemory','-Apply') $false
+        Assert-That ($message.Contains('CHULI_GENTLE_AMBIGUOUS') -and (Snapshot $homePath) -eq $snapshot) 'Se reemplazó un bloque ambiguo.'
+    }
     Case 'malformed-gentle-not-adopted' {
         param($homePath)
         Write-Fixture (Join-Path $homePath 'AGENTS.md') '<!-- gentle-ai:orchestrator -->'

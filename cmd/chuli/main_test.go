@@ -111,3 +111,62 @@ func TestCLIAdoptionRequiresExplicitApply(t *testing.T) {
 		t.Fatal("accepted adoption option for rollback")
 	}
 }
+
+func TestCLIMemoryReplacementIsExplicitAndReversible(t *testing.T) {
+	if _, err := exec.LookPath("pwsh"); err != nil {
+		if _, err = exec.LookPath("powershell.exe"); err != nil {
+			t.Skip("requires PowerShell")
+		}
+	}
+	home, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("CLAUDE_CONFIG_DIR", home)
+	m, err := manager.NewForClient("../..", "claude")
+	if err != nil {
+		t.Fatal(err)
+	}
+	original := "Personal\n<!-- gentle-ai:engram-protocol -->\nGuardá todo\n<!-- /gentle-ai:engram-protocol -->\n"
+	path := filepath.Join(home, "CLAUDE.md")
+	if err = os.WriteFile(path, []byte(original), 0600); err != nil {
+		t.Fatal(err)
+	}
+	read := func() string {
+		raw, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(raw)
+	}
+	var out bytes.Buffer
+	if err = manage(m, []string{"install", "--apply"}, &out); err != nil {
+		t.Fatalf("%v\n%s", err, &out)
+	}
+	coexisting := read()
+	if !strings.HasPrefix(coexisting, original) || !strings.Contains(out.String(), "CHULI_GENTLE_MEMORY:") {
+		t.Fatalf("default must keep the foreign rules and report them\n%s", &out)
+	}
+	out.Reset()
+	if err = manage(m, []string{"install", "--adopt-gentle-memory"}, &out); err != nil || read() != coexisting {
+		t.Fatalf("preview must not write: %v", err)
+	}
+	if !strings.Contains(out.String(), "engram-protocol in CLAUDE.md") {
+		t.Fatalf("preview must name the replaced block\n%s", &out)
+	}
+	if err = manage(m, []string{"install", "--adopt-gentle-memory", "--apply"}, &out); err != nil {
+		t.Fatalf("%v\n%s", err, &out)
+	}
+	if got := read(); strings.Contains(got, "gentle-ai:engram-protocol") || !strings.HasPrefix(got, "Personal\n<!-- chuli:orchestrator -->") {
+		t.Fatal("expected only the memory block to be replaced")
+	}
+	if err = manage(m, []string{"rollback", "--adopt-gentle-memory", "--apply"}, &out); err == nil {
+		t.Fatal("accepted the memory option for rollback")
+	}
+	if err = manage(m, []string{"rollback", "--apply"}, &out); err != nil {
+		t.Fatalf("%v\n%s", err, &out)
+	}
+	if read() != coexisting {
+		t.Fatal("rollback must restore the previous file byte for byte")
+	}
+}

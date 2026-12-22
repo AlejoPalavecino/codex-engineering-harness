@@ -4,6 +4,8 @@
 
 - El orquestador delega según la complejidad y un motivo concreto por especialista, con formato de encargo y devolución, límite de paralelo y de rondas de corrección. MRP pasa a v1.1 y se agrega un método de verificación independiente adaptado de Gentle AI.
 - La tabla de modelos por rol se arma leyendo `config/AGENTS.md`. Si falta un especialista, el render falla en lugar de instalar el perfil sin esa información.
+- Nueva guía de memoria para los tres clientes: cuándo consultar Engram, qué merece guardarse y cuándo resumir. El orquestador es el único que lee y escribe recuerdos.
+- La vista previa avisa si las reglas de Engram de Gentle AI conviven con las de Chuli. `--adopt-gentle-memory` (CLI) o `-AdoptGentleMemory` (`install.ps1`) retira sólo ese bloque, con respaldo y rollback. `~/.gemini/GEMINI.md` se informa y no se edita.
 
 ## [2.1.7] — 2026-11-26
 

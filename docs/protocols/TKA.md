@@ -6,7 +6,7 @@ Una responsabilidad por componente:
 - **Agentes:** `agents/*.toml`, trabajos delimitados.
 - **Skills:** `skills/*/SKILL.md`, procedimientos cargados según necesidad.
 - **MCP:** herramientas externas autorizadas, configuradas localmente y con permisos propios.
-- **Engram:** memoria histórica y continuidad por proyecto.
+- **Engram:** memoria histórica y continuidad por proyecto. [Cuándo consultar y guardar](MEMORY.md).
 - **Git:** especificaciones, código y decisiones aprobadas, fuente de verdad vigente.
 - **CI:** evidencia reproducible, tests, controles de integridad.
 
