@@ -25,29 +25,51 @@ func mustNotExist(t *testing.T, marker, what string) {
 	}
 }
 
-// Git before 2.35 rejects ls-files --sparse with status 129.
-func TestListDocsWithoutSparseOption(t *testing.T) {
+// gitWithoutSparse puts first in PATH a git that rejects ls-files --sparse
+// with status 129, as git before 2.35 does. It returns a file that exists
+// once an option was rejected.
+func gitWithoutSparse(t *testing.T) string {
+	t.Helper()
 	skipPOSIXTrap(t)
-	repo := newGitRepo(t)
-	writeFile(t, repo, "docs/a.md", "# A\n")
 	real, err := exec.LookPath("git")
 	if err != nil {
 		t.Fatal(err)
 	}
+	marker := filepath.Join(t.TempDir(), "rejected")
+	fakeGit(t, "for a; do [ \"$a\" = --sparse ] && { touch '"+marker+"'; echo 'error: unknown option' >&2; exit 129; }; done\nexec '"+real+"' \"$@\"\n")
+	return marker
+}
+
+// fakeGit puts first in PATH a git that runs a shell script.
+func fakeGit(t *testing.T, script string) {
+	t.Helper()
 	bin := t.TempDir()
-	marker := filepath.Join(bin, "rejected")
-	script := "#!/bin/sh\nfor a; do [ \"$a\" = --sparse ] && { touch '" + marker + "'; echo 'error: unknown option' >&2; exit 129; }; done\nexec '" + real + "' \"$@\"\n"
-	if err := os.WriteFile(filepath.Join(bin, "git"), []byte(script), 0o755); err != nil {
+	if err := os.WriteFile(filepath.Join(bin, "git"), []byte("#!/bin/sh\n"+script), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+}
+
+func TestListingsWithoutSparseOption(t *testing.T) {
+	repo := newGitRepo(t)
+	writeFile(t, repo, "docs/adr/0001-a.md", "---\nid: ADR-001\ntype: adr\ntitle: A\nstatus: accepted\n---\n# A\n")
+	rejected := gitWithoutSparse(t)
+	check := func(what string) {
+		t.Helper()
+		if err := os.Remove(rejected); err != nil {
+			t.Fatalf("%s no pasó por el git sin --sparse", what)
+		}
+	}
 	docs, err := ListDocs(context.Background(), repo)
-	if err != nil || !docPaths(docs)["docs/a.md"] {
+	if err != nil || !docPaths(docs)["docs/adr/0001-a.md"] {
 		t.Fatalf("docs = %+v, err = %v", docs, err)
 	}
-	if _, err := os.Stat(marker); err != nil {
-		t.Fatal("la prueba no pasó por el git sin --sparse")
+	check("ListDocs")
+	arch, err := BuildArchitecture(context.Background(), repo)
+	if err != nil || len(arch.ADRs) != 1 {
+		t.Fatalf("arch = %+v, err = %v", arch, err)
 	}
+	check("BuildArchitecture")
 }
 
 // A real partial clone may lack the .gitignore of a folder left out of the
@@ -86,17 +108,15 @@ func TestListDocsInPartialCloneNeverFetches(t *testing.T) {
 }
 
 // The failure itself, whatever the installed git does with a missing object.
-func TestListDocsExplainsMissingObject(t *testing.T) {
+func TestListingsExplainMissingObject(t *testing.T) {
 	skipPOSIXTrap(t)
-	bin := t.TempDir()
-	script := "#!/bin/sh\necho 'fatal: could not fetch e8e450bed89745ad339190fd6ed5e3e0788a1c20 from promisor remote' >&2\nexit 128\n"
-	if err := os.WriteFile(filepath.Join(bin, "git"), []byte(script), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
-	_, err := ListDocs(context.Background(), t.TempDir())
-	if !errors.Is(err, ErrMissingGitObject) || !strings.Contains(err.Error(), "git status") {
-		t.Fatalf("err = %v, want ErrMissingGitObject", err)
+	fakeGit(t, "echo 'fatal: could not fetch e8e450bed89745ad339190fd6ed5e3e0788a1c20 from promisor remote' >&2\nexit 128\n")
+	_, docsErr := ListDocs(context.Background(), t.TempDir())
+	_, archErr := BuildArchitecture(context.Background(), t.TempDir())
+	for what, err := range map[string]error{"ListDocs": docsErr, "BuildArchitecture": archErr} {
+		if !errors.Is(err, ErrMissingGitObject) || !strings.Contains(err.Error(), "git status") {
+			t.Errorf("%s: err = %v, want ErrMissingGitObject", what, err)
+		}
 	}
 }
 
