@@ -547,26 +547,15 @@ type untypedArchDoc struct {
 	typ string
 }
 
-// localOnlyEnv keeps a git command that only reads the working tree from
-// reaching any remote or asking for credentials.
-var localOnlyEnv = []string{"GIT_NO_LAZY_FETCH=1", "GIT_ALLOW_PROTOCOL=none", "GIT_TERMINAL_PROMPT=0", "GCM_INTERACTIVE=never"}
-
 // listProjectFiles returns every file Git does not ignore, as slash paths
 // sorted by name, leaving out .git, node_modules, vendor, folders and
 // whatever is not a regular file (links included).
 func listProjectFiles(ctx context.Context, root string) ([]string, error) {
 	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
 	defer cancel()
-	// --sparse keeps a sparse index from being expanded, and the environment
-	// forbids any transport: expanding it, or a missing object in a partial
-	// clone, would otherwise make git fetch from a remote the repository's own
-	// config names, running whatever core.sshCommand says.
-	cmd := gitCommand(ctx, root, "ls-files", "-z", "--sparse", "--cached", "--others", "--exclude-standard")
-	cmd.Env = append(os.Environ(), localOnlyEnv...)
-	hideConsole(cmd)
-	out, err := cmd.Output()
+	out, err := gitListFiles(ctx, root)
 	if err != nil {
-		return nil, fmt.Errorf("no se pudo listar los archivos con git: %w", err)
+		return nil, fmt.Errorf("no se pudo listar los archivos con git: %w", explainGitError(err))
 	}
 	seen := map[string]bool{}
 	var files []string
