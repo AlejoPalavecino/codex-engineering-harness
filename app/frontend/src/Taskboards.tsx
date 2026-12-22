@@ -130,6 +130,10 @@ function BoardCard({ board, validity, focused }: { board: Board; validity: Valid
   );
 }
 
+function isFinished(b: Board): boolean {
+  return !b.error && b.active > 0 && b.done >= b.active;
+}
+
 export function TaskboardsView({ api, projectId, focus }: Props) {
   const [boards, setBoards] = useState<Board[] | null>(null);
   const [validity, setValidity] = useState<Record<string, Validity>>({});
@@ -170,6 +174,9 @@ export function TaskboardsView({ api, projectId, focus }: Props) {
   if (boards === null) return <p className="muted">Buscando tableros…</p>;
   if (boards.length === 0) return <p className="muted">Este proyecto no tiene tableros en odd/tasks/.</p>;
 
+  // Boards with work left (or that could not be read) go first; sort() is stable.
+  const ordered = [...boards].sort((a, b) => Number(isFinished(a)) - Number(isFinished(b)));
+
   return (
     <div className="boards">
       <div className="boards-toolbar">
@@ -180,7 +187,7 @@ export function TaskboardsView({ api, projectId, focus }: Props) {
           Volver a comprobar
         </button>
       </div>
-      {boards.map((b) => (
+      {ordered.map((b) => (
         <BoardCard key={b.path} board={b} validity={validity[b.path]} focused={b.path === focus} />
       ))}
     </div>

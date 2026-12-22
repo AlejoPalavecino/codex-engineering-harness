@@ -46,6 +46,24 @@ describe("TaskboardsView (REQ-006)", () => {
     expect(api.check).toHaveBeenCalledWith("p1", "odd/tasks/a.md");
   });
 
+  it("muestra primero los tableros con trabajo pendiente y conserva el orden en cada grupo", async () => {
+    const boards = [
+      board("odd/tasks/a.md", "Cerrado A", { done: 2, active: 2 }),
+      board("odd/tasks/b.md", "Pendiente B"),
+      board("odd/tasks/c.md", "Cerrado C", { done: 1, active: 1 }),
+      board("odd/tasks/d.md", "Ilegible D", { done: 0, active: 0, tasks: [], error: "no se pudo leer" }),
+    ];
+    const unchecked: Validity = { status: "unchecked", output: "", cause: "sin Python", profile: "" };
+    render(<TaskboardsView api={boardsApi(Object.fromEntries(boards.map((b) => [b.path, unchecked])), boards)} projectId="p1" />);
+    const cards = await screen.findAllByRole("article");
+    expect(cards.map((c) => c.getAttribute("aria-label") ?? within(c).getByRole("heading").textContent)).toEqual([
+      "Pendiente B",
+      "Ilegible D",
+      "Cerrado A",
+      "Cerrado C",
+    ]);
+  });
+
   it("muestra el avance como barra accesible y el estado de cada tarea como chip", async () => {
     const api = boardsApi({ "odd/tasks/a.md": { status: "valid", output: "", cause: "", profile: "Codex" } });
     render(<TaskboardsView api={api} projectId="p1" />);

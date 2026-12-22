@@ -169,6 +169,8 @@ func ReadWorktreeFileDiff(ctx context.Context, worktreesRoot, worktreePath, relP
 }
 
 // ReadWorktreeTTPPlan reads odd/tasks/*.md from cleanWT as fallback plan data (REQ-002).
+// It prefers a board changed in the worktree, then one in progress, then one with
+// tasks left. Untouched finished boards are past work and never become the plan.
 func ReadWorktreeTTPPlan(ctx context.Context, worktreesRoot, worktreePath string) (WorktreeTTPPlan, error) {
 	cleanWT, err := verifiedWorktreeDir(ctx, worktreesRoot, worktreePath)
 	if err != nil {
@@ -207,7 +209,7 @@ func ReadWorktreeTTPPlan(ctx context.Context, worktreesRoot, worktreePath string
 	}
 	if chosen == nil {
 		for i := range boards {
-			if len(boards[i].Tasks) > 0 {
+			if boardHasOpenTask(boards[i]) {
 				chosen = &boards[i]
 				break
 			}
@@ -253,6 +255,15 @@ func boardHasActiveTask(b Board) bool {
 	for _, t := range b.Tasks {
 		switch t.State {
 		case "IN_PROGRESS", "VERIFYING", "BLOCKED":
+			return true
+		}
+	}
+	return false
+}
+
+func boardHasOpenTask(b Board) bool {
+	for _, t := range b.Tasks {
+		if st := mapTTPState(t.State); st != "done" && st != "skipped" {
 			return true
 		}
 	}

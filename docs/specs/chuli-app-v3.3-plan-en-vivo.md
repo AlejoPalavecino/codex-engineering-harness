@@ -41,7 +41,7 @@ En **v3.2**, cada proyecto de Chuli App puede lanzar, reabrir, detener y elimina
 - Ninguna consulta de archivos o diff modifica archivos ni el repositorio origen (`git status --porcelain` del proyecto principal intacto).
 
 ### REQ-002 · Proyección de tableros TTP del worktree como respaldo de plan
-- Cuando un worktree contiene `odd/tasks/*.md` con tareas modificadas o activas, o cuando la Capa 2 de adaptador nativo no encontró un plan activo de sesión, la vista **Plan** puede proyectar las tareas del tablero relevante del worktree (`IN_PROGRESS`, `VERIFYING`, `BLOCKED`, `DONE`) identificando la fuente como `worktree-ttp`.
+- Cuando un worktree contiene `odd/tasks/*.md` con tareas modificadas o activas, o cuando la Capa 2 de adaptador nativo no encontró un plan activo de sesión, la vista **Plan** puede proyectar las tareas del tablero relevante del worktree (`IN_PROGRESS`, `VERIFYING`, `BLOCKED`, `DONE`) identificando la fuente como `worktree-ttp`. El orden es: tablero modificado en el worktree, tablero con tareas en curso o bloqueadas y tablero con tareas sin empezar. Un tablero terminado que la sesión no modificó no se muestra como plan.
 - Si no existe tablero TTP ni pasos reportados por adaptador de CLI, la UI muestra estado explícito («Sin pasos de plan reportados todavía») sin inventar progreso ni marcar pasos como completados.
 
 ### REQ-003 · Adaptadores incrementales de solo lectura por cliente (`Codex`, `Claude Code`, `AGY CLI`)
@@ -66,7 +66,7 @@ En **v3.2**, cada proyecto de Chuli App puede lanzar, reabrir, detener y elimina
 - Si una sesión termina o es eliminada, su estado en vivo y sus decisiones pendientes se limpian de memoria inmediatamente.
 
 ### REQ-006 · Panel lateral `Plan | Archivos` y bandeja global en UI («Fósforo refinado»)
-- Dentro de **Sesiones**, el usuario puede expandir o plegar el panel lateral `Plan | Archivos` (estado guardado localmente en UI; en anchos `< 1080 px` se adapta sin tapar ni colapsar a cero la terminal `@xterm/xterm`, usando selector o apilado limpio).
+- Dentro de **Sesiones**, el usuario puede expandir o plegar el panel lateral `Plan | Archivos` (estado guardado localmente en UI; cuando el área de la sesión no alcanza para unas 80 columnas de terminal junto al panel, este pasa debajo y se adapta sin tapar ni colapsar a cero la terminal `@xterm/xterm`, usando selector o apilado limpio).
 - La subpestaña **`Plan`** muestra fuente activa (`codex`, `claude`, `agy`, `worktree-ttp` o `none`), aviso calmo si el adaptador está en modo `degraded`, foco actual y lista de pasos con estado textual+símbolo (`● en curso`, `✓ hecho`, `○ pendiente`, `▲ bloqueado`, nunca solo color).
 - La subpestaña **`Archivos`** muestra cantidad de cambios, ruta relativa + tipo de cambio (`M`, `A`, `D`, `?`), y al seleccionar un archivo muestra un visor diff solo lectura (`+`/`-`) con aviso si fue truncado (`64 KiB`) o si es binario.
 - En la barra lateral izquierda aparece el ítem global **`Decisiones`** con el badge numérico total de sesiones pendientes (`> 0` resaltado en `--amber` con texto accesible `"N decisiones pendientes"`), navegable con teclado junto a la lista de proyectos y Perfil.
