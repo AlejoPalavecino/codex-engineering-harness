@@ -11,7 +11,9 @@ import {
   type Doc,
   type UnclassifiedDoc,
 } from "./api";
+import { ExpandDiagram } from "./DiagramViewer";
 import { Markdown, type MermaidRenderer } from "./Markdown";
+import { normalize } from "./text";
 
 interface Props {
   api: ArchitectureApi;
@@ -43,11 +45,6 @@ const requirementNote: Record<ArchRequirement["state"], string> = {
 const sourceLabel: Record<ArchDiagram["source"], string> = { markdown: "Mermaid en markdown", mermaid: "archivo .mmd", image: "imagen" };
 
 const zoomSteps = [0.5, 0.75, 1, 1.25, 1.5, 2, 3];
-
-/** Same accent-insensitive rule as the document tree. */
-function normalize(s: string): string {
-  return s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
-}
 
 /** Wraps mermaid source in a fence longer than any backtick run inside it. */
 function fenced(code: string): string {
@@ -615,6 +612,7 @@ function DiagramDetail({ api, projectId, diagram, problems, revision, onOpenDoc,
             {percent}
           </span>
         </div>
+        {image && <ExpandDiagram title={diagram.title} content={{ image }} />}
         {code !== null && (
           <>
             <button type="button" aria-pressed={showSource} onClick={() => setShowSource((v) => !v)}>
@@ -655,7 +653,7 @@ function DiagramDetail({ api, projectId, diagram, problems, revision, onOpenDoc,
       ) : (
         <div className="arch-canvas">
           <div style={{ zoom }} data-zoom={percent} data-testid="arch-zoomed">
-            <Markdown body={fenced(code)} docPath={diagram.path} onNavigate={onOpenDoc} onOpenExternal={onOpenExternal} renderMermaid={renderMermaid} />
+            <Markdown body={fenced(code)} docPath={diagram.path} onNavigate={onOpenDoc} onOpenExternal={onOpenExternal} renderMermaid={renderMermaid} diagramTitle={diagram.title} />
           </div>
         </div>
       )}

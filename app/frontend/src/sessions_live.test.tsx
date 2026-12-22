@@ -16,6 +16,7 @@ import type {
   WorktreeFileDiff,
 } from "./api";
 import type { TerminalHandle } from "./TerminalPane";
+import { expectProject, expectView } from "./testNav";
 
 function makeTerminal(): TerminalHandle {
   return {
@@ -352,7 +353,7 @@ describe("Bandeja global Decisiones y salto al foco", () => {
       />,
     );
 
-    await screen.findByRole("heading", { name: "alpha-app" });
+    await expectProject("alpha-app");
 
     // Badge global inicia en 0
     const navBtn = screen.getByRole("button", { name: /Decisiones/i });
@@ -413,11 +414,9 @@ describe("Bandeja global Decisiones y salto al foco", () => {
     const targetItem = screen.getByRole("button", { name: /Otra app B/i });
     await user.click(targetItem);
 
-    await waitFor(() => {
-      expect(screen.getByRole("heading", { name: "beta-app" })).toBeInTheDocument();
-      expect(screen.getByRole("tab", { name: "Sesiones" })).toHaveAttribute("aria-selected", "true");
-      expect(screen.getByRole("heading", { name: "Otra app B" })).toBeInTheDocument();
-    });
+    await expectProject("beta-app");
+    await expectView("Sesiones");
+    expect(await screen.findByRole("heading", { name: "Otra app B" })).toBeInTheDocument();
 
     await waitFor(() => {
       expect(terminals.length).toBeGreaterThan(0);

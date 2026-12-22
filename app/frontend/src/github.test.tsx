@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 import { App } from "./App";
 import { GitHubView } from "./GitHub";
 import type { DocsApi, GitHubApi, GitHubData, ProjectsApi } from "./api";
+import { openView } from "./testNav";
 
 const data: GitHubData = {
   repo: "acme/demo",
@@ -90,7 +91,7 @@ describe("GitHubView (REQ-007 / REQ-008)", () => {
   });
 });
 
-describe("App · pestaña GitHub", () => {
+describe("App · GitHub", () => {
   it("las otras vistas siguen respondiendo mientras gh tarda", async () => {
     const projects: ProjectsApi = {
       list: vi.fn(async () => [{ id: "p1", name: "alfa", path: "C:/alfa", available: true }]),
@@ -100,16 +101,17 @@ describe("App · pestaña GitHub", () => {
     };
     const docs: DocsApi = {
       list: vi.fn(async () => [{ path: "README.md", dir: "", name: "README.md" }]),
-      read: vi.fn(async () => ({ path: "README.md", meta: null, body: "# Inicio" })),
+      read: vi.fn(async () => ({ path: "README.md", meta: null, body: "# Portada" })),
       openExternal: vi.fn(),
     };
     const gh = ghApi(() => new Promise<GitHubData>(() => {})); // never answers
     render(<App api={projects} docsApi={docs} githubApi={gh} />);
-    await screen.findByRole("heading", { name: "Inicio" });
+    await openView("Documentos");
+    await screen.findByRole("heading", { name: "Portada" });
 
-    await userEvent.click(screen.getByRole("tab", { name: "GitHub" }));
+    await openView("GitHub");
     expect(screen.getByText("Consultando GitHub…")).toBeInTheDocument();
-    await userEvent.click(screen.getByRole("tab", { name: "Documentos" }));
-    expect(await screen.findByRole("heading", { name: "Inicio" })).toBeInTheDocument();
+    await openView("Documentos");
+    expect(await screen.findByRole("heading", { name: "Portada" })).toBeInTheDocument();
   });
 });

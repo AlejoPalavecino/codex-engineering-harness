@@ -17,6 +17,7 @@ import type {
   SessionsApi,
 } from "./api";
 import type { TerminalHandle } from "./TerminalPane";
+import { expectView, openView, selectProject, viewButton } from "./testNav";
 
 interface FakeTerminalRecord extends TerminalHandle {
   written: string[];
@@ -224,13 +225,11 @@ describe("Sesiones · pestaña, terminal xterm y confirmaciones", () => {
       />,
     );
 
-    const docsTab = await screen.findByRole("tab", { name: "Documentos" });
-    docsTab.focus();
-    await user.keyboard("{End}");
-
-    const sessionsTab = screen.getByRole("tab", { name: "Sesiones" });
-    expect(sessionsTab).toHaveAttribute("aria-selected", "true");
-    expect(sessionsTab).toHaveFocus();
+    const sessionsEntry = await viewButton("Sesiones");
+    sessionsEntry.focus();
+    await user.keyboard("{Enter}");
+    await expectView("Sesiones");
+    expect(sessionsEntry).toHaveFocus();
 
     // Missing AI CLIs are reported without blocking Shell creation.
     const statusBox = await screen.findByRole("status");
@@ -283,7 +282,6 @@ describe("Sesiones · pestaña, terminal xterm y confirmaciones", () => {
   });
 
   it("cambia entre proyectos y pestañas sin detener procesos ni mezclar sesiones", async () => {
-    const user = userEvent.setup();
     const sessA: SessionView = {
       id: "sess-a",
       projectID: "proj-a",
@@ -330,12 +328,13 @@ describe("Sesiones · pestaña, terminal xterm y confirmaciones", () => {
       />,
     );
 
-    await user.click(await screen.findByRole("tab", { name: "Sesiones" }));
+    await openView("Sesiones");
     expect(await screen.findByRole("heading", { name: "Alpha Codex" })).toBeInTheDocument();
     expect(screen.queryByText("Beta Shell")).not.toBeInTheDocument();
 
     // Switch to Beta: only Beta sessions appear and stop is never called.
-    await user.click(screen.getByRole("button", { name: "Beta" }));
+    await selectProject("Beta");
+    await openView("Sesiones");
     expect(await screen.findByRole("heading", { name: "Beta Shell" })).toBeInTheDocument();
     expect(screen.queryByText("Alpha Codex")).not.toBeInTheDocument();
 
@@ -347,9 +346,9 @@ describe("Sesiones · pestaña, terminal xterm y confirmaciones", () => {
     expect(betaTerm.written.join("")).not.toContain("solo-alpha");
 
     // Switch tab to Documentos then back to Alpha -> Sesiones: restores Alpha and history without Stop.
-    await user.click(screen.getByRole("tab", { name: "Documentos" }));
-    await user.click(screen.getByRole("button", { name: "Alpha" }));
-    await user.click(screen.getByRole("tab", { name: "Sesiones" }));
+    await openView("Documentos");
+    await selectProject("Alpha");
+    await openView("Sesiones");
 
     expect(await screen.findByRole("heading", { name: "Alpha Codex" })).toBeInTheDocument();
     expect(fake.api.stop).not.toHaveBeenCalled();
@@ -389,7 +388,7 @@ describe("Sesiones · pestaña, terminal xterm y confirmaciones", () => {
     );
 
     // 1. Trigger window close interception dialog from backend event.
-    await screen.findByRole("tab", { name: "Sesiones" });
+    await viewButton("Sesiones");
     act(() => {
       fake.emitCloseRequested(2);
     });
@@ -399,7 +398,7 @@ describe("Sesiones · pestaña, terminal xterm y confirmaciones", () => {
     expect(fake.api.confirmClose).not.toHaveBeenCalled();
 
     // 2. Delete confirmation requires explicit force checkbox when dirty.
-    await user.click(screen.getByRole("tab", { name: "Sesiones" }));
+    await openView("Sesiones");
     await user.click(await screen.findByRole("button", { name: "Eliminar…" }));
 
     const confirmBtn = await screen.findByRole("button", { name: "Confirmar eliminación" });

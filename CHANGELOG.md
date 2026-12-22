@@ -2,6 +2,8 @@
 
 ## [Sin publicar]
 
+- **Chuli App** abre cada proyecto en **Inicio**, con lo que necesita atención y lo que está en curso. Una barra lateral reemplaza las pestañas y Ctrl K busca vistas, tareas, documentos y sesiones.
+- **Tableros** separa activos y terminados y agrupa las tareas por estado. Los diagramas se pueden ampliar a toda la ventana.
 - **Chuli App** guía la primera instalación: herramientas, equipo, revisión del plan y resultado. Aparece cuando ninguna herramienta tiene Chuli y no hay proyectos.
 - **Perfil de Chuli** muestra una pestaña por herramienta con el modelo y el esfuerzo de cada rol. Cambiar modelos conserva la versión instalada y las skills apagadas; actualizar es una acción aparte. Los perfiles propios se comparten con el Manager.
 - El catálogo de Claude suma Opus 5.6 y Sonnet 5.6, y los presets con versión exacta los usan. Los modelos 5.5 siguen disponibles.

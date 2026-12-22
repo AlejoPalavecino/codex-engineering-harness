@@ -17,6 +17,18 @@ App de escritorio para seguir varios proyectos: documentación, tableros TTP, Gi
 
 La app no está firmada. Si el sistema muestra una advertencia, abrila sólo cuando la suma coincida con la publicada. Para actualizarla, reemplazá el ejecutable: tus proyectos y sesiones se guardan aparte.
 
+## Moverse por un proyecto
+
+Un proyecto abre en **Inicio**: lo que espera tu respuesta o está bloqueado, los tableros activos, las sesiones, los pull requests abiertos y las etapas de cada cambio. Al volver a un proyecto que ya abriste, seguís en la última vista.
+
+- El selector de arriba cambia de proyecto o agrega otro. **Quitar proyecto** está en Inicio.
+- **Ctrl K** (Cmd K en macOS) busca vistas, tareas, documentos y sesiones por nombre o ruta, no por contenido. Dentro de una terminal se abre con **Ctrl Shift K**.
+- **Tableros** separa activos y terminados. Los activos se comprueban al entrar; un terminado, al abrirlo.
+- **Ampliar** muestra un diagrama en toda la ventana. `+` y `-` cambian el zoom, `0` lo ajusta y Escape lo cierra.
+- Inicio reutiliza por dos minutos lo leído de GitHub y de los entornos. **Actualizar** vuelve a consultarlo.
+
+Inicio muestra lo pendiente del proyecto, no lo asignado a una persona.
+
 ## Instalar y cambiar el equipo de modelos
 
 La guía de primera vez y **Perfil de Chuli** usan el mismo instalador que `chuli`. Necesitan PowerShell y Python 3.11 o posterior.

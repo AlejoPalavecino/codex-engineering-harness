@@ -5,6 +5,7 @@ import rehypeRaw from "rehype-raw";
 import rehypeSanitize from "rehype-sanitize";
 import rehypeHighlight from "rehype-highlight";
 import type { Element, Node, Root, Text } from "hast";
+import { ExpandDiagram } from "./DiagramViewer";
 
 export type MermaidRenderer = (id: string, code: string) => Promise<{ svg: string }>;
 
@@ -49,6 +50,8 @@ interface Props {
   onOpenExternal(url: string): void;
   renderMermaid?: MermaidRenderer;
   loadImage?: ImageLoader;
+  /** Names the enlarged diagrams; the document path by default. */
+  diagramTitle?: string;
 }
 
 const CALLOUTS: Record<string, string> = {
@@ -222,7 +225,7 @@ function isMermaidPre(node: Element | undefined): boolean {
   return Array.isArray(cls) && cls.includes("language-mermaid");
 }
 
-function MermaidBlock({ code, render }: { code: string; render: MermaidRenderer }) {
+function MermaidBlock({ code, render, title }: { code: string; render: MermaidRenderer; title: string }) {
   const reactId = useId();
   const id = `mmd-${reactId.replace(/[^a-zA-Z0-9]/g, "")}`;
   const [svg, setSvg] = useState<string | null>(null);
@@ -255,14 +258,19 @@ function MermaidBlock({ code, render }: { code: string; render: MermaidRenderer 
   }
   if (!svg) return <div className="diagram loading">Dibujando diagrama…</div>;
   // Mermaid sanitizes its own SVG output in securityLevel "strict".
-  return <div className="diagram" dangerouslySetInnerHTML={{ __html: svg }} />;
+  return (
+    <figure className="diagram">
+      <ExpandDiagram title={title} content={{ svg }} />
+      <div dangerouslySetInnerHTML={{ __html: svg }} />
+    </figure>
+  );
 }
 
-export function Markdown({ body, docPath, onNavigate, onOpenExternal, renderMermaid = defaultMermaidRenderer, loadImage }: Props) {
+export function Markdown({ body, docPath, onNavigate, onOpenExternal, renderMermaid = defaultMermaidRenderer, loadImage, diagramTitle }: Props) {
   const components: Components = {
     pre({ node, children }) {
       if (isMermaidPre(node)) {
-        return <MermaidBlock code={hastText(node).replace(/\n$/, "")} render={renderMermaid} />;
+        return <MermaidBlock code={hastText(node).replace(/\n$/, "")} render={renderMermaid} title={diagramTitle ?? `Diagrama de ${docPath}`} />;
       }
       return (
         <CodeBlock code={hastText(node).replace(/\n$/, "")} language={codeLanguage(node)}>
