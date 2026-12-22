@@ -1,6 +1,6 @@
 # Chuli App v3.0 · Visor — Especificación
 
-**Estado:** borrador para aprobación. El diseño de producto está aprobado en la [visión v3](chuli-app-v3.md) (2026-12-03). Esta especificación todavía no autoriza la implementación: antes hay que aprobar los requisitos de la sección 2 y las decisiones técnicas de la sección 4.
+**Estado:** aprobada el 2026-12-03, con los requisitos de la sección 2 y las decisiones técnicas T1–T5 de la sección 4; implementación autorizada y completada según su tablero. Deriva de la [visión v3](chuli-app-v3.md).
 **Tablero:** [odd/tasks/chuli-app-v3.0.md](../../odd/tasks/chuli-app-v3.0.md)
 
 ## 1. Resultado de la entrega

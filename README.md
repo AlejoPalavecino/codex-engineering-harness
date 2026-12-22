@@ -204,6 +204,7 @@ Las decisiones y el tablero viven en Git, junto al proyecto. Al retomar se contr
 | --- | --- |
 | Instalar, actualizar o volver atrás | [Instalación](docs/INSTALLATION.md) |
 | Operar el Manager y su CLI | [Manager](docs/TUI.md) |
+| Compilar y probar la app de escritorio (todavía sin release) | [Chuli App](docs/APP.md) |
 | Conocer los roles y las skills | [Especialistas](docs/AGENTS.md) · [Catálogo](docs/protocols/SKILLS.md) |
 | Entender las decisiones del producto | [Trayectoria y roadmap](docs/ROADMAP.md) |
 | Ver qué cambió | [Release 2.1.7](docs/releases/v2.1.7.md) · [Changelog](CHANGELOG.md) |
