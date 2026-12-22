@@ -58,6 +58,31 @@ func ValidateRoleModels(clientID string, roles map[string]RoleModel) error {
 	return nil
 }
 
+// ValidateTeam checks a team that comes from outside the Manager. installed is
+// what the profile records today: a value already there is kept even if it
+// would not be accepted as new.
+func ValidateTeam(clientID string, team, installed map[string]RoleModel) error {
+	if err := ValidateRoleModels(clientID, team); err != nil {
+		return err
+	}
+	known := map[string]bool{}
+	for _, r := range Roles() {
+		known[r.ID] = true
+	}
+	for id, rm := range team {
+		if !known[id] {
+			return fmt.Errorf("rol desconocido: %q", id)
+		}
+		if rm.Label != "" && (clientID != "agy" || id != "orchestrator") {
+			return fmt.Errorf("%s no admite etiqueta", id)
+		}
+		if clientID == "agy" && id != "orchestrator" && !validAGYSpecialistModel(rm.Model) && installed[id].Model != rm.Model {
+			return fmt.Errorf("modelo AGY para %s requiere un nivel: pro, flash, flash_lite o inherit", id)
+		}
+	}
+	return nil
+}
+
 func (m Manager) loadAllSavedProfiles() ([]SavedProfile, error) {
 	path, err := m.profilesFilePath()
 	if err != nil {

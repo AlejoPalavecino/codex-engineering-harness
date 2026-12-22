@@ -465,10 +465,53 @@ export const environmentsApi: EnvironmentsApi = {
   onChanged: docsApi.onChanged,
 };
 
+/** The model and effort of a role. label is AGY's exact name for the model. */
+export interface RoleModel {
+  model: string;
+  effort: string;
+  label?: string;
+}
+
+export type TeamRoles = Record<string, RoleModel>;
+
+export interface RoleSpec {
+  id: string;
+  name: string;
+  summary: string;
+}
+
 export interface ProfilePreset {
   id: string;
   name: string;
   description: string;
+  roles: TeamRoles;
+}
+
+/** What a client accepts per role, and where that list came from. */
+export interface ModelCatalog {
+  source: string;
+  orchestrator: string[];
+  specialists: string[];
+  efforts: string[];
+  /** Each listed orchestrator model already fixes its effort (AGY). */
+  exactOrchestrator?: boolean;
+}
+
+export interface ProfilePreflight {
+  powerShellOK: boolean;
+  pythonOK: boolean;
+  detail: string;
+}
+
+export interface SavedTeam {
+  name: string;
+  roles: TeamRoles;
+}
+
+export interface ProfileProgress {
+  token: string;
+  stage: string;
+  label: string;
 }
 
 /** A supported client and the state of its Chuli profile. */
@@ -479,13 +522,18 @@ export interface ProfileClient {
   installed: string;
   presets: ProfilePreset[];
   defaultPreset: string;
+  detected: boolean;
+  /** What the installer recorded; a session may use something else. */
+  preset: string;
+  roles: TeamRoles;
   error: string;
 }
 
 export interface ProfileRequest {
   client: string;
-  action: "install" | "update" | "rollback";
+  action: "install" | "update" | "models" | "rollback";
   preset: string;
+  roles?: TeamRoles;
   adoptGentle: boolean;
 }
 
@@ -513,16 +561,35 @@ export interface ProfileApi {
   prepare(req: ProfileRequest): Promise<ProfilePlan>;
   apply(token: string): Promise<string>;
   discard(token: string): Promise<void>;
+  roles(): Promise<RoleSpec[]>;
+  models(client: string): Promise<ModelCatalog>;
+  preflight(): Promise<ProfilePreflight>;
+  saved(client: string): Promise<SavedTeam[]>;
+  saveTeam(client: string, name: string, roles: TeamRoles, replace: boolean): Promise<void>;
+  deleteTeam(client: string, name: string): Promise<void>;
+  onProgress(cb: (p: ProfileProgress) => void): () => void;
 }
 
 const profileService = "main.ProfileService";
 
 export const profileApi: ProfileApi = {
-  clients: async () => (await Call.ByName(`${profileService}.Clients`)) ?? [],
+  // Go encodes an empty map or list as null.
+  clients: async () =>
+    ((await Call.ByName(`${profileService}.Clients`)) ?? []).map((c: ProfileClient) => ({ ...c, roles: c.roles ?? {}, presets: c.presets ?? [] })),
   doctor: (client) => Call.ByName(`${profileService}.Doctor`, client),
   prepare: (req) => Call.ByName(`${profileService}.Prepare`, req),
   apply: async (token) => (await Call.ByName(`${profileService}.Apply`, token)) ?? "",
   discard: (token) => Call.ByName(`${profileService}.Discard`, token),
+  roles: async () => (await Call.ByName(`${profileService}.Roles`)) ?? [],
+  models: async (client) => {
+    const c = await Call.ByName(`${profileService}.Models`, client);
+    return { ...c, orchestrator: c.orchestrator ?? [], specialists: c.specialists ?? [], efforts: c.efforts ?? [] };
+  },
+  preflight: () => Call.ByName(`${profileService}.Preflight`),
+  saved: async (client) => (await Call.ByName(`${profileService}.Saved`, client)) ?? [],
+  saveTeam: (client, name, roles, replace) => Call.ByName(`${profileService}.SaveTeam`, client, name, roles, replace),
+  deleteTeam: (client, name) => Call.ByName(`${profileService}.DeleteTeam`, client, name),
+  onProgress: (cb) => Events.On("profile:progress", (ev) => cb(ev.data as ProfileProgress)),
 };
 
 export interface AgentClient {

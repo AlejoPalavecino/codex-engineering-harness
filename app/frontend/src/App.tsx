@@ -10,6 +10,7 @@ import { SessionsView } from "./Sessions";
 import { TaskboardsView } from "./Taskboards";
 import { requestTerminalFocus, type TerminalHandle } from "./TerminalPane";
 import { TraceView } from "./Trace";
+import { Welcome } from "./Welcome";
 
 interface Props {
   api: ProjectsApi;
@@ -47,12 +48,16 @@ export function App({ api, docsApi, boardsApi, githubApi, profileApi, traceApi, 
   const [openSessions, setOpenSessions] = useState<Record<string, string>>({});
   const [view, setView] = useState<View>("docs");
   // The Chuli profile and Decisions inbox are global, not per project.
-  const [section, setSection] = useState<"project" | "decisions" | "profile">("project");
+  const [section, setSection] = useState<"project" | "decisions" | "profile" | "welcome">("project");
   const [pendingDecisions, setPendingDecisions] = useState<PendingDecision[]>([]);
   const [sessionJumpSeq, setSessionJumpSeq] = useState(0);
   // Once opened, the profile view stays mounted: leaving it while a change is
   // being applied must not lose that state or re-enable its actions.
   const [profileOpened, setProfileOpened] = useState(false);
+  // The first-run guide, also kept mounted while it is open.
+  const [guideOpen, setGuideOpen] = useState(false);
+  const [profileSeq, setProfileSeq] = useState(0);
+  const firstRunChecked = useRef(false);
   // Board to bring into view when Tableros opens from Trazabilidad.
   const [boardFocus, setBoardFocus] = useState<string | null>(null);
   const tabRefs = useRef<Record<View, HTMLButtonElement | null>>({ docs: null, boards: null, github: null, trace: null, architecture: null, environments: null, sessions: null });
@@ -109,6 +114,31 @@ export function App({ api, docsApi, boardsApi, githubApi, profileApi, traceApi, 
   useEffect(() => {
     void refresh();
   }, [refresh]);
+
+  // First run: no projects and no tool with Chuli. Checked once per launch and
+  // never stored, so skipping the guide lasts until the app is opened again.
+  useEffect(() => {
+    if (loading || firstRunChecked.current) return;
+    firstRunChecked.current = true;
+    if (!profileApi || projects.length > 0) return;
+    profileApi
+      .clients()
+      .then((list) => {
+        if (list.length > 0 && list.every((c) => !c.installed && !c.error)) openGuide();
+      })
+      .catch(() => {}); // Perfil shows why the profiles cannot be read
+  }, [loading, projects, profileApi]);
+
+  function openGuide() {
+    setGuideOpen(true);
+    setSection("welcome");
+  }
+
+  function closeGuide() {
+    setGuideOpen(false);
+    setProfileSeq((n) => n + 1);
+    setSection("project");
+  }
 
   useEffect(() => {
     if (!sessionsApi) return;
@@ -183,6 +213,7 @@ export function App({ api, docsApi, boardsApi, githubApi, profileApi, traceApi, 
       const project = await api.add(path);
       await refresh();
       setSelectedId(project.id);
+      setSection("project");
     } catch (err) {
       setError(errorMessage(err));
     }
@@ -298,8 +329,20 @@ export function App({ api, docsApi, boardsApi, githubApi, profileApi, traceApi, 
             <header className="project-header">
               <h1 id="profile-title">Perfil de Chuli</h1>
             </header>
-            <ProfileView api={profileApi} />
+            <ProfileView api={profileApi} onOpenGuide={openGuide} reloadKey={profileSeq} />
           </section>
+        )}
+        {profileApi && guideOpen && (
+          <div className="welcome-host" hidden={section !== "welcome"}>
+            <Welcome
+              api={profileApi}
+              onClose={closeGuide}
+              onAddProject={() => {
+                closeGuide();
+                void addProject();
+              }}
+            />
+          </div>
         )}
         {section === "decisions" && sessionsApi ? (
           <DecisionsInbox
@@ -307,7 +350,7 @@ export function App({ api, docsApi, boardsApi, githubApi, profileApi, traceApi, 
             onSelectDecision={handleSelectDecision}
             onRefresh={() => void refreshPendingDecisions()}
           />
-        ) : section === "profile" ? null : selected ? (
+        ) : section === "profile" || section === "welcome" ? null : selected ? (
           <section aria-labelledby="project-title" className="project">
             <header className="project-header">
             <div className="project-title">

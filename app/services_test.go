@@ -64,6 +64,12 @@ var serviceInventory = map[string]map[string]string{
 		"Prepare":         "arma un plan sin tocar el perfil",
 		"Apply":           "cambia el perfil del usuario (no proyectos), con plan confirmado",
 		"Discard":         "descarta un plan pendiente",
+		"Roles":           "lista los roles del catálogo; no lee ni escribe archivos",
+		"Models":          "lee el catálogo de modelos del cliente (en AGY corre `agy models`); solo lectura",
+		"Preflight":       "comprueba PowerShell y Python; solo lectura",
+		"Saved":           "lee los perfiles propios; puede crear la carpeta privada de configuración de Chuli, nunca un proyecto",
+		"SaveTeam":        "escribe solo ai-profiles.json (configuración del usuario); reemplazar exige la opción explícita",
+		"DeleteTeam":      "borra una entrada de ai-profiles.json; no toca perfiles instalados",
 		"ServiceShutdown": "hook de cierre (no expuesto): cancela lecturas, espera la operación en curso y borra los planes pendientes",
 	},
 }

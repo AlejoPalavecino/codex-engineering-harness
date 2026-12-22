@@ -79,6 +79,7 @@ class ClientTargetsTests(unittest.TestCase):
 
     def test_agy_model_display_formatting(self):
         self.assertEqual(ct.format_agy_model("orchestrator-argon", "medium"), "Orchestrator (Argon)")
+        self.assertEqual(ct.format_agy_model("gemini-pro-orchestrator-neon", "medium"), "Orchestrator (Neon)")
         self.assertEqual(ct.format_agy_model("orchestrator-carbon", "high"), "Orchestrator (Carbon)")
         self.assertEqual(ct.format_agy_model("gemini-4-carbon", "high"), "Gemini 4 Carbon (High)")
         self.assertEqual(ct.format_agy_model("gemini-4-argon", "medium"), "Gemini 4 Argon (Medium)")
@@ -167,10 +168,13 @@ class ClientTargetsTests(unittest.TestCase):
         self.assertEqual(data2["env"]["OTHER"], "keep")
         self.assertEqual(report2["preserved"], [])
 
+        _, fast = ct.resolve_role_models("agy", "agy-hydrogen-fast")
+        self.assertEqual(ct.agy_orchestrator_label(fast["orchestrator"]), "Gemini Hydrogen (XHigh)")
+        self.assertEqual(ct.format_agy_model("gemini-4-hydrogen-xhigh", "xhigh"), "Gemini Hydrogen (XHigh)")
         _, agy_roles = ct.resolve_role_models("agy", "agy-balanced")
         agy_out, agy_report = ct.prepare_json_settings(b'{"colorScheme":"dark"}', "agy", agy_roles, configure_models=True)
         agy_data = json.loads(agy_out.decode("utf-8"))
-        self.assertEqual(agy_data["model"], "Orchestrator (Argon)")
+        self.assertEqual(agy_data["model"], "Orchestrator (Neon)")
         self.assertEqual(agy_data["colorScheme"], "dark")
         self.assertEqual(
             ct.validate_json_settings(agy_out, {"managed_config": agy_report["tracked"]})["managed_drift"],

@@ -2,6 +2,11 @@
 
 ## [Sin publicar]
 
+- **Chuli App** guía la primera instalación: herramientas, equipo, revisión del plan y resultado. Aparece cuando ninguna herramienta tiene Chuli y no hay proyectos.
+- **Perfil de Chuli** muestra una pestaña por herramienta con el modelo y el esfuerzo de cada rol. Cambiar modelos conserva la versión instalada y las skills apagadas; actualizar es una acción aparte. Los perfiles propios se comparten con el Manager.
+- El catálogo de Claude suma Opus 5.6 y Sonnet 5.6, y los presets con versión exacta los usan. Los modelos 5.5 siguen disponibles.
+- El equipo Equilibrado de AGY pasa de Orchestrator (Argon), que AGY ya no ofrece, a Orchestrator (Neon). Alta Velocidad usa el nombre vigente, Gemini Hydrogen (XHigh). Un perfil instalado conserva el modelo anterior hasta que se vuelva a elegir el equipo.
+
 ## [3.0.0] — 2026-12-22
 
 - **Chuli App** se publica por primera vez para Windows x64, Linux x64 y macOS ARM64: documentos, tableros, GitHub, trazabilidad, arquitectura, entornos, sesiones de agente con plan en vivo y administración del perfil. Reúne los hitos internos 3.0 a 3.4. Cada archivo incluye las licencias de sus componentes.

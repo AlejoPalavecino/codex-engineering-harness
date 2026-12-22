@@ -6,7 +6,8 @@ App de escritorio para seguir varios proyectos: documentación, tableros TTP, Gi
 
 1. Descargá `chuli-app_v<versión>_<sistema>` desde la [última release](https://github.com/AlejoPalavecino/codex-engineering-harness/releases/latest) y compará su SHA-256 con `SHA256SUMS.txt`.
 2. Descomprimilo en una carpeta tuya y ejecutá `chuli-app.exe` en Windows o `./chuli-app` en Linux y macOS.
-3. Elegí **Agregar proyecto** y seleccioná la carpeta de un repositorio.
+3. Si ninguna herramienta tiene Chuli, seguí la guía para instalarlo o elegí **Ahora no, ir a proyectos**.
+4. Elegí **Agregar proyecto** y seleccioná la carpeta de un repositorio.
 
 | Sistema | Necesita |
 | --- | --- |
@@ -15,6 +16,19 @@ App de escritorio para seguir varios proyectos: documentación, tableros TTP, Gi
 | macOS ARM64 | Permitir la app en Privacidad y seguridad si el sistema la bloquea |
 
 La app no está firmada. Si el sistema muestra una advertencia, abrila sólo cuando la suma coincida con la publicada. Para actualizarla, reemplazá el ejecutable: tus proyectos y sesiones se guardan aparte.
+
+## Instalar y cambiar el equipo de modelos
+
+La guía de primera vez y **Perfil de Chuli** usan el mismo instalador que `chuli`. Necesitan PowerShell y Python 3.11 o posterior.
+
+- Elegís un equipo incluido, uno propio o el modelo y esfuerzo de cada rol. En AGY, los especialistas usan niveles (`pro`, `flash`, `flash_lite`, `inherit`).
+- Nada cambia en la herramienta hasta que confirmás el plan. Un plan sin confirmar vence a los 15 minutos.
+- **Revisar cambios** aplica modelos sobre la versión instalada. **Actualizar** cambia la versión y conserva los modelos.
+- Con varias herramientas, la guía instala de a una. Si una falla, se detiene, conserva las que terminaron y permite reintentar el resto.
+- **Revertir** recupera la instalación anterior de esa herramienta.
+- Los perfiles propios se guardan en `chuli/ai-profiles.json`, dentro de tu carpeta de configuración, y también aparecen en el Manager.
+
+La columna **Modelo configurado** muestra lo que Chuli registró al instalar. Una sesión puede usar otro modelo si lo cambiaste en la herramienta.
 
 ## Compilar
 
@@ -39,7 +53,7 @@ Después ejecutá, desde `app/`, la compilación de Go de tu sistema.
 
 ## Probar sin tocar tus datos
 
-La lista de proyectos se guarda en tu perfil. Para usar otra, definí `CHULI_APP_PROJECTS` con la ruta de un archivo descartable antes de abrir la app. `CHULI_APP_SESSIONS` (archivo) y `CHULI_APP_WORKTREES` (carpeta) hacen lo mismo con las sesiones. Las sesiones de agente crean worktrees y ramas `chuli/<nombre>` en el proyecto elegido: probalas sobre un clon.
+La lista de proyectos se guarda en tu perfil. Para usar otra, definí `CHULI_APP_PROJECTS` con la ruta de un archivo descartable antes de abrir la app. `CHULI_APP_SESSIONS` (archivo) y `CHULI_APP_WORKTREES` (carpeta) hacen lo mismo con las sesiones. Para probar la guía o Perfil, definí también `CODEX_HOME`, `CLAUDE_CONFIG_DIR` y `AGY_HOME` con carpetas descartables, y `APPDATA` en Windows (`XDG_CONFIG_HOME` en Linux, `HOME` en macOS) para los perfiles propios. Las sesiones de agente crean worktrees y ramas `chuli/<nombre>` en el proyecto elegido: probalas sobre un clon.
 
 Python 3.11 o posterior habilita la validación de tableros; `gh` autenticado, las vistas que leen GitHub. Si faltan, la app explica la causa.
 
