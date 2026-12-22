@@ -29,15 +29,30 @@ def npm_packages(frontend):
         yield f"{location.rpartition('node_modules/')[2]} {entry['version']}", entry.get("license", ""), folder
 
 
+def nested_licenses(module, package):
+    """Folders below the module root that carry their own license for a linked package."""
+    return [folder for folder in (package, *package.parents)
+            if folder.is_relative_to(module) and folder != module and license_texts(folder)]
+
+
 def go_modules(app, tags):
     """Modules linked for the current platform, plus the Go standard library."""
-    template = "{{with .Module}}{{if not .Main}}{{.Path}}\t{{.Version}}\t{{.Dir}}{{end}}{{end}}"
+    template = "{{with .Module}}{{if not .Main}}{{.Path}}\t{{.Version}}\t{{.Dir}}\t{{$.Dir}}{{end}}{{end}}"
     command = ["go", "list", "-deps", f"-tags={tags}", "-f", template, "."]
     rows = set(subprocess.check_output(command, cwd=app, text=True, encoding="utf-8").splitlines())
+    seen = set()
     for row in sorted(filter(None, rows)):
-        name, version, folder = row.split("\t")
-        if Path(folder).resolve() != ROOT:
-            yield f"{name} {version}", "", Path(folder)
+        name, version, module, package = row.split("\t")
+        module = Path(module)
+        if module.resolve() == ROOT:
+            continue
+        if module not in seen:
+            seen.add(module)
+            yield f"{name} {version}", "", module
+        for folder in nested_licenses(module, Path(package)):
+            if folder not in seen:
+                seen.add(folder)
+                yield f"{name}/{folder.relative_to(module).as_posix()} {version}", "", folder
     goroot = subprocess.check_output(["go", "env", "GOROOT"], text=True).strip()
     version = subprocess.check_output(["go", "env", "GOVERSION"], text=True).strip()
     yield f"Go standard library {version}", "", Path(goroot)

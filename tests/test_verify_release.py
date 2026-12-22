@@ -174,6 +174,19 @@ class VerifyRelease(unittest.TestCase):
             (frontend / "node_modules/used/LICENSE.md").write_text("MIT text")
             self.assertEqual(app_notices.license_texts(frontend / "node_modules/used"), ["MIT text"])
 
+    def test_app_notices_find_licenses_of_code_embedded_in_a_module(self):
+        import app_notices
+
+        with tempfile.TemporaryDirectory() as temp:
+            module = Path(temp) / "module"
+            package = module / "internal/vendored/sub"
+            package.mkdir(parents=True)
+            (module / "LICENSE").write_text("module text")
+            (module.parent / "LICENSE").write_text("outside text")
+            self.assertEqual(app_notices.nested_licenses(module, package), [])
+            (package.parent / "LICENSE").write_text("vendored text")
+            self.assertEqual(app_notices.nested_licenses(module, package), [package.parent])
+
     def test_rejects_unexpected_artifact(self):
         (self.assets / "unexpected.txt").touch()
         self.assert_rejected("unexpected")

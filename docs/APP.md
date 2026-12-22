@@ -11,7 +11,7 @@ App de escritorio para seguir varios proyectos: documentación, tableros TTP, Gi
 | Sistema | Necesita |
 | --- | --- |
 | Windows x64 | WebView2, incluido en Windows 11 |
-| Linux x64 | GTK 4 y WebKitGTK 6 |
+| Linux x64 | GTK 4, WebKitGTK 6 y glibc 2.38 o posterior (Ubuntu 24.04 o equivalente) |
 | macOS ARM64 | Permitir la app en Privacidad y seguridad si el sistema la bloquea |
 
 La app no está firmada. Si el sistema muestra una advertencia, abrila sólo cuando la suma coincida con la publicada. Para actualizarla, reemplazá el ejecutable: tus proyectos y sesiones se guardan aparte.
