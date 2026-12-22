@@ -40,7 +40,7 @@ func TestDiscoverAGYModels(t *testing.T) {
 					t.Fatalf("unexpected invocation: %q %q", name, args)
 				}
 				deadline, ok := ctx.Deadline()
-				if !ok || time.Until(deadline) > 5*time.Second {
+				if !ok || time.Until(deadline) > agyCatalogTimeout {
 					t.Fatal("discovery must have a bounded context")
 				}
 				return []byte(tt.raw), tt.err
@@ -190,5 +190,27 @@ func TestAGYLabelRequiresCompatibleInstaller(t *testing.T) {
 	roles["orchestrator"] = RoleModel{Model: "orchestrator-argon", Effort: "medium"}
 	if err := validateAGYLabelInstaller("2.0.1", roles); err != nil {
 		t.Fatal("legacy selection must work:", err)
+	}
+}
+
+// Without AGY at hand, these teams still install a name AGY offers.
+func TestAGYTeamsCarryTheirExactName(t *testing.T) {
+	t.Setenv("PATH", t.TempDir())
+	for preset, want := range map[string]RoleModel{
+		"agy-balanced":      {Model: "gemini-pro-orchestrator-neon", Effort: "medium", Label: "Orchestrator (Neon)"},
+		"agy-hydrogen-fast": {Model: "gemini-4-hydrogen-xhigh", Effort: "xhigh", Label: "Gemini Hydrogen (XHigh)"},
+	} {
+		_, roles, err := DefaultRolesForPreset("agy", preset)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if roles["orchestrator"] != want {
+			t.Fatalf("%s: orchestrator = %+v", preset, roles["orchestrator"])
+		}
+		roles["orchestrator"] = RoleModel{Model: want.Model, Effort: want.Effort}
+		got, err := resolveAGYRoleLabel(t.Context(), roles)
+		if err != nil || got["orchestrator"] != want {
+			t.Fatalf("%s: resolved = %+v, %v", preset, got["orchestrator"], err)
+		}
 	}
 }

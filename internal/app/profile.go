@@ -29,6 +29,8 @@ type PresetOption struct {
 	ID          string `json:"id"`
 	Name        string `json:"name"`
 	Description string `json:"description"`
+	// Roles is the model of each role, so the person sees it before choosing.
+	Roles map[string]manager.RoleModel `json:"roles"`
 }
 
 // ProfileClient is one supported client and the state of its profile.
@@ -39,15 +41,21 @@ type ProfileClient struct {
 	Installed     string         `json:"installed"` // version, "" when not installed
 	Presets       []PresetOption `json:"presets"`
 	DefaultPreset string         `json:"defaultPreset"`
-	Error         string         `json:"error"`
+	Detected      bool           `json:"detected"` // folder, command or profile found
+	// Preset and Roles are what the installer recorded, not what a session uses.
+	Preset string                       `json:"preset"`
+	Roles  map[string]manager.RoleModel `json:"roles"`
+	Error  string                       `json:"error"`
 }
 
-// ProfileRequest asks for a plan. Action is install, update or rollback.
+// ProfileRequest asks for a plan. Action is install, update, models or
+// rollback. Roles assigns every role a model, like `chuli install --role`.
 type ProfileRequest struct {
-	Client      string `json:"client"`
-	Action      string `json:"action"`
-	Preset      string `json:"preset"`
-	AdoptGentle bool   `json:"adoptGentle"`
+	Client      string                       `json:"client"`
+	Action      string                       `json:"action"`
+	Preset      string                       `json:"preset"`
+	Roles       map[string]manager.RoleModel `json:"roles"`
+	AdoptGentle bool                         `json:"adoptGentle"`
 }
 
 // ProfilePlan is a reviewed plan waiting for confirmation. Without a Token
@@ -93,6 +101,10 @@ type Profiles struct {
 	// while a change is applied would read a half-written profile. Close
 	// takes it for good.
 	busy sync.Mutex
+	// saved serializes the read-then-write of the person's named teams.
+	saved sync.Mutex
+	// OnProgress, when set before use, receives the stages of a running Apply.
+	OnProgress func(ProfileProgress)
 	// life ends when the app closes; it stops Prepare and Doctor.
 	life context.Context
 	end  context.CancelFunc
@@ -118,22 +130,14 @@ func (s *Profiles) readOnly(ctx context.Context, limit time.Duration) (context.C
 // version and presets.
 func (s *Profiles) Clients() []ProfileClient {
 	var out []ProfileClient
-	for _, c := range manager.Clients() {
-		pc := ProfileClient{ID: c.ID, Name: c.Name, DefaultPreset: c.DefaultPreset, Presets: []PresetOption{}}
-		for _, p := range c.Presets {
-			pc.Presets = append(pc.Presets, PresetOption{ID: p.ID, Name: p.Name, Description: p.Description})
+	for _, st := range (manager.Manager{Source: s.source}).DetectClients() {
+		pc := ProfileClient{
+			ID: st.Spec.ID, Name: st.Spec.Name, Home: st.Home, DefaultPreset: st.Spec.DefaultPreset,
+			Installed: st.InstalledVersion, Detected: st.Detected, Preset: st.Preset, Roles: st.RoleModels,
+			Presets: []PresetOption{}, Error: st.StateError,
 		}
-		m, err := s.manager(c.ID)
-		if err != nil {
-			pc.Error = err.Error()
-			out = append(out, pc)
-			continue
-		}
-		pc.Home = m.Home
-		if v, err := m.Installed(); err != nil {
-			pc.Error = err.Error()
-		} else {
-			pc.Installed = v
+		for _, p := range st.Spec.Presets {
+			pc.Presets = append(pc.Presets, PresetOption{ID: p.ID, Name: p.Name, Description: p.Description, Roles: p.Roles})
 		}
 		out = append(out, pc)
 	}
@@ -174,30 +178,32 @@ func (s *Profiles) Prepare(ctx context.Context, req ProfileRequest) (ProfilePlan
 	if err != nil {
 		return ProfilePlan{}, err
 	}
-	switch req.Action {
-	case "install", "update", "rollback":
-	default:
-		return ProfilePlan{}, fmt.Errorf("acción no soportada: %q", req.Action)
+	installed, err := m.Installed()
+	if err != nil {
+		return ProfilePlan{}, err
 	}
-	// Same checks and mapping as cmd/chuli manage.
-	if req.Action == "rollback" && req.AdoptGentle {
-		return ProfilePlan{}, errors.New("rollback no admite adopción de Gentle")
-	}
-	if req.Action == "rollback" && req.Preset != "" {
-		return ProfilePlan{}, errors.New("rollback no admite preset")
+	opts, err := managerAction(req, installed, m.Source != "")
+	if err != nil {
+		return ProfilePlan{}, err
 	}
 	if req.Preset != "" {
-		if _, _, err := manager.DefaultRolesForPreset(req.Client, req.Preset); err != nil {
+		_, roles, err := manager.DefaultRolesForPreset(req.Client, req.Preset)
+		if err != nil {
 			return ProfilePlan{}, err
 		}
 		m.Preset = req.Preset
-	}
-	action := req.Action
-	if action != "rollback" {
-		action = "latest"
-		if m.Source != "" {
-			action = "local"
+		if len(req.Roles) == 0 {
+			// The package resolves a name with its own catalog, which may be
+			// older than the models this app shows for the same preset.
+			req.Roles = roles
 		}
+	}
+	if len(req.Roles) > 0 {
+		recorded := s.recordedRoles(req.Client)
+		if err := manager.ValidateTeam(req.Client, req.Roles, recorded); err != nil {
+			return ProfilePlan{}, err
+		}
+		m.RoleModels = withoutStaleLabel(req.Roles, recorded)
 	}
 	if !s.busy.TryLock() {
 		return ProfilePlan{}, errBusy
@@ -208,7 +214,7 @@ func (s *Profiles) Prepare(ctx context.Context, req ProfileRequest) (ProfilePlan
 	ctx, cancel := s.readOnly(ctx, prepareTimeout)
 	defer cancel()
 	plan := ProfilePlan{Client: req.Client, Action: req.Action, Preset: req.Preset, Adopt: req.AdoptGentle}
-	p, err := m.Prepare(ctx, action, req.AdoptGentle)
+	p, err := m.PrepareWithOptions(ctx, opts)
 	if errors.Is(err, manager.ErrGentleConflict) {
 		plan.GentleConflict = true
 		plan.Message = "El perfil tiene un orquestador de Gentle. Chuli puede respaldarlo y ocupar su lugar; revisá ese plan aparte antes de confirmarlo."
@@ -251,7 +257,11 @@ func (s *Profiles) Apply(ctx context.Context, token string) (string, error) {
 	}
 	// The Manager rejects the plan if the profile changed since it was
 	// prepared. Closing the window does not stop a change half way.
-	out, err := pp.m.Apply(context.WithoutCancel(ctx), pp.p)
+	out, err := pp.m.ApplyWithProgress(context.WithoutCancel(ctx), pp.p, func(stage, label string) {
+		if s.OnProgress != nil {
+			s.OnProgress(ProfileProgress{Token: token, Stage: stage, Label: label})
+		}
+	})
 	if err != nil {
 		return consoleText(out), errors.New(consoleText(err.Error()))
 	}

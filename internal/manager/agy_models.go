@@ -8,6 +8,10 @@ import (
 	"unicode"
 )
 
+// AGY asks its service for the list and takes over 4 s on a normal connection.
+// Giving up early silently shows the older bundled list.
+const agyCatalogTimeout = 15 * time.Second
+
 func discoverAGYModels(ctx context.Context) []string {
 	return discoverAGYModelsUsing(ctx, modelCommand)
 }
@@ -49,7 +53,7 @@ func validateAGYLabelInstaller(version string, roles map[string]RoleModel) error
 }
 
 func discoverAGYCatalogUsing(ctx context.Context, run func(context.Context, string, ...string) ([]byte, error)) ([]string, map[string]string) {
-	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	ctx, cancel := context.WithTimeout(ctx, agyCatalogTimeout)
 	defer cancel()
 	raw, err := run(ctx, "agy", "--output-format", "json", "models")
 	if err != nil || ctx.Err() != nil {
@@ -85,6 +89,16 @@ func discoverAGYCatalogUsing(ctx context.Context, run func(context.Context, stri
 	return ids, labels
 }
 
+// bundledAGYLabel is the exact name a preset already carries for a model.
+func bundledAGYLabel(spec ClientSpec, model string) string {
+	for _, preset := range spec.Presets {
+		if orch := preset.Roles["orchestrator"]; orch.Model == model && orch.Label != "" {
+			return orch.Label
+		}
+	}
+	return ""
+}
+
 // resolveAGYRoleLabel snapshots the exact CLI label before preflight. Apply uses
 // the resulting role JSON, so a changed catalog cannot change the reviewed plan.
 func resolveAGYRoleLabel(ctx context.Context, roles map[string]RoleModel) (map[string]RoleModel, error) {
@@ -98,15 +112,18 @@ func resolveAGYRoleLabel(ctx context.Context, roles map[string]RoleModel) (map[s
 		}
 		return roles, nil
 	}
-	// Bundled legacy IDs retain their established effort-to-label mapping offline.
 	spec, _ := FindClient("agy")
-	for _, legacy := range spec.Models {
-		if orch.Model == legacy {
-			return roles, nil
+	label := bundledAGYLabel(spec, orch.Model)
+	if label == "" {
+		// Bundled legacy IDs retain their established effort-to-label mapping offline.
+		for _, legacy := range spec.Models {
+			if orch.Model == legacy {
+				return roles, nil
+			}
 		}
+		_, labels := discoverAGYCatalogUsing(ctx, modelCommand)
+		label = labels[orch.Model]
 	}
-	_, labels := discoverAGYCatalogUsing(ctx, modelCommand)
-	label := labels[orch.Model]
 	if label == "" {
 		return nil, fmt.Errorf("no se pudo resolver la etiqueta AGY para %s; actualizá el catálogo antes de aplicar", orch.Model)
 	}

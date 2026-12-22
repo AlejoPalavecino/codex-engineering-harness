@@ -24,11 +24,13 @@ READONLY_ROLES = {"chuli_explorer", "solution_architect", "quality_reviewer"}
 EXEC_READONLY_ROLES = {"solution_architect", "quality_reviewer"}
 
 AGY_DISPLAY_NAMES = {
+    "gemini-pro-orchestrator-neon": "Orchestrator (Neon)",
     "orchestrator-argon": "Orchestrator (Argon)",
     "orchestrator-carbon": "Orchestrator (Carbon)",
     "gemini-4-carbon": "Gemini 4 Carbon",
     "gemini-4-argon": "Gemini 4 Argon",
     "gemini-4-hydrogen": "Gemini 4 Hydrogen",
+    "gemini-4-hydrogen-xhigh": "Gemini Hydrogen (XHigh)",
 }
 AGY_EFFORT_LABELS = {
     "low": "Low",
@@ -90,7 +92,7 @@ def agy_orchestrator_label(spec: dict[str, str]) -> str:
 
 
 def format_agy_model(model: str, effort: str) -> str:
-    if model in ("orchestrator-argon", "orchestrator-carbon"):
+    if model in ("gemini-pro-orchestrator-neon", "gemini-4-hydrogen-xhigh", "orchestrator-argon", "orchestrator-carbon"):
         return AGY_DISPLAY_NAMES[model]
     if model == "inherit":
         return "inherit"

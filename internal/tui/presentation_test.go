@@ -196,7 +196,7 @@ func TestModelsConfiguratorAndClientSwitch(t *testing.T) {
 	}
 	next, _ = m.Update(tea.KeyPressMsg{Code: 'l', Text: "l"})
 	m = next.(model)
-	if m.mgr.Preset != "custom" || m.mgr.RoleModels["orchestrator"].Model != "claude-opus-5-5" {
+	if m.mgr.Preset != "custom" || m.mgr.RoleModels["orchestrator"].Model != "claude-opus-5-6" {
 		t.Fatalf("role model cycle failed: %s / %+v", m.mgr.Preset, m.mgr.RoleModels["orchestrator"])
 	}
 	next, _ = m.Update(tea.KeyPressMsg{Code: 'e', Text: "e"})
@@ -206,11 +206,11 @@ func TestModelsConfiguratorAndClientSwitch(t *testing.T) {
 	}
 	next, _ = m.Update(tea.KeyPressMsg{Code: '3', Text: "3"})
 	m = next.(model)
-	if m.mgr.Target != "agy" || m.mgr.Preset != "agy-balanced" || m.mgr.RoleModels["orchestrator"].Model != "orchestrator-argon" {
+	if m.mgr.Target != "agy" || m.mgr.Preset != "agy-balanced" || m.mgr.RoleModels["orchestrator"].Model != "gemini-pro-orchestrator-neon" {
 		t.Fatalf("expected agy-balanced, got %s / %s", m.mgr.Target, m.mgr.Preset)
 	}
 	text := ansi.Strip(m.renderCRT().Content)
-	for _, want := range []string{"Modelos y Presets", "[● AGY]", "agy-balanced", "orchestrator-argon"} {
+	for _, want := range []string{"Modelos y Presets", "[● AGY]", "agy-balanced", "gemini-pro-orchestrator-neon"} {
 		if !strings.Contains(text, want) {
 			t.Fatalf("missing %q in models screen:\n%s", want, text)
 		}

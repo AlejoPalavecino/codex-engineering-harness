@@ -30,10 +30,7 @@ func (m model) choicesForRole(spec manager.ClientSpec, role string) []string {
 	if len(ids) == 0 {
 		ids = spec.Models
 	}
-	// AGY plugin agents support tiers; exact model IDs configure its main agent.
-	if spec.ID == "agy" && role != "orchestrator" {
-		ids = []string{"inherit", "pro", "flash", "flash_lite"}
-	}
+	ids = manager.RoleModelChoices(spec.ID, role, ids)
 	if current := m.mgr.RoleModels[role].Model; current != "" && !slices.Contains(ids, current) {
 		return append(slices.Clone(ids), current)
 	}

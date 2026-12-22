@@ -8,6 +8,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/AlejoPalavecino/codex-engineering-harness/v3/config"
@@ -267,6 +268,24 @@ func DefaultRolesForPreset(clientID, presetID string) (PresetSpec, map[string]Ro
 		}
 	}
 	return PresetSpec{}, nil, fmt.Errorf("preset %q no reconocido para %s", presetID, c.Name)
+}
+
+// RoleModelChoices narrows a client's model list to what a role accepts. AGY
+// specialists take tiers; Claude Code also takes its family aliases, which its
+// own catalog omits.
+func RoleModelChoices(clientID, role string, ids []string) []string {
+	if clientID == "agy" && role != "orchestrator" {
+		return []string{"inherit", "pro", "flash", "flash_lite"}
+	}
+	out := slices.Clone(ids)
+	if clientID == "claude" {
+		for _, alias := range []string{"opus", "sonnet", "haiku"} {
+			if !slices.Contains(out, alias) {
+				out = append(out, alias)
+			}
+		}
+	}
+	return out
 }
 
 func ResolveClientHome(clientID string) (string, error) {

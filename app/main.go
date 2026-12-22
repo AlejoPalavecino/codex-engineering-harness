@@ -31,7 +31,7 @@ func main() {
 	trace := &TraceService{docs: docs}
 	environments := &EnvironmentsService{docs: docs}
 	architecture := &ArchitectureService{docs: docs}
-	profile := &ProfileService{profiles: chuliapp.NewProfiles()}
+	profile := NewProfileService()
 	sessions, err := NewSessionsService(store)
 	if err != nil {
 		log.Fatal(err)

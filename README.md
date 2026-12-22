@@ -141,7 +141,7 @@ La opción **Equilibrado** parte de estas asignaciones. Podés cambiar cada rol 
 
 | Rol | Codex | Claude Code | AGY CLI |
 | --- | --- | --- | --- |
-| Orquestación | GPT-6.2 Astra · medium | Opus · medium | Orchestrator (Argon) |
+| Orquestación | GPT-6.2 Astra · medium | Opus · medium | Orchestrator (Neon) |
 | Exploración | GPT-6.2 Sol · medium | Haiku · low | flash_lite |
 | Implementación y diseño UX | GPT-6.2 Sol · medium | Sonnet · medium | pro |
 | Arquitectura | GPT-6.2 Astra · high | Opus · high | pro |

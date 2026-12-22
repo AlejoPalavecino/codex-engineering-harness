@@ -109,6 +109,8 @@
       "default_preset": "claude-balanced",
       "models": [
         "claude-fable-5-2",
+        "claude-opus-5-6",
+        "claude-sonnet-5-6",
         "claude-opus-5-5",
         "claude-sonnet-5-5",
         "claude-haiku-5-5",
@@ -137,29 +139,29 @@
           }
         },
         "claude-fable-max": {
-          "name": "Máxima Capacidad (Fable 5.2 + Opus 5.5)",
-          "description": "Razonamiento profundo con Claude Fable 5.2 y Opus 5.5 en todo el flujo.",
+          "name": "Máxima Capacidad (Fable 5.2 + Opus 5.6)",
+          "description": "Razonamiento profundo con Claude Fable 5.2 y Opus 5.6 en todo el flujo.",
           "roles": {
             "orchestrator": { "model": "claude-fable-5-2", "effort": "high" },
-            "chuli_explorer": { "model": "claude-sonnet-5-5", "effort": "medium" },
-            "chuli_worker": { "model": "claude-opus-5-5", "effort": "high" },
+            "chuli_explorer": { "model": "claude-sonnet-5-6", "effort": "medium" },
+            "chuli_worker": { "model": "claude-opus-5-6", "effort": "high" },
             "solution_architect": { "model": "claude-fable-5-2", "effort": "high" },
-            "product_designer": { "model": "claude-opus-5-5", "effort": "medium" },
-            "test_engineer": { "model": "claude-opus-5-5", "effort": "medium" },
+            "product_designer": { "model": "claude-opus-5-6", "effort": "medium" },
+            "test_engineer": { "model": "claude-opus-5-6", "effort": "medium" },
             "quality_reviewer": { "model": "claude-fable-5-2", "effort": "high" }
           }
         },
         "claude-fast": {
-          "name": "Rápido y Eficiente (Sonnet 5.5 + Haiku 5.5)",
-          "description": "Optimiza velocidad y cuota con Sonnet 5.5 y exploración en Haiku 5.5.",
+          "name": "Rápido y Eficiente (Sonnet 5.6 + Haiku 5.5)",
+          "description": "Optimiza velocidad y cuota con Sonnet 5.6 y exploración en Haiku 5.5.",
           "roles": {
-            "orchestrator": { "model": "claude-sonnet-5-5", "effort": "medium" },
+            "orchestrator": { "model": "claude-sonnet-5-6", "effort": "medium" },
             "chuli_explorer": { "model": "claude-haiku-5-5", "effort": "low" },
-            "chuli_worker": { "model": "claude-sonnet-5-5", "effort": "medium" },
-            "solution_architect": { "model": "claude-opus-5-5", "effort": "medium" },
-            "product_designer": { "model": "claude-sonnet-5-5", "effort": "medium" },
-            "test_engineer": { "model": "claude-sonnet-5-5", "effort": "low" },
-            "quality_reviewer": { "model": "claude-opus-5-5", "effort": "high" }
+            "chuli_worker": { "model": "claude-sonnet-5-6", "effort": "medium" },
+            "solution_architect": { "model": "claude-opus-5-6", "effort": "medium" },
+            "product_designer": { "model": "claude-sonnet-5-6", "effort": "medium" },
+            "test_engineer": { "model": "claude-sonnet-5-6", "effort": "low" },
+            "quality_reviewer": { "model": "claude-opus-5-6", "effort": "high" }
           }
         }
       }
@@ -172,10 +174,12 @@
       "env_home": "AGY_HOME",
       "default_preset": "agy-balanced",
       "models": [
+        "gemini-pro-orchestrator-neon",
         "orchestrator-argon",
         "orchestrator-carbon",
         "gemini-4-carbon",
         "gemini-4-argon",
+        "gemini-4-hydrogen-xhigh",
         "gemini-4-hydrogen",
         "inherit"
       ],
@@ -187,10 +191,10 @@
       ],
       "presets": {
         "agy-balanced": {
-          "name": "Equilibrado (Orchestrator Argon + Pro + Flash)",
-          "description": "Orchestrator (Argon) coordina. Pro implementa, diseña y revisa. Flash prueba y Flash Lite explora.",
+          "name": "Equilibrado (Orchestrator Neon + Pro + Flash)",
+          "description": "Orchestrator (Neon) coordina. Pro implementa, diseña y revisa. Flash prueba y Flash Lite explora.",
           "roles": {
-            "orchestrator": { "model": "orchestrator-argon", "effort": "medium" },
+            "orchestrator": { "model": "gemini-pro-orchestrator-neon", "effort": "medium", "label": "Orchestrator (Neon)" },
             "chuli_explorer": { "model": "flash_lite", "effort": "low" },
             "chuli_worker": { "model": "pro", "effort": "high" },
             "solution_architect": { "model": "pro", "effort": "high" },
@@ -213,10 +217,10 @@
           }
         },
         "agy-hydrogen-fast": {
-          "name": "Alta Velocidad (Hydrogen High/Extra + Argon)",
+          "name": "Alta Velocidad (Hydrogen High/XHigh + Argon)",
           "description": "Ejecución rápida en Gemini 4 Hydrogen con soporte de Argon en decisiones.",
           "roles": {
-            "orchestrator": { "model": "gemini-4-hydrogen", "effort": "xhigh" },
+            "orchestrator": { "model": "gemini-4-hydrogen-xhigh", "effort": "xhigh", "label": "Gemini Hydrogen (XHigh)" },
             "chuli_explorer": { "model": "gemini-4-hydrogen", "effort": "low" },
             "chuli_worker": { "model": "gemini-4-hydrogen", "effort": "high" },
             "solution_architect": { "model": "gemini-4-argon", "effort": "high" },

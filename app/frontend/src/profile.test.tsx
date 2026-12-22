@@ -3,49 +3,12 @@ import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { App } from "./App";
 import { ProfileView } from "./Profile";
-import type { ProfileApi, ProfileClient, ProfilePlan, ProjectsApi } from "./api";
+import type { ProjectsApi } from "./api";
+import { plan, profileApi, team } from "./profileFixtures";
 
-const clients: ProfileClient[] = [
-  {
-    id: "codex",
-    name: "OpenAI Codex",
-    home: "C:/Users/x/.codex",
-    installed: "2.1.6",
-    defaultPreset: "codex-balanced",
-    presets: [
-      { id: "codex-balanced", name: "Equilibrado", description: "" },
-      { id: "codex-max", name: "Máximo", description: "" },
-    ],
-    error: "",
-  },
-  { id: "claude", name: "Claude Code", home: "C:/Users/x/.claude", installed: "", defaultPreset: "claude-balanced", presets: [{ id: "claude-balanced", name: "Equilibrado", description: "" }], error: "" },
-];
-
-const plan = (extra: Partial<ProfilePlan> = {}): ProfilePlan => ({
-  token: "t1",
-  client: "codex",
-  action: "update",
-  version: "2.1.7",
-  preset: "codex-balanced",
-  adopt: false,
-  preview: "PLAN: copiar 12 archivos",
-  gentleConflict: false,
-  message: "",
-  ...extra,
-});
-
-function profileApi(over: Partial<ProfileApi> = {}): ProfileApi {
-  return {
-    clients: vi.fn(async () => clients),
-    doctor: vi.fn(async () => ({ output: "Errores: 0", error: "" })),
-    prepare: vi.fn(async () => plan()),
-    apply: vi.fn(async () => "Operación completada"),
-    discard: vi.fn(async () => {}),
-    ...over,
-  };
-}
-
+/** Each tool lives in its tab: open it and return its panel. */
 async function card(name: string) {
+  await userEvent.click(await screen.findByRole("tab", { name }));
   return screen.findByRole("region", { name });
 }
 
@@ -81,13 +44,11 @@ describe("ProfileView (REQ-009)", () => {
     expect(api.apply).not.toHaveBeenCalled();
   });
 
-  it("prepara el plan con el preset elegido y no aplica sin confirmar", async () => {
+  it("prepara el plan y no aplica sin confirmar", async () => {
     const api = profileApi();
     render(<ProfileView api={api} />);
     const codex = await card("OpenAI Codex");
-    await userEvent.selectOptions(within(codex).getByLabelText("Preset"), "codex-max");
     await userEvent.click(within(codex).getByRole("button", { name: "Actualizar" }));
-    expect(api.prepare).toHaveBeenCalledWith({ client: "codex", action: "update", preset: "codex-max", adoptGentle: false });
 
     const review = await screen.findByRole("region", { name: "Plan para OpenAI Codex" });
     expect(within(review).getByText("PLAN: copiar 12 archivos")).toBeInTheDocument();
@@ -100,20 +61,15 @@ describe("ProfileView (REQ-009)", () => {
     await waitFor(() => expect(api.clients).toHaveBeenCalledTimes(2));
   });
 
-  it("sin elegir preset actúa como chuli sin --preset: conserva el actual", async () => {
+  it("actualizar conserva los modelos e instalar pide el equipo que se ve", async () => {
     const api = profileApi();
     render(<ProfileView api={api} />);
-    const codex = await card("OpenAI Codex");
-    const select = within(codex).getByLabelText("Preset") as HTMLSelectElement;
-    expect(select.value).toBe("");
-    expect(within(select).getByRole("option", { name: "Conservar el actual" })).toBeInTheDocument();
-    const claude = await card("Claude Code");
-    expect(within(within(claude).getByLabelText("Preset")).getByRole("option", { name: "Predeterminado del cliente" })).toBeInTheDocument();
-
-    await userEvent.click(within(codex).getByRole("button", { name: "Actualizar" }));
+    await userEvent.click(within(await card("OpenAI Codex")).getByRole("button", { name: "Actualizar" }));
     expect(api.prepare).toHaveBeenCalledWith({ client: "codex", action: "update", preset: "", adoptGentle: false });
+    const claude = await card("Claude Code");
+    expect((within(claude).getByLabelText("Equipo") as HTMLSelectElement).selectedOptions[0]).toHaveTextContent("Equilibrado");
     await userEvent.click(within(claude).getByRole("button", { name: "Instalar" }));
-    expect(api.prepare).toHaveBeenLastCalledWith({ client: "claude", action: "install", preset: "", adoptGentle: false });
+    expect(api.prepare).toHaveBeenLastCalledWith({ client: "claude", action: "install", preset: "claude-balanced", roles: team("opus", "sonnet"), adoptGentle: false });
   });
 
   it("un doble clic en confirmar aplica una sola vez y un fallo se anuncia", async () => {
@@ -196,6 +152,9 @@ describe("ProfileView (REQ-009)", () => {
     expect(await screen.findByText("Aplicando…")).toBeInTheDocument();
     for (const b of within(await card("Claude Code")).getAllByRole("button")) expect(b).toBeDisabled();
     finish("listo");
+    // The result belongs to the other tool: it is announced here and one click away.
+    expect(await screen.findByText(/OpenAI Codex: los cambios quedaron aplicados/)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Ver resultado" }));
     expect(await screen.findByText("listo")).toBeInTheDocument();
   });
 });
@@ -239,6 +198,7 @@ describe("App · sección Perfil", () => {
     expect(screen.getByText("Aplicando…")).toBeInTheDocument();
     for (const b of within(await card("Claude Code")).getAllByRole("button")) expect(b).toBeDisabled();
     finish("listo tras volver");
+    await userEvent.click(await screen.findByRole("button", { name: "Ver resultado" }));
     expect(await screen.findByText("listo tras volver")).toBeInTheDocument();
     expect(api.apply).toHaveBeenCalledTimes(1);
   });

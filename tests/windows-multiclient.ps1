@@ -52,7 +52,7 @@ try {
     Assert-That (Test-Path (Join-Path $agyHome 'plugins/chuli/rules/AGENTS.md')) 'Missing AGY plugin rules.'
     Assert-That (Test-Path (Join-Path $agyHome 'plugins/chuli/agents/solution_architect.md')) 'Missing AGY subagent.'
     $installedAgySettings = [IO.File]::ReadAllText((Join-Path $agyHome 'settings.json')) | ConvertFrom-Json
-    Assert-That ($installedAgySettings.model -eq 'Orchestrator (Argon)') 'AGY model not set to Orchestrator (Argon).'
+    Assert-That ($installedAgySettings.model -eq 'Orchestrator (Neon)') 'AGY model not set to Orchestrator (Neon).'
     Assert-That ($installedAgySettings.colorScheme -eq 'dark') 'AGY unrelated setting lost.'
     Assert-That ($installedAgySettings.toolPermission -eq 'ask' -and -not ($installedAgySettings.PSObject.Properties.Name -contains 'permissions')) 'Install changed AGY permissions.'
     Assert-That (-not (Test-Path (Join-Path $agyHome 'hooks.json'))) 'Install added AGY hooks.'
@@ -76,7 +76,7 @@ try {
     Assert-That (($agyLog | Out-String).Contains('AVISO: ' + $sharedGemini)) 'AGY did not report the shared Engram rules.'
     Assert-That ([IO.File]::ReadAllText($sharedGemini) -eq $claudeMd) 'AGY edited the shared GEMINI.md.'
     $updatedAgyCli = [IO.File]::ReadAllText($agyCliSettings) | ConvertFrom-Json
-    Assert-That ($updatedAgyCli.model -eq 'Orchestrator (Argon)') 'AGY CLI settings.json model not updated.'
+    Assert-That ($updatedAgyCli.model -eq 'Orchestrator (Neon)') 'AGY CLI settings.json model not updated.'
     Assert-That ($updatedAgyCli.colorScheme -eq 'tokyo night') 'AGY CLI colorScheme lost.'
     $archAgent = [IO.File]::ReadAllText((Join-Path $agyConfigHome 'plugins/chuli/agents/solution_architect.md'))
     Assert-That ($archAgent.Contains('model: pro')) 'AGY agent tier must be valid (pro).'

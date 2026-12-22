@@ -12,6 +12,7 @@ import (
 	"github.com/wailsapp/wails/v3/pkg/application"
 
 	chuliapp "github.com/AlejoPalavecino/codex-engineering-harness/v3/internal/app"
+	"github.com/AlejoPalavecino/codex-engineering-harness/v3/internal/manager"
 )
 
 // ProjectsService exposes the project registry to the frontend.
@@ -315,6 +316,16 @@ type ProfileService struct {
 	profiles *chuliapp.Profiles
 }
 
+// ProfileProgressEvent is emitted at each stage of a running Apply.
+const ProfileProgressEvent = "profile:progress"
+
+// NewProfileService wires the progress of Apply to the frontend.
+func NewProfileService() *ProfileService {
+	profiles := chuliapp.NewProfiles()
+	profiles.OnProgress = func(p chuliapp.ProfileProgress) { defaultEmitEvent(ProfileProgressEvent, p) }
+	return &ProfileService{profiles: profiles}
+}
+
 // Clients lists every client with its profile folder and installed version.
 func (s *ProfileService) Clients() []chuliapp.ProfileClient { return s.profiles.Clients() }
 
@@ -333,6 +344,34 @@ func (s *ProfileService) Prepare(ctx context.Context, req chuliapp.ProfileReques
 // confirms that plan.
 func (s *ProfileService) Apply(ctx context.Context, token string) (string, error) {
 	return s.profiles.Apply(ctx, token)
+}
+
+// Roles lists the roles a team assigns a model to.
+func (s *ProfileService) Roles() []manager.RoleSpec { return s.profiles.Roles() }
+
+// Models lists the models a client accepts and where the list came from.
+func (s *ProfileService) Models(ctx context.Context, client string) (chuliapp.ModelCatalog, error) {
+	return s.profiles.Models(ctx, client)
+}
+
+// Preflight checks the installer's requirements.
+func (s *ProfileService) Preflight(ctx context.Context) chuliapp.ProfilePreflight {
+	return s.profiles.Preflight(ctx)
+}
+
+// Saved lists the person's named teams for a client.
+func (s *ProfileService) Saved(client string) ([]chuliapp.SavedTeam, error) {
+	return s.profiles.Saved(client)
+}
+
+// SaveTeam stores a named team in the user's Chuli configuration.
+func (s *ProfileService) SaveTeam(client, name string, roles map[string]manager.RoleModel, replace bool) error {
+	return s.profiles.SaveTeam(client, name, roles, replace)
+}
+
+// DeleteTeam removes a named team the person confirmed.
+func (s *ProfileService) DeleteTeam(client, name string) error {
+	return s.profiles.DeleteTeam(client, name)
 }
 
 // Discard drops a plan the person cancelled.

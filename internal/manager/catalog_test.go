@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"testing"
 )
 
@@ -40,6 +41,27 @@ func TestParseCatalogRejectsInvalidPayload(t *testing.T) {
 	} {
 		if _, _, err := parseCatalog([]byte(raw)); err == nil {
 			t.Fatalf("expected error for invalid catalog payload: %s", raw)
+		}
+	}
+}
+
+// Exact-version presets move to the current models; the previous IDs stay
+// listed for profiles that already use them.
+func TestClaudeCatalogOffersCurrentAndPreviousModels(t *testing.T) {
+	c, _ := FindClient("claude")
+	for _, id := range []string{"claude-opus-5-6", "claude-sonnet-5-6", "claude-opus-5-5", "claude-sonnet-5-5"} {
+		if !slices.Contains(c.Models, id) {
+			t.Errorf("falta %s en %v", id, c.Models)
+		}
+	}
+	for _, p := range c.Presets {
+		for role, rm := range p.Roles {
+			if rm.Model == "claude-opus-5-5" || rm.Model == "claude-sonnet-5-5" {
+				t.Errorf("%s/%s quedó en %s", p.ID, role, rm.Model)
+			}
+			if rm.Model != "" && !slices.Contains(c.Models, rm.Model) {
+				t.Errorf("%s/%s usa %s, fuera del catálogo", p.ID, role, rm.Model)
+			}
 		}
 	}
 }
