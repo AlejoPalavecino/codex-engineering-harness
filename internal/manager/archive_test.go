@@ -255,6 +255,37 @@ func TestOfficialProfileLifecycle(t *testing.T) {
 	if err := os.WriteFile(path, original, 0600); err != nil {
 		t.Fatal(err)
 	}
+	// The memory rules alone are not a conflict: replacing them on the installed
+	// version needs the explicit option, and only while the block is present.
+	memory := PrepareOptions{Action: "latest", AdoptGentleMemory: true}
+	if _, err := m.PrepareWithOptions(t.Context(), memory); err == nil {
+		t.Fatal("reapplied the same release without foreign memory rules")
+	}
+	coexisting := append([]byte("<!-- gentle-ai:engram-protocol -->\nSave everything.\n<!-- /gentle-ai:engram-protocol -->\n"), original...)
+	if err := os.WriteFile(path, coexisting, 0600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := m.Prepare(t.Context(), "latest", false); err == nil {
+		t.Fatal("reapplied the same release without the memory option")
+	}
+	replacement, err := m.PrepareWithOptions(t.Context(), memory)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer replacement.Cleanup()
+	if log, e := m.Apply(t.Context(), replacement); e != nil {
+		t.Fatalf("memory apply: %v\n%s", e, log)
+	}
+	if b, e := os.ReadFile(path); e != nil || !bytes.Equal(b, original) {
+		t.Fatal("expected only the memory block to be replaced")
+	}
+	do("rollback", "1.0.0")
+	if b, e := os.ReadFile(path); e != nil || !bytes.Equal(b, coexisting) {
+		t.Fatal("rollback did not restore the memory block")
+	}
+	if err := os.WriteFile(path, original, 0600); err != nil {
+		t.Fatal(err)
+	}
 	latest = "v1.0.1"
 	do("latest", "1.0.1")
 	latest = ""
