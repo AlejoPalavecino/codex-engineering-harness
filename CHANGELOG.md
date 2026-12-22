@@ -2,6 +2,12 @@
 
 ## [Sin publicar]
 
+## [3.0.0] — 2026-12-22
+
+- **Chuli App** se publica por primera vez para Windows x64, Linux x64 y macOS ARM64: documentos, tableros, GitHub, trazabilidad, arquitectura, entornos, sesiones de agente con plan en vivo y administración del perfil. Reúne los hitos internos 3.0 a 3.4. Cada archivo incluye las licencias de sus componentes.
+- El módulo de Go pasa a `/v3`. Con la ruta `/v2`, `go install …@latest` se queda en 2.1.7.
+- README reescrito: qué es Chuli, sus tres piezas y cómo empezar.
+- El candidato de release incluye y verifica los tres paquetes de la app, que siguen fuera del perfil.
 - El orquestador delega según la complejidad y un motivo concreto por especialista, con formato de encargo y devolución, límite de paralelo y de rondas de corrección. MRP pasa a v1.1 y se agrega un método de verificación independiente adaptado de Gentle AI.
 - La tabla de modelos por rol se arma leyendo `config/AGENTS.md`. Si falta un especialista, el render falla en lugar de instalar el perfil sin esa información.
 - Nueva guía de memoria para los tres clientes: cuándo consultar Engram, qué merece guardarse y cuándo resumir. El orquestador es el único que lee y escribe recuerdos.

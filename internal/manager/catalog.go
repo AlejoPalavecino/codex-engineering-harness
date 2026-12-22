@@ -10,7 +10,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/AlejoPalavecino/codex-engineering-harness/v2/config"
+	"github.com/AlejoPalavecino/codex-engineering-harness/v3/config"
 )
 
 type RoleModel struct {

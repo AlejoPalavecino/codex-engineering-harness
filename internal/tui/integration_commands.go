@@ -6,7 +6,7 @@ import (
 	"time"
 
 	tea "charm.land/bubbletea/v2"
-	"github.com/AlejoPalavecino/codex-engineering-harness/v2/internal/integrations"
+	"github.com/AlejoPalavecino/codex-engineering-harness/v3/internal/integrations"
 )
 
 const (

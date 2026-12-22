@@ -15,7 +15,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/AlejoPalavecino/codex-engineering-harness/v2/internal/manager"
+	"github.com/AlejoPalavecino/codex-engineering-harness/v3/internal/manager"
 )
 
 // repoRoot is the trusted checkout the equivalence tests install from.

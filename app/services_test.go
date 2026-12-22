@@ -16,7 +16,7 @@ import (
 	"testing"
 	"time"
 
-	chuliapp "github.com/AlejoPalavecino/codex-engineering-harness/v2/internal/app"
+	chuliapp "github.com/AlejoPalavecino/codex-engineering-harness/v3/internal/app"
 )
 
 // REQ-010, v3.2 REQ-007 & v3.4 REQ-004: the 8 read-only services expose no

@@ -12,7 +12,7 @@ import (
 	"github.com/wailsapp/wails/v3/pkg/application"
 	"github.com/wailsapp/wails/v3/pkg/events"
 
-	chuliapp "github.com/AlejoPalavecino/codex-engineering-harness/v2/internal/app"
+	chuliapp "github.com/AlejoPalavecino/codex-engineering-harness/v3/internal/app"
 )
 
 //go:embed all:frontend/dist
