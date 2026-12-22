@@ -6,6 +6,7 @@
 - La tabla de modelos por rol se arma leyendo `config/AGENTS.md`. Si falta un especialista, el render falla en lugar de instalar el perfil sin esa información.
 - Nueva guía de memoria para los tres clientes: cuándo consultar Engram, qué merece guardarse y cuándo resumir. El orquestador es el único que lee y escribe recuerdos.
 - La vista previa avisa si las reglas de Engram de Gentle AI conviven con las de Chuli. `--adopt-gentle-memory` (CLI) o `-AdoptGentleMemory` (`install.ps1`) retira sólo ese bloque, con respaldo y rollback. `~/.gemini/GEMINI.md` se informa y no se edita.
+- Nueva guía opcional de controles por proyecto: permisos, hooks y sandbox de cada cliente, con límites en Windows y forma de comprobarlos. La instalación no cambia permisos ni hooks.
 
 ## [2.1.7] — 2026-11-26
 

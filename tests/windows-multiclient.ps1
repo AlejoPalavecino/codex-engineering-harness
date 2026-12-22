@@ -31,6 +31,8 @@ try {
     $installedClaudeSettings = [IO.File]::ReadAllText((Join-Path $claudeHome 'settings.json')) | ConvertFrom-Json
     Assert-That ($installedClaudeSettings.model -eq 'claude-fable-5-2') 'Claude orchestrator model override not applied.'
     Assert-That ($installedClaudeSettings.outputStyle -eq 'concise') 'Claude unrelated setting lost.'
+    Assert-That (($installedClaudeSettings.permissions | ConvertTo-Json -Compress) -eq '{"allow":["Bash(git status)"]}') 'Install changed Claude permissions.'
+    Assert-That (-not ($installedClaudeSettings.PSObject.Properties.Name -contains 'hooks')) 'Install added Claude hooks.'
     $claudeVerify = (& $verify -CodexHome $claudeHome -Client 'claude' | Out-String)
     Assert-That ($LASTEXITCODE -eq 0) 'Claude verify failed with an active outputStyle.'
     Assert-That ($claudeVerify.Contains('WARNING: outputStyle "concise"')) 'Claude verify did not warn about the active outputStyle.'
@@ -52,6 +54,8 @@ try {
     $installedAgySettings = [IO.File]::ReadAllText((Join-Path $agyHome 'settings.json')) | ConvertFrom-Json
     Assert-That ($installedAgySettings.model -eq 'Orchestrator (Argon)') 'AGY model not set to Orchestrator (Argon).'
     Assert-That ($installedAgySettings.colorScheme -eq 'dark') 'AGY unrelated setting lost.'
+    Assert-That ($installedAgySettings.toolPermission -eq 'ask' -and -not ($installedAgySettings.PSObject.Properties.Name -contains 'permissions')) 'Install changed AGY permissions.'
+    Assert-That (-not (Test-Path (Join-Path $agyHome 'hooks.json'))) 'Install added AGY hooks.'
     & $verify -CodexHome $agyHome -Client 'agy' | Out-Null
     & $rollback -CodexHome $agyHome -Client 'agy' -Apply | Out-Null
     Assert-That (-not (Test-Path (Join-Path $agyHome 'plugins/chuli/plugin.json'))) 'AGY rollback did not remove plugin.json.'

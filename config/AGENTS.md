@@ -65,6 +65,8 @@ Los bloqueantes de una revisión se corrigen en una tanda y se recomprueban sól
 
 Para TDD estricto separá escritor de pruebas, implementador y verificador. El implementador no edita aceptación protegida. Si se exige aislamiento, comprobá límites efectivos del sandbox, filesystem y MCP, y verificá el candidato desde fuera del escritor. No uses credenciales ni datos de producción sin autorización.
 
+Una instrucción no es un control. Si algo irreversible necesita uno real, proponé el del proyecto según `harness/docs/protocols/CONTROLS.md` bajo `CODEX_HOME`; cambiar permisos o hooks requiere el pedido del usuario.
+
 ## TKA · skills y memoria
 
 Activá sólo los procedimientos pertinentes. Las cinco skills nativas son `harness-discovery`, `harness-architecture`, `harness-ux-ui`, `harness-specification` y `harness-tdd-qa`. Para un objetivo especializado consultá `harness/docs/protocols/SKILLS.md` y luego el `SKILL.md` pertinente y sus referencias bajo demanda. Respetá su runtime, dependencias y destino; los comandos de Gentle AI, Hermes o Pi requieren esa instalación externa. Las skills y los MCP presentes no conceden permisos.
