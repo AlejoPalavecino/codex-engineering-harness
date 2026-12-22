@@ -303,10 +303,7 @@ func cmpOr(a, b string) string {
 func defaultBranch(ctx context.Context, root string) (string, error) {
 	ctx, cancel := context.WithTimeout(ctx, 20*time.Second)
 	defer cancel()
-	cmd := gitCommand(ctx, root, "ls-remote", "--symref", "origin", "HEAD")
-	cmd.Env = append(os.Environ(), remoteEnv...)
-	hideConsole(cmd)
-	out, err := cmd.Output()
+	out, err := lsRemoteOrigin(ctx, root, []string{"--symref"}, "HEAD")
 	if err != nil {
 		return "", err
 	}

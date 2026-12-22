@@ -244,8 +244,9 @@ func CreateWorktree(ctx context.Context, spec WorktreeSpec) (WorktreeInfo, error
 	}
 	defer os.RemoveAll(emptyHooks)
 
-	cmd := gitCommand(gctx, spec.RepoPath, "-c", "core.hooksPath="+emptyHooks, "worktree", "add", "-b", branch, cleanTarget, baseRef)
-	hideConsole(cmd)
+	// A worktree of a partial clone may need to fetch the blobs it checks
+	// out, so this one command keeps transports (without prompts).
+	cmd := gitRemoteCommand(gctx, spec.RepoPath, "-c", "core.hooksPath="+emptyHooks, "worktree", "add", "-b", branch, cleanTarget, baseRef)
 	if out, err := cmd.CombinedOutput(); err != nil {
 		return WorktreeInfo{}, fmt.Errorf("no se pudo crear el worktree: %w (%s)", err, strings.TrimSpace(string(out)))
 	}
@@ -281,12 +282,15 @@ func InspectWorktree(ctx context.Context, worktreesRoot, worktreePath, baseRef s
 		Branch: strings.TrimSpace(headOut),
 	}
 
-	porcelain, err := gitOutput(gctx, clean, "", "status", "--porcelain")
+	porcelain, err := gitBytes(gctx, clean, "status", "--porcelain")
 	if err != nil {
 		st.Cause = "no se pudo consultar el estado de cambios del worktree"
+		if errors.Is(err, ErrMissingGitObject) {
+			st.Cause += ": " + ErrMissingGitObject.Error()
+		}
 		return st
 	}
-	for _, line := range strings.Split(strings.TrimRight(porcelain, "\r\n"), "\n") {
+	for _, line := range strings.Split(strings.TrimRight(string(porcelain), "\r\n"), "\n") {
 		if strings.TrimSpace(line) != "" {
 			st.ChangedFiles++
 		}

@@ -65,9 +65,9 @@ type Doc struct {
 func ListDocs(ctx context.Context, root string) ([]DocEntry, error) {
 	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
 	defer cancel()
-	out, err := gitCommand(ctx, root, "ls-files", "-z", "--cached", "--others", "--exclude-standard", "--", "*.md", "*.MD", "*.markdown").Output()
+	out, err := gitListFiles(ctx, root, "*.md", "*.MD", "*.markdown")
 	if err != nil {
-		return nil, fmt.Errorf("no se pudo listar los documentos con git: %w", err)
+		return nil, fmt.Errorf("no se pudo listar los documentos con git: %w", explainGitError(err))
 	}
 	seen := map[string]bool{}
 	var docs []DocEntry

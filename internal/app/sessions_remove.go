@@ -217,7 +217,6 @@ func isSessionBranchMerged(ctx context.Context, repoPath, branch string) (bool, 
 		return true, nil
 	}
 	cmd := gitCommand(gctx, repoPath, "merge-base", "--is-ancestor", "refs/heads/"+branch, "HEAD")
-	hideConsole(cmd)
 	err := cmd.Run()
 	return err == nil, nil
 }
@@ -244,8 +243,11 @@ func removeGitWorktree(ctx context.Context, repoPath, worktreesRoot, cleanWT str
 		args = append(args, "--force")
 	}
 	args = append(args, "--", verified)
-	cmd := gitCommand(gctx, repoPath, args...)
-	hideConsole(cmd)
+	// worktree remove runs status inside the worktree.
+	cmd, err := gitContentCommand(gctx, repoPath, args...)
+	if err != nil {
+		return fmt.Errorf("no se pudo eliminar el worktree: %w", err)
+	}
 	if out, err := cmd.CombinedOutput(); err != nil {
 		return fmt.Errorf("no se pudo eliminar el worktree: %w (%s)", err, strings.TrimSpace(string(out)))
 	}
@@ -266,7 +268,6 @@ func pruneGitWorktrees(ctx context.Context, repoPath string) error {
 	defer os.RemoveAll(emptyHooks)
 
 	cmd := gitCommand(gctx, repoPath, "-c", "core.hooksPath="+emptyHooks, "worktree", "prune")
-	hideConsole(cmd)
 	if out, err := cmd.CombinedOutput(); err != nil {
 		return fmt.Errorf("no se pudo sanear worktrees ausentes: %w (%s)", err, strings.TrimSpace(string(out)))
 	}
@@ -295,7 +296,6 @@ func deleteSessionBranch(ctx context.Context, repoPath, branch string, force boo
 		flag = "-D"
 	}
 	cmd := gitCommand(gctx, repoPath, "-c", "core.hooksPath="+emptyHooks, "branch", flag, "--", branch)
-	hideConsole(cmd)
 	if out, err := cmd.CombinedOutput(); err != nil {
 		return fmt.Errorf("no se pudo eliminar la rama %q: %w (%s)", branch, err, strings.TrimSpace(string(out)))
 	}
