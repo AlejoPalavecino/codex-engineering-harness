@@ -22,6 +22,7 @@ MAX_PROFILE_ENTRY_BYTES = 4 << 20
 MAX_PROFILE_ENTRIES = 2048
 # Chuli App is distributed apart from the profile (REQ-011 of chuli-app-v3.0).
 CHULI_APP_PATHS = ("app/", "internal/app/")
+APP_NOTICES = ("LICENSE", "THIRD_PARTY_LICENSES.txt")
 
 
 def verify_profile_budget(
@@ -74,14 +75,14 @@ def verify_metadata(version):
         raise ValueError(f"Missing delivery notes: {notes.name}")
 
 
-def verify_zip(path, version=None):
+def verify_zip(path, version=None, members=("chuli.exe",)):
     with zipfile.ZipFile(path) as archive:
         damaged = archive.testzip()
         if damaged:
             raise ValueError(f"Invalid ZIP member: {damaged}")
         if version is None:
-            if archive.namelist() != ["chuli.exe"] or not archive.getinfo("chuli.exe").file_size:
-                raise ValueError("Expected a single non-empty chuli.exe")
+            if archive.namelist() != list(members) or not all(info.file_size for info in archive.infolist()):
+                raise ValueError(f"Expected exactly these non-empty files: {', '.join(members)}")
         else:
             infos = archive.infolist()
             app_files = [info.filename for info in infos if info.filename.startswith(CHULI_APP_PATHS)]
@@ -94,13 +95,13 @@ def verify_zip(path, version=None):
                 raise ValueError("Incorrect profile VERSION")
 
 
-def verify_tar(path):
+def verify_tar(path, expected=("chuli",)):
     with tarfile.open(path, "r:gz") as archive:
         members = archive.getmembers()
-        if len(members) != 1 or members[0].name != "chuli" or not members[0].isfile() or not members[0].size:
-            raise ValueError("Expected a single non-empty chuli executable")
+        if [member.name for member in members] != list(expected) or not all(m.isfile() and m.size for m in members):
+            raise ValueError(f"Expected exactly these non-empty files: {', '.join(expected)}")
         if not members[0].mode & 0o100:
-            raise ValueError("chuli is missing owner execute permission")
+            raise ValueError(f"{expected[0]} is missing owner execute permission")
         while archive.fileobj.read(1024 * 1024):
             pass  # Read through the gzip trailer to verify its checksum.
 
@@ -125,7 +126,8 @@ def candidate_manifest(version, directory, check):
     files = (
         f"chuli-profile-v{version}.zip", f"chuli_v{version}_windows_amd64.zip",
         f"chuli_v{version}_linux_amd64.tar.gz", f"chuli_v{version}_darwin_arm64.tar.gz",
-        "install-chuli-windows.ps1",
+        "install-chuli-windows.ps1", f"chuli-app_v{version}_windows_amd64.zip",
+        f"chuli-app_v{version}_linux_amd64.tar.gz", f"chuli-app_v{version}_darwin_arm64.tar.gz",
     )
     expected = {*files, CHECKSUMS} if check else set(files)
     actual = {path.name for path in directory.iterdir()}
@@ -139,9 +141,12 @@ def candidate_manifest(version, directory, check):
         if path.is_symlink() or not path.is_file() or not path.stat().st_size:
             raise ValueError(f"Invalid release asset: {name}")
 
-    profile, windows, linux, macos, installer = (directory / name for name in files)
+    profile, windows, linux, macos, installer, app_windows, app_linux, app_macos = (directory / name for name in files)
     for path, validate in ((profile, lambda path: verify_zip(path, version)),
-                           (windows, verify_zip), (linux, verify_tar), (macos, verify_tar)):
+                           (windows, verify_zip), (linux, verify_tar), (macos, verify_tar),
+                           (app_windows, lambda path: verify_zip(path, members=("chuli-app.exe", *APP_NOTICES))),
+                           (app_linux, lambda path: verify_tar(path, ("chuli-app", *APP_NOTICES))),
+                           (app_macos, lambda path: verify_tar(path, ("chuli-app", *APP_NOTICES)))):
         try:
             validate(path)
         except (OSError, ValueError, EOFError, zipfile.BadZipFile, tarfile.TarError) as exc:

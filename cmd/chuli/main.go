@@ -11,13 +11,13 @@ import (
 	"strings"
 	"time"
 
-	"github.com/AlejoPalavecino/codex-engineering-harness/v2/internal/eval"
-	"github.com/AlejoPalavecino/codex-engineering-harness/v2/internal/integrations"
-	"github.com/AlejoPalavecino/codex-engineering-harness/v2/internal/manager"
-	"github.com/AlejoPalavecino/codex-engineering-harness/v2/internal/tui"
+	"github.com/AlejoPalavecino/codex-engineering-harness/v3/internal/eval"
+	"github.com/AlejoPalavecino/codex-engineering-harness/v3/internal/integrations"
+	"github.com/AlejoPalavecino/codex-engineering-harness/v3/internal/manager"
+	"github.com/AlejoPalavecino/codex-engineering-harness/v3/internal/tui"
 )
 
-var version = "2.1.7-dev"
+var version = "3.0.0-dev"
 
 func currentVersion() string {
 	info, ok := debug.ReadBuildInfo()

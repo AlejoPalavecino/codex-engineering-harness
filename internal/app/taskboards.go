@@ -12,7 +12,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/AlejoPalavecino/codex-engineering-harness/v2/internal/manager"
+	"github.com/AlejoPalavecino/codex-engineering-harness/v3/internal/manager"
 )
 
 // boardsDir holds a project's TTP boards (odd/tasks/*.md).

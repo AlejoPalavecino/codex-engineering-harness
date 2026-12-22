@@ -11,7 +11,7 @@ import (
 
 	"github.com/wailsapp/wails/v3/pkg/application"
 
-	chuliapp "github.com/AlejoPalavecino/codex-engineering-harness/v2/internal/app"
+	chuliapp "github.com/AlejoPalavecino/codex-engineering-harness/v3/internal/app"
 )
 
 // ProjectsService exposes the project registry to the frontend.

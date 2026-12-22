@@ -7,7 +7,7 @@ import (
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
-	"github.com/AlejoPalavecino/codex-engineering-harness/v2/internal/manager"
+	"github.com/AlejoPalavecino/codex-engineering-harness/v3/internal/manager"
 )
 
 type modelsLoadedMsg struct {
