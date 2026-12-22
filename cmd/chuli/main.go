@@ -44,7 +44,7 @@ func main() {
 	client := flag.String("client", "codex", "Cliente objetivo: codex, claude o agy")
 	showVersion := flag.Bool("version", false, "Mostrar versión del gestor")
 	flag.Usage = func() {
-		fmt.Fprintln(flag.CommandLine.Output(), "Uso: chuli [--client codex|claude|agy] [--source RUTA] [tui|install|update|models|status|doctor|rollback|version|eval|integrations]\ninstall, update y rollback muestran un plan. Agregá --apply al subcomando para aplicarlo. install y update admiten --preset, --role ROL=MODELO[:ESFUERZO] y --adopt-gentle-routing.")
+		fmt.Fprintln(flag.CommandLine.Output(), "Uso: chuli [--client codex|claude|agy] [--source RUTA] [tui|install|update|models|status|doctor|rollback|version|eval|integrations]\ninstall, update y rollback muestran un plan. Agregá --apply al subcomando para aplicarlo. install y update admiten --preset, --role ROL=MODELO[:ESFUERZO], --adopt-gentle-routing y --adopt-gentle-memory.")
 		flag.PrintDefaults()
 	}
 	flag.Parse()
@@ -128,10 +128,11 @@ func modelsCLI(m manager.Manager, args []string, out io.Writer) error {
 	flags.Var(&roleSpecs, "role", "Asignar modelo a un rol: ROL=MODELO[:ESFUERZO]")
 	apply := flags.Bool("apply", false, "Aplicar el plan")
 	adopt := flags.Bool("adopt-gentle-routing", false, "Respaldar el enrutamiento reconocido de Gentle y usar Chuli")
+	adoptMemory := flags.Bool("adopt-gentle-memory", false, "Respaldar las reglas de Engram de Gentle AI y usar las de Chuli; no cambia tus recuerdos")
 	if err := flags.Parse(args); err != nil {
 		return err
 	}
-	if *preset != "" || len(roleSpecs) > 0 || *apply || *adopt {
+	if *preset != "" || len(roleSpecs) > 0 || *apply || *adopt || *adoptMemory {
 		return manage(m, append([]string{"install"}, args...), out)
 	}
 	target := m.Target
@@ -164,6 +165,7 @@ func manage(m manager.Manager, args []string, out io.Writer) error {
 	subClient := flags.String("client", "", "Cliente objetivo: codex, claude o agy")
 	apply := flags.Bool("apply", false, "Aplicar el plan")
 	adopt := flags.Bool("adopt-gentle-routing", false, "Respaldar el enrutamiento reconocido de Gentle y usar Chuli")
+	adoptMemory := flags.Bool("adopt-gentle-memory", false, "Respaldar las reglas de Engram de Gentle AI y usar las de Chuli; no cambia tus recuerdos")
 	preset := flags.String("preset", "", "Preset de modelos para el cliente")
 	var roleSpecs roleFlag
 	flags.Var(&roleSpecs, "role", "Asignar modelo a un rol: ROL=MODELO[:ESFUERZO]")
@@ -186,6 +188,9 @@ func manage(m manager.Manager, args []string, out io.Writer) error {
 	}
 	if *adopt && args[0] == "rollback" {
 		return errors.New("rollback no admite --adopt-gentle-routing")
+	}
+	if *adoptMemory && args[0] == "rollback" {
+		return errors.New("rollback no admite --adopt-gentle-memory")
 	}
 	if (*preset != "" || len(roleSpecs) > 0) && args[0] == "rollback" {
 		return errors.New("rollback no admite --preset ni --role")
@@ -212,7 +217,7 @@ func manage(m manager.Manager, args []string, out io.Writer) error {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
 	defer cancel()
-	p, err := m.Prepare(ctx, action, *adopt)
+	p, err := m.PrepareWithOptions(ctx, manager.PrepareOptions{Action: action, AdoptGentleRouting: *adopt, AdoptGentleMemory: *adoptMemory})
 	if errors.Is(err, manager.ErrGentleConflict) {
 		return fmt.Errorf("%w\nRevisá el plan de adopción con %s --adopt-gentle-routing.", err, args[0])
 	}

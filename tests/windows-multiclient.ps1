@@ -66,7 +66,11 @@ try {
     $agyCliOriginal = '{"colorScheme":"tokyo night","trustedWorkspaces":["C:\\work"]}'
     $agyCliSettings = Join-Path $agyCliDir 'settings.json'
     [IO.File]::WriteAllText($agyCliSettings, $agyCliOriginal)
-    & $install -CodexHome $agyConfigHome -Client 'agy' -Preset 'agy-balanced' -Apply | Out-Null
+    $sharedGemini = Join-Path $geminiRoot 'GEMINI.md'
+    [IO.File]::WriteAllText($sharedGemini, $claudeMd)
+    & $install -CodexHome $agyConfigHome -Client 'agy' -Preset 'agy-balanced' -AdoptGentleMemory -Apply | Tee-Object -Variable agyLog | Out-Null
+    Assert-That (($agyLog | Out-String).Contains('AVISO: ' + $sharedGemini)) 'AGY did not report the shared Engram rules.'
+    Assert-That ([IO.File]::ReadAllText($sharedGemini) -eq $claudeMd) 'AGY edited the shared GEMINI.md.'
     $updatedAgyCli = [IO.File]::ReadAllText($agyCliSettings) | ConvertFrom-Json
     Assert-That ($updatedAgyCli.model -eq 'Orchestrator (Argon)') 'AGY CLI settings.json model not updated.'
     Assert-That ($updatedAgyCli.colorScheme -eq 'tokyo night') 'AGY CLI colorScheme lost.'

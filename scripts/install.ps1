@@ -15,6 +15,7 @@ param(
     [switch]$SkipTaskProgress,
     [switch]$ReplaceCustomized,
     [switch]$AdoptGentleRouting,
+    [switch]$AdoptGentleMemory,
     [string]$CodexHome,
     [ValidateSet('codex','claude','agy')][string]$Client = 'codex',
     [string]$Preset = '',
@@ -135,6 +136,7 @@ try {
     if ($roleModelsFile) { $instructionArgs += @('--role-models-file', $roleModelsFile) }
     if ($ReplaceCustomized) { $instructionArgs += '--replace' }
     if ($AdoptGentleRouting) { $instructionArgs += '--adopt-gentle-routing' }
+    if ($AdoptGentleMemory) { $instructionArgs += '--adopt-gentle-memory' }
     $instructions = (Invoke-ProfilePython $python $instructionArgs) | ConvertFrom-Json
     $stagedMap = @{}
     $stagedAgentsDir = Join-Path $staging 'staged-agents'
@@ -180,6 +182,9 @@ try {
             $knownManagedHash = $null
             if ($managedFiles.ContainsKey([string]$item.path)) {
                 $knownManagedHash = [string]$managedFiles[[string]$item.path]
+            }
+            if ($item.path -eq $instrRel -and $instructions.preserved -and @($instructions.adopted_gentle).Count -gt 0) {
+                $preserved.Add(($instrRel + ' (customized Chuli block; its rules are not updated)'))
             }
             $customModelUpdate = $modelSelectionRequested -and $stagedMap.ContainsKey([string]$item.path)
             if ($item.path -eq $instrRel -and $instructions.preserved -and @($instructions.adopted_gentle).Count -eq 0) {
@@ -280,6 +285,13 @@ try {
     Write-Output ('Orchestrator: Chuli, ' + (Join-Path $homePath $instrRel))
     if (@($instructions.adopted_gentle).Count -gt 0) {
         Write-Output ('Gentle AI -> Chuli: ' + ($instructions.adopted_gentle -join ', ') + ' in ' + $instrRel + '. Original included in backup on apply.')
+    }
+    foreach ($memoryPath in @($instructions.foreign_memory)) {
+        if ((Split-Path -Leaf $memoryPath) -ne 'GEMINI.md') {
+            Write-Output ('CHULI_GENTLE_MEMORY: ' + $memoryPath + ' conserva las reglas de Engram de Gentle AI junto a las de Chuli. Para usar solo las de Chuli, revisa el plan con --adopt-gentle-memory (-AdoptGentleMemory en este script). Tus recuerdos no cambian.')
+        } else {
+            Write-Output ('AVISO: ' + $memoryPath + ' tambien contiene reglas de Engram de Gentle AI. Chuli no lo modifica porque lo comparten otros clientes.')
+        }
     }
     Write-Output ('Version candidate: ' + $harnessVersion)
     Write-Output ('Python TOML validation: PASS')

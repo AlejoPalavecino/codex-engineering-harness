@@ -15,6 +15,8 @@ BEGIN = b"<!-- chuli:orchestrator -->"
 END = b"<!-- /chuli:orchestrator -->"
 GENTLE_ROUTING = {b"orchestrator", b"sdd-orchestrator", b"agent-routing"}
 GENTLE_HINT = re.compile(rb"<!--\s*/?\s*gentle-ai\s*:\s*(?:sdd-orchestrator|orchestrator|agent-routing)\b", re.I)
+GENTLE_MEMORY = b"engram-protocol"
+MEMORY_HINT = re.compile(rb"<!--\s*/?\s*gentle-ai\s*:\s*engram-protocol\b", re.I)
 GENTLE_LINE = re.compile(rb"<!-- (/?)gentle-ai:([a-z0-9-]+) -->")
 FENCE = re.compile(rb"^ {0,3}(`{3,}|~{3,})(.*)$")
 BOM = b"\xef\xbb\xbf"
@@ -291,8 +293,59 @@ def gentle_sections(data: bytes, path: Path, adopt: bool) -> list[tuple[int, int
     return spans
 
 
+def outside_fences(data: bytes) -> list[tuple[int, bytes]]:
+    """Return (offset, raw line) for the text a Markdown reader does not treat as an example."""
+    lines, fence, offset = [], b"", 0
+    for raw in data.splitlines(keepends=True):
+        match = FENCE.match(raw.rstrip(b"\r\n"))
+        if fence:
+            if match and match[1].startswith(fence) and not match[2].strip():
+                fence = b""
+        elif match:
+            fence = match[1]
+        else:
+            lines.append((offset, raw))
+        offset += len(raw)
+    return lines
+
+
+def has_memory_rules(data: bytes) -> bool:
+    return any(MEMORY_HINT.search(raw) for _, raw in outside_fences(data))
+
+
+def memory_sections(data: bytes, path: Path) -> list[tuple[int, int, bytes]]:
+    """Find the single upstream memory block, or refuse when its limits are not certain."""
+    if not MEMORY_HINT.search(data):
+        return []
+    opened, closed = [], []
+    for offset, raw in outside_fences(data):
+        marker = GENTLE_LINE.fullmatch(raw.rstrip(b"\r\n"))
+        if marker and marker[2] == GENTLE_MEMORY:
+            if marker[1]:
+                closed.append(offset + len(raw))
+            else:
+                opened.append(offset)
+    if len(opened) == len(closed) == 1 and opened[0] < closed[0] and len(MEMORY_HINT.findall(data)) == 2:
+        body = data[opened[0]:closed[0]]
+        if BEGIN not in body and END not in body and len(re.findall(rb"<!--\s*/?\s*gentle-ai\s*:", body, re.I)) == 2:
+            return [(opened[0], closed[0], GENTLE_MEMORY)]
+    raise ValueError(f"CHULI_GENTLE_AMBIGUOUS: incomplete, nested or ambiguous Gentle AI memory markers in {path}. Review the delimiters before replacing it.")
+
+
+def shared_gemini_memory(home: Path, client: str) -> list[str]:
+    """Report the block AGY also reads from a file shared with Gemini CLI. Chuli never edits it."""
+    if client != "agy" or home.name != "config" or home.parent.name != ".gemini":
+        return []
+    shared = home.parent / "GEMINI.md"
+    try:
+        return [str(shared)] if has_memory_rules(shared.read_bytes()) else []
+    except OSError:
+        return []
+
+
 def prepare_instructions(home: Path, output: Path, replace: bool, adopt_gentle: bool = False,
-                         client: str = "codex", preset: str = "", role_models_json: str = "") -> dict:
+                         client: str = "codex", preset: str = "", role_models_json: str = "",
+                         adopt_memory: bool = False) -> dict:
     instr_rel = instruction_rel(client)
     path = home / instr_rel
     raw = path.read_bytes() if path.is_file() else b""
@@ -300,6 +353,10 @@ def prepare_instructions(home: Path, output: Path, replace: bool, adopt_gentle: 
     prefix = BOM if raw.startswith(BOM) else b""
     data = raw[len(prefix):]
     sections = gentle_sections(data, path, adopt_gentle)
+    if adopt_memory:
+        sections = sorted(sections + memory_sections(data, path))
+    foreign_memory = [str(path)] if has_memory_rules(data) and not adopt_memory else []
+    foreign_memory += shared_gemini_memory(home, client)
     for start, end, _ in reversed(sections):
         data = data[:start] + data[end:]
     import client_targets
@@ -346,7 +403,8 @@ def prepare_instructions(home: Path, output: Path, replace: bool, adopt_gentle: 
             merged = data + separator + block
     output.write_bytes(prefix + merged)
     return {"orchestrator_sha256": digest(block), "baseline_sha256": canonical_hash,
-            "preserved": preserved, "adopted_gentle": [section.decode() for _, _, section in sections]}
+            "preserved": preserved, "adopted_gentle": [section.decode() for _, _, section in sections],
+            "foreign_memory": foreign_memory}
 
 
 def undo_instructions(home: Path, output: Path, client: str = "codex") -> None:
@@ -397,6 +455,7 @@ def main() -> None:
     parser.add_argument("--output", type=Path)
     parser.add_argument("--replace", action="store_true")
     parser.add_argument("--adopt-gentle-routing", action="store_true")
+    parser.add_argument("--adopt-gentle-memory", action="store_true")
     parser.add_argument("--client", choices=("codex", "claude", "agy"), default="codex")
     parser.add_argument("--preset", default="")
     parser.add_argument("--role-models-json", default="")
@@ -409,7 +468,7 @@ def main() -> None:
             role_models_raw = args.role_models_file.read_text(encoding="utf-8-sig")
         result = prepare_instructions(
             args.home, args.output, args.replace, args.adopt_gentle_routing,
-            args.client, args.preset, role_models_raw,
+            args.client, args.preset, role_models_raw, args.adopt_gentle_memory,
         )
     elif args.action == "undo-instructions":
         undo_instructions(args.home, args.output, args.client)

@@ -32,6 +32,7 @@ Si una instalación con varias plataformas se interrumpe, el resumen identifica 
 | Comprobar la instalación | `chuli doctor` |
 | Revisar / confirmar la reversión | `chuli rollback` / `chuli rollback --apply` |
 | Revisar la adopción desde Gentle AI | `chuli install --adopt-gentle-routing` |
+| Revisar el reemplazo de sus reglas de Engram (sólo CLI) | `chuli install --adopt-gentle-memory` |
 | Usar un checkout de confianza para desarrollo o recuperación | `chuli --source RUTA doctor` |
 | Listar las cinco integraciones | `chuli integrations list` |
 | Revisar estado o guía de una integración | `chuli integrations status context7` / `chuli integrations guide engram` |

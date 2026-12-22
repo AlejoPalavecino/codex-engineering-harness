@@ -1,6 +1,6 @@
 # Engram Convention (reference documentation)
 
-> **Adaptación Chuli 1.0.** La integración Engram es opcional. Usá memoria sólo en el proyecto correcto y con datos autorizados. El tablero local versionado es la referencia para retomar.
+> **Adaptación Chuli 1.0.** La integración Engram es opcional. Usá memoria sólo en el proyecto correcto y con datos autorizados. El tablero local versionado es la referencia para retomar. `harness/docs/protocols/MEMORY.md` decide cuándo consultar, guardar y resumir; esta referencia cubre sólo el espejo de tareas y el ciclo de vida.
 
 Critical Engram calls (`mem_search`, `mem_save`, `mem_get_observation`) belong in the calling skill's own contract. This reference explains ODD task recovery; do not use a search preview as the full task document.
 
@@ -13,7 +13,7 @@ For a substantial authorized feature, the local task document is `odd/tasks/{fea
 To resume, obtain session context, search the current project and feature for the task topic, retrieve its full observation with `mem_get_observation`, then read the local task file. Reconcile before continuing. Preserve both versions of irreconcilable edits and ask only about the actual conflict. If Engram is unavailable, keep local progress and mark the mirror pending; resynchronize when available. Never treat a stale mirror as authority over observed code or tests.
 
 Memory lifecycle rule (when Engram exposes lifecycle metadata/tooling):
-- At session start or before architecture-sensitive work, call `mem_review` with action `list` for the current project when the tool is available.
+- Before architecture-sensitive work or when recovering context, call `mem_review` with action `list` for the current project when the tool is available.
 - If `mem_review` is unavailable, do not fail the task. Continue with normal `mem_context`/`mem_search`, and still apply lifecycle metadata from any returned observations when present.
 - `active` memories may be used normally.
 - `needs_review` memories are stale context, not trusted facts.
