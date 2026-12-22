@@ -32,6 +32,6 @@ Tres cortes apilados: delegación, memoria y controles. Comparten `config/AGENTS
 - **Depends on:** TASK-001
 - **Owner:** orchestrator
 - **Acceptance:** OM-09: la guía explica qué controla cada cliente y sus límites, y la instalación no cambia permisos ni hooks.
-- **Scope:** ["docs/protocols/CONTROLS.md", "docs/protocols/ASEP.md", "config/AGENTS.md"]
+- **Scope:** ["docs/protocols/CONTROLS.md", "docs/protocols/ASEP.md", "config/AGENTS.md", "tests/test_profile_resources.py", "tests/windows-multiclient.ps1"]
 - **Evidence:** none
 - **Blocker:** none

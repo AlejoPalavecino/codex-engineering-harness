@@ -54,6 +54,7 @@ class ProfileTests(unittest.TestCase):
                 resources = profile.preflight(self.home, "install", False, client)
                 self.assertEqual(resources.get(guide), "docs/protocols/OPERATIONS.md")
                 self.assertEqual(resources.get("harness/docs/protocols/MEMORY.md"), "docs/protocols/MEMORY.md")
+                self.assertEqual(resources.get("harness/docs/protocols/CONTROLS.md"), "docs/protocols/CONTROLS.md")
                 profile.prepare_instructions(self.home, self.output, False, client=client)
                 self.assertIn(guide, self.output.read_text(encoding="utf-8"))
                 document = (profile.ROOT / resources[guide]).read_text(encoding="utf-8")

@@ -1,6 +1,6 @@
 # ASEP v1.0 — Agent Security & Execution Policy
 
-Los permisos declarados en prompts **no son** controles de seguridad del filesystem ni del sistema externo.
+Los permisos declarados en prompts **no son** controles de seguridad del filesystem ni del sistema externo. Para agregar controles reales en un proyecto, seguí [Controles por proyecto](CONTROLS.md).
 
 ## Perfiles conceptuales
 
