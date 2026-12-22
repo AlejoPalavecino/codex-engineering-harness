@@ -49,7 +49,7 @@ Cada requisito afina el criterio `APP-xx` de la visión. Los identificadores `RE
 
 ### REQ-006 · Tableros TTP (APP-06)
 
-- Cada `odd/tasks/*.md` aparece en una vista de tableros con su título, `Approval` y tareas (ID, título, `State`, `Depends on`, `Owner`, `Acceptance`, `Evidence`, `Blocker`), y un conteo de tareas DONE sobre activas (sin contar CANCELLED).
+- Cada `odd/tasks/*.md` aparece en una vista de tableros con su título, `Approval` y tareas (ID, título, `State`, `Depends on`, `Owner`, `Acceptance`, `Evidence`, `Blocker`), y un conteo de tareas DONE sobre activas (sin contar CANCELLED). Los tableros con trabajo pendiente se listan antes que los terminados.
 - La validez se obtiene ejecutando `taskboard.py check` del perfil instalado (`harness/bin/taskboard.py`). Un tablero que falla se marca como inválido con la salida del validador.
 - Sin Python o sin el validador, la validez se muestra como «no comprobada» con la causa. Nunca se muestra como válido un tablero no comprobado.
 

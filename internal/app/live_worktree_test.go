@@ -340,6 +340,46 @@ func TestLiveWorktreeTTPPlanFallback(t *testing.T) {
 	gitIn(t, repo, "add", "odd/tasks/alpha.md")
 	gitIn(t, repo, "-c", "user.name=tester", "-c", "user.email=tester@example.com", "commit", "--quiet", "-m", "board")
 
+	// Finished boards belong to past work: they are not the plan of a new session.
+	closedOnly, err := CreateWorktree(ctx, WorktreeSpec{WorktreesRoot: wtRoot, RepoPath: repo, ProjectID: "proj-live", SessionID: "sess-live-closed", Slug: "live-cerrado", BaseRef: "main"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	closedPlan, err := ReadWorktreeTTPPlan(ctx, wtRoot, closedOnly.Path)
+	if err != nil {
+		t.Fatalf("ReadWorktreeTTPPlan closed: %v", err)
+	}
+	if closedPlan.Found || len(closedPlan.Steps) != 0 {
+		t.Fatalf("expected no plan from an untouched finished board, got: %+v", closedPlan)
+	}
+
+	// A committed board that has not started yet is preferred over a finished one.
+	planned := "# Feature: Omega\n\n### TASK-001 — Por empezar\n- **State:** PLANNED\n"
+	writeFile(t, closedOnly.Path, "odd/tasks/omega.md", planned)
+	gitIn(t, closedOnly.Path, "add", "odd/tasks/omega.md")
+	gitIn(t, closedOnly.Path, "-c", "user.name=tester", "-c", "user.email=tester@example.com", "commit", "--quiet", "-m", "planned board")
+	plannedPlan, err := ReadWorktreeTTPPlan(ctx, wtRoot, closedOnly.Path)
+	if err != nil {
+		t.Fatalf("ReadWorktreeTTPPlan planned: %v", err)
+	}
+	if plannedPlan.BoardPath != "odd/tasks/omega.md" {
+		t.Fatalf("BoardPath = %q, want the planned board", plannedPlan.BoardPath)
+	}
+
+	// A finished board edited in this worktree is this session's own plan.
+	alpha, err := os.ReadFile(filepath.Join(closedOnly.Path, "odd", "tasks", "alpha.md"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	writeFile(t, closedOnly.Path, "odd/tasks/alpha.md", string(alpha)+"\nNota de cierre.\n")
+	editedPlan, err := ReadWorktreeTTPPlan(ctx, wtRoot, closedOnly.Path)
+	if err != nil {
+		t.Fatalf("ReadWorktreeTTPPlan edited: %v", err)
+	}
+	if editedPlan.BoardPath != "odd/tasks/alpha.md" {
+		t.Fatalf("BoardPath = %q, want the board edited in the worktree", editedPlan.BoardPath)
+	}
+
 	// Also create a new modified/active board in the worktree to verify active selection.
 	_, wt2 := func() (string, WorktreeInfo) {
 		info, err := CreateWorktree(ctx, WorktreeSpec{

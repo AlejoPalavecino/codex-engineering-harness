@@ -103,6 +103,7 @@ export function TerminalPane({
   createTerminal = createXtermHandle,
 }: TerminalPaneProps) {
   const hostRef = useRef<HTMLDivElement | null>(null);
+  const termRef = useRef<TerminalHandle | null>(null);
   const runningRef = useRef(isRunning);
   const escapeRef = useRef(onEscapeFocus);
 
@@ -119,6 +120,7 @@ export function TerminalPane({
     if (!container) return;
 
     const term = createTerminal();
+    termRef.current = term;
     term.open(container);
     try {
       term.fit();
@@ -214,9 +216,20 @@ export function TerminalPane({
       dataSub.dispose();
       resizeSub.dispose();
       offOutput();
+      termRef.current = null;
       term.dispose();
     };
   }, [api, sessionId, createTerminal]);
+
+  // Every process starts at the default PTY size and the first fit runs before
+  // onResize is registered, so the current size is sent once per started process.
+  useEffect(() => {
+    const term = termRef.current;
+    if (!isRunning || !term || term.cols <= 0 || term.rows <= 0) return;
+    void api.resize(sessionId, term.cols, term.rows).catch(() => {
+      // The process may have just exited; the session state reports that.
+    });
+  }, [api, sessionId, createTerminal, isRunning]);
 
   return (
     <div className="terminal-wrap">
