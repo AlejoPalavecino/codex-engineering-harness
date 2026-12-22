@@ -14,7 +14,7 @@ El agente principal lee el bloque de Chuli en el `AGENTS.md` del perfil. Puede t
 
 ## Contrato de una delegación
 
-Indicá objetivo, tarea, criterios, rutas de contexto y skills concretas, herramientas requeridas, superficie de escritura, restricciones, evidencia y condición de parada. El orquestador conserva la conversación de producto y escribe el tablero. Si el cliente carece de delegación, puede hacer trabajo autorizado en línea y dejar pendiente lo que requiera independencia.
+La complejidad elige la ruta y un motivo concreto habilita cada especialista. [MRP](protocols/MRP.md) contiene esos motivos, el formato del encargo y el de la devolución. `quality_reviewer` aplica el método de [verificación independiente](protocols/VERIFICATION.md). El orquestador conserva la conversación de producto y escribe el tablero. Si el cliente carece de delegación, puede hacer trabajo autorizado en línea y dejar pendiente lo que requiera independencia.
 
 No cambies los nombres de los dos roles `chuli_*` por `explorer` o `worker` nativos. Esos alias pueden corresponder a otros modelos o no existir. Los archivos de rol expresan los valores pedidos. Para afirmar que el cliente los honró hay que observar una sesión.
 

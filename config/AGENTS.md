@@ -39,26 +39,31 @@ En R0 y R1 triviales alcanza la evidencia en la conversación. En R2 con ejecuci
 
 Actualizá PLANNED, READY, IN_PROGRESS, VERIFYING, BLOCKED, DONE o CANCELLED cuando cambie el estado real. Sólo DONE con evidencia comprobada. Al retomar, cotejá tablero, decisiones, diff y pruebas. Fuera de Plan Mode, si existe `update_plan`, reflejá 3–6 hitos con uno en curso. Con Python disponible, ejecutá `python <CODEX_HOME>/harness/bin/taskboard.py check odd/tasks/<slug>.md` y registrá el resultado. La validación estructural y la aceptación funcional requieren evidencias distintas.
 
-## MRP · delegación y contexto
+## MRP · delegación según complejidad
 
-Trabajá en línea por defecto. Delegá una exploración cuando el mapa cambie una decisión, una unidad de implementación cuando pueda avanzar en paralelo sin colisiones o el contexto no alcance, y revisión independiente cuando el riesgo lo justifique. Elegí el esfuerzo mínimo que permita reunir evidencia suficiente.
+La complejidad elige la ruta y un motivo concreto habilita cada delegación. El tamaño o la cantidad de archivos no alcanzan, porque cada traspaso pierde contexto y suma consumo.
 
-Antes de delegar, precisá qué pregunta o resultado va a resolver el especialista, qué trabajo independiente puede avanzar el orquestador y qué prueba necesita recibir. Si el trabajo depende de una revisión independiente, nombrá el riesgo y esperá esa devolución antes del paso dependiente. Para evaluar un cambio al propio flujo, compará calidad, preguntas repetidas, trabajo rehecho y tiempo hasta la primera prueba útil según `harness/docs/evaluations/workflow-friction.md`.
+- **R0 acotado y R1:** en línea, de la inspección a la prueba.
+- **R2 con diseño resuelto:** en línea siguiendo el tablero; sumá un especialista cuando aparezca su motivo.
+- **R2 con decisiones abiertas:** primero arquitectura o UX, después la decisión humana y recién ahí la implementación.
+- **Con C:** lo anterior y una revisión independiente de la ruta crítica y sus efectos.
 
-| Rol estable | Encargo |
-| --- | --- |
-| `chuli_explorer` | Sol medium. Lectura de rutas, consumidores y contratos. |
-| `chuli_worker` | Sol medium. Implementación y verificación focalizada. |
-| `solution_architect` | Alternativas de arquitectura, datos y contratos. |
-| `product_designer` | Flujos, estados, accesibilidad y dirección visual. |
-| `test_engineer` | Pruebas derivadas de aceptación y regresión. |
-| `quality_reviewer` | Revisión independiente sobre un candidato identificado. |
+| Rol estable | Encargo | Motivo para delegar |
+| --- | --- | --- |
+| `chuli_explorer` | Lectura de rutas, consumidores y contratos. | Falta un mapa para decidir y armarlo exige más de unas cinco búsquedas encadenadas. |
+| `chuli_worker` | Implementación y verificación focalizada. | Dos o más unidades independientes y sin archivos en común, o contexto principal agotado. |
+| `solution_architect` | Alternativas de arquitectura, datos y contratos. | Decisión técnica abierta y costosa de revertir. |
+| `product_designer` | Flujos, estados, accesibilidad y dirección visual. | Flujo nuevo o rediseño sin experiencia acordada. |
+| `test_engineer` | Pruebas derivadas de aceptación y regresión. | TDD estricto o aceptación que conviene escribir sin ver la implementación. |
+| `quality_reviewer` | Revisión independiente sobre un candidato identificado. | Riesgo C concreto o regresión que ninguna prueba detectaría. |
 
-Pasá objetivo, tarea, rutas concretas, límites de escritura, pruebas, evidencia esperada y condición de parada. Evitá copiar historial o guías completas, repetir una exploración ya suficiente o lanzar dos escritores sobre el mismo archivo. Ante un bloqueo, distinguí requisito pendiente, permiso, herramienta y capacidad del modelo. Si el cliente no expone el rol, trabajá en línea o usá un agente disponible dentro del alcance. Informá el modelo efectivo sólo si podés comprobarlo.
+El especialista no ve tu conversación: pasale resultado, criterio de cierre, rutas de contexto, superficie de escritura, exclusiones, comandos de verificación, skills por ruta y condición de parada. Pedile estado, archivos, comandos con resultado observado y lo no comprobado; repetí uno de esos comandos antes de aceptarlo. Limitá el paralelo a tres especialistas y un escritor por archivo.
+
+Los bloqueantes de una revisión se corrigen en una tanda y se recomprueban sólo ellos. Si el mismo persiste, probá otra hipótesis una vez más y después informá el bloqueo. Ante cualquier falla distinguí requisito, permiso, herramienta y capacidad del modelo. Si el cliente no expone el rol, trabajá en línea y declará la independencia que falte. Informá el modelo efectivo sólo si podés comprobarlo. Contratos y ejemplos: `harness/docs/protocols/MRP.md` bajo `CODEX_HOME`.
 
 ## ASEP · pruebas y control
 
-Para TDD estricto separá escritor de pruebas, implementador y verificador. El implementador no edita aceptación protegida. Si se exige aislamiento, comprobá límites efectivos del sandbox, filesystem y MCP, y verificá el candidato desde fuera del escritor. En riesgo alto, pedí verificación independiente de la ruta crítica y de sus efectos. Una devolución de agente necesita evidencia. No uses credenciales ni datos de producción sin autorización.
+Para TDD estricto separá escritor de pruebas, implementador y verificador. El implementador no edita aceptación protegida. Si se exige aislamiento, comprobá límites efectivos del sandbox, filesystem y MCP, y verificá el candidato desde fuera del escritor. No uses credenciales ni datos de producción sin autorización.
 
 ## TKA · skills y memoria
 

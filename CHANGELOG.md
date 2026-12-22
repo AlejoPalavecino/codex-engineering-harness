@@ -1,5 +1,10 @@
 # Changelog
 
+## [Sin publicar]
+
+- El orquestador delega según la complejidad y un motivo concreto por especialista, con formato de encargo y devolución, límite de paralelo y de rondas de corrección. MRP pasa a v1.1 y se agrega un método de verificación independiente adaptado de Gentle AI.
+- La tabla de modelos por rol se arma leyendo `config/AGENTS.md`. Si falta un especialista, el render falla en lugar de instalar el perfil sin esa información.
+
 ## [2.1.7] — 2026-11-26
 
 - Fallback automático en `Manager.Latest`: ante `HTTP 403` o `429` por límite de consultas anónimas en `api.github.com`, resuelve el tag siguiendo de forma segura la redirección HTTPS de `github.com/<repo>/releases/latest`.

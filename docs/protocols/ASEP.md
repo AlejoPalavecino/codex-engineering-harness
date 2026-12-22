@@ -33,7 +33,7 @@ Los permisos declarados en prompts **no son** controles de seguridad del filesys
 2. Para cambios C, modelar las amenazas antes de implementar. Por cada escenario relevante, registrar activo, actor, frontera o entrada, efecto, control, prueba y riesgo residual. Incluir usos indebidos de funciones válidas, como ejecutar un rollback con un respaldo que ya no coincide.
 3. Revisar dependencias y su procedencia, rutas de exposición de secretos, permisos efectivos y configuración crítica. Combinar análisis automatizado con revisión humana del uso real, los hallazgos y su alcance. Un análisis sin hallazgos indica lo que cubrió la herramienta en esa ejecución.
 4. Probar con datos sintéticos los rechazos, fallos parciales, reintentos y recuperaciones aplicables. Ante concurrencia, comprobar la protección elegida y el estado tras dos operaciones superpuestas. Ante una dependencia externa, comprobar qué pasa si tarda, falla o responde con datos inesperados. Documentar cómo reconocer y recuperar un estado incompleto.
-5. Para C, pedir verificación independiente del candidato, incluyendo límites efectivos de sus permisos y resultados negativos. Cualquier excepción a un control exige decisión humana, alcance registrado y evidencia del riesgo residual.
+5. Para C, pedir [verificación independiente](VERIFICATION.md) del candidato, incluyendo límites efectivos de sus permisos y resultados negativos. Cualquier excepción a un control exige decisión humana, alcance registrado y evidencia del riesgo residual.
 
 Para un cambio rutinario, el resultado puede quedar en el diff y la evidencia del PR. En un cambio crítico, vinculá las decisiones y pruebas al registro de trabajo existente para que se puedan revisar y repetir.
 
