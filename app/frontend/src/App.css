@@ -124,6 +124,7 @@ input[type="search"]::placeholder { color: var(--muted); }
   .brand { padding: 0 0 0.35rem; text-align: center; letter-spacing: 0; }
   .nav-item, .project-toggle, .search-open { justify-content: center; padding: 0.5rem 0; position: relative; }
   .nav-item .badge { position: absolute; top: 0; right: 0; margin: 0; padding: 0 0.3rem; font-size: 0.65rem; background: var(--surface); }
+  .nav-item .badge.mark { width: 0.55rem; height: 0.55rem; padding: 0; font-size: 0; background: var(--amber); }
   .nav-views .sidebar-label { margin: 0.5rem 0.6rem; border-top: 1px solid var(--line); padding: 0; }
 }
 @media (max-height: 620px) {
@@ -811,3 +812,12 @@ dialog::backdrop { background: rgba(4, 7, 5, 0.72); }
 .diagram-svg, .diagram-svg svg, .diagram-sheet img { display: block; width: 100%; height: 100%; }
 /* Mermaid writes its natural width inline; here the sheet decides. */
 .diagram-svg svg { max-width: none !important; }
+
+/* New versions */
+.updates { border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); padding: 0.75rem 1rem; margin-bottom: 1.25rem; max-width: 60rem; }
+.updates.pending { border-color: var(--amber); }
+.updates h2 { margin: 0 0 0.35rem; font-size: 1rem; }
+.updates p { margin: 0.35rem 0; }
+.updates-list { margin: 0.35rem 0; padding-left: 1.2rem; }
+.updates-notes { max-height: 16rem; overflow: auto; white-space: pre-wrap; }
+.updates-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 0.6rem; margin-top: 0.6rem; }

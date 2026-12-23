@@ -555,7 +555,20 @@ export interface DoctorReport {
   error: string;
 }
 
+export interface UpdateNotice {
+  latest: string;
+  title: string;
+  url: string;
+  notes: string;
+  /** Running version; "" in a local build. */
+  app: string;
+  appOutdated: boolean;
+  profiles: { id: string; name: string; installed: string }[];
+}
+
 export interface ProfileApi {
+  updates(force: boolean): Promise<UpdateNotice>;
+  openExternal(url: string): Promise<void>;
   clients(): Promise<ProfileClient[]>;
   doctor(client: string): Promise<DoctorReport>;
   prepare(req: ProfileRequest): Promise<ProfilePlan>;
@@ -573,6 +586,11 @@ export interface ProfileApi {
 const profileService = "main.ProfileService";
 
 export const profileApi: ProfileApi = {
+  updates: async (force) => {
+    const n = await Call.ByName(`${profileService}.Updates`, force);
+    return { ...n, profiles: n.profiles ?? [] };
+  },
+  openExternal: (url) => Call.ByName(`${docsService}.OpenExternal`, url),
   // Go encodes an empty map or list as null.
   clients: async () =>
     ((await Call.ByName(`${profileService}.Clients`)) ?? []).map((c: ProfileClient) => ({ ...c, roles: c.roles ?? {}, presets: c.presets ?? [] })),

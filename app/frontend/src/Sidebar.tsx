@@ -16,6 +16,8 @@ interface Props {
   /** Decisions of every project; undefined without sessions. */
   decisions?: number;
   hasProfile: boolean;
+  /** A published version is newer than something installed. */
+  updateReady?: boolean;
   onSelectProject(id: string): void;
   onAddProject(): void;
   onSelectView(v: View): void;
@@ -26,13 +28,13 @@ interface Props {
 
 export const searchKeys = /Mac/i.test(navigator.platform) ? "⌘ K" : "Ctrl K";
 
-function NavItem({ icon, label, current, badge, badgeLabel, onClick }: { icon: IconName; label: string; current: boolean; badge?: number; badgeLabel?: string; onClick(): void }) {
+function NavItem({ icon, label, current, badge, badgeLabel, onClick }: { icon: IconName; label: string; current: boolean; badge?: number | string; badgeLabel?: string; onClick(): void }) {
   return (
     <button type="button" className="nav-item" aria-current={current ? "page" : undefined} title={label} onClick={onClick}>
       <Icon name={icon} />
       <span className="nav-text">{label}</span>
       {badge !== undefined && (
-        <span className={badge > 0 ? "badge warn" : "badge"} aria-label={badgeLabel}>
+        <span className={badge === 0 ? "badge" : typeof badge === "string" ? "badge warn mark" : "badge warn"} aria-label={badgeLabel}>
           {badge}
         </span>
       )}
@@ -200,7 +202,16 @@ export function Sidebar(p: Props) {
               onClick={p.onDecisions}
             />
           )}
-          {p.hasProfile && <NavItem icon="profile" label="Perfil de Chuli" current={p.section === "profile"} onClick={p.onProfile} />}
+          {p.hasProfile && (
+            <NavItem
+              icon="profile"
+              label="Perfil de Chuli"
+              current={p.section === "profile"}
+              badge={p.updateReady ? "nueva" : undefined}
+              badgeLabel="Hay una versión nueva"
+              onClick={p.onProfile}
+            />
+          )}
         </nav>
       )}
     </div>

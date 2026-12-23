@@ -1,5 +1,5 @@
 import { vi } from "vitest";
-import type { ModelCatalog, ProfileApi, ProfileClient, ProfilePlan, RoleSpec, TeamRoles } from "./api";
+import type { ModelCatalog, ProfileApi, ProfileClient, ProfilePlan, RoleSpec, TeamRoles, UpdateNotice } from "./api";
 
 export const roles: RoleSpec[] = [
   { id: "orchestrator", name: "Orquestador", summary: "Coordina" },
@@ -61,6 +61,18 @@ export const plan = (extra: Partial<ProfilePlan> = {}): ProfilePlan => ({
   ...extra,
 });
 
+/** Up to date unless told otherwise. */
+export const notice = (extra: Partial<UpdateNotice> = {}): UpdateNotice => ({
+  latest: "v3.1.0",
+  title: "Chuli v3.1.0",
+  url: "https://github.com/AlejoPalavecino/codex-engineering-harness/releases/tag/v3.1.0",
+  notes: "Barra lateral nueva",
+  app: "3.1.0",
+  appOutdated: false,
+  profiles: [],
+  ...extra,
+});
+
 export function profileApi(over: Partial<ProfileApi> = {}): ProfileApi {
   return {
     clients: vi.fn(async () => clients),
@@ -75,6 +87,8 @@ export function profileApi(over: Partial<ProfileApi> = {}): ProfileApi {
     saveTeam: vi.fn(async () => {}),
     deleteTeam: vi.fn(async () => {}),
     onProgress: vi.fn(() => () => {}),
+    updates: vi.fn(async () => notice()),
+    openExternal: vi.fn(async () => {}),
     ...over,
   };
 }

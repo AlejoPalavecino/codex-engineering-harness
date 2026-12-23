@@ -9,6 +9,8 @@ interface Props {
   onOpenGuide?: () => void;
   /** Changes when something else installed a profile. */
   reloadKey?: number;
+  /** After a change was applied. */
+  onApplied?: () => void;
 }
 
 interface Review {
@@ -32,7 +34,7 @@ function summary(r: Review): string {
   }
 }
 
-export function ProfileView({ api, onOpenGuide, reloadKey }: Props) {
+export function ProfileView({ api, onOpenGuide, reloadKey, onApplied }: Props) {
   const [clients, setClients] = useState<ProfileClient[] | null>(null);
   const [roles, setRoles] = useState<RoleSpec[]>([]);
   const [activeId, setActiveId] = useState<string | null>(null);
@@ -146,6 +148,7 @@ export function ProfileView({ api, onOpenGuide, reloadKey }: Props) {
       await load();
       if (req.action !== "update") setDraft(client.id, null);
       setResult({ client: client.id, text: log, ok: true });
+      onApplied?.();
     } catch (err) {
       await load();
       setResult({ client: client.id, text: errorMessage(err), ok: false });

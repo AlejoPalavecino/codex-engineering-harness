@@ -70,6 +70,7 @@ var serviceInventory = map[string]map[string]string{
 		"Saved":           "lee los perfiles propios; puede crear la carpeta privada de configuración de Chuli, nunca un proyecto",
 		"SaveTeam":        "escribe solo ai-profiles.json (configuración del usuario); reemplazar exige la opción explícita",
 		"DeleteTeam":      "borra una entrada de ai-profiles.json; no toca perfiles instalados",
+		"Updates":         "pregunta a GitHub la última release y lee las versiones instaladas; solo lectura",
 		"ServiceShutdown": "hook de cierre (no expuesto): cancela lecturas, espera la operación en curso y borra los planes pendientes",
 	},
 }

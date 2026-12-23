@@ -31,6 +31,8 @@ Inicio muestra lo pendiente del proyecto, no lo asignado a una persona.
 
 ## Instalar y cambiar el equipo de modelos
 
+Al abrir, la app consulta la última versión publicada en GitHub. Si la app o un perfil quedaron atrás, **Perfil de Chuli** lo marca y dice qué actualizar. La consulta es anónima y se apaga desde ahí. Una compilación local no conoce su versión, así que sólo compara los perfiles.
+
 La guía de primera vez y **Perfil de Chuli** usan el mismo instalador que `chuli`. Necesitan PowerShell y Python 3.11 o posterior.
 
 - Elegís un equipo incluido, uno propio o el modelo y esfuerzo de cada rol. En AGY, los especialistas usan niveles (`pro`, `flash`, `flash_lite`, `inherit`).

@@ -15,6 +15,10 @@ import (
 	chuliapp "github.com/AlejoPalavecino/codex-engineering-harness/v3/internal/app"
 )
 
+// version is set by the release build; a local build has none and never says
+// that it is out of date.
+var version string
+
 //go:embed all:frontend/dist
 var assets embed.FS
 

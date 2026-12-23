@@ -10,6 +10,7 @@ import { ProfileView } from "./Profile";
 import { SearchDialog, type SearchTarget } from "./Search";
 import { SessionsView } from "./Sessions";
 import { Sidebar } from "./Sidebar";
+import { UpdatesPanel, useUpdates } from "./Updates";
 import { TaskboardsView, type BoardFocus } from "./Taskboards";
 import { requestTerminalFocus, type TerminalHandle } from "./TerminalPane";
 import { TraceView } from "./Trace";
@@ -59,6 +60,7 @@ export function App({ api, docsApi, boardsApi, githubApi, profileApi, traceApi, 
   // The first-run guide, also kept mounted while it is open.
   const [guideOpen, setGuideOpen] = useState(false);
   const [profileSeq, setProfileSeq] = useState(0);
+  const updates = useUpdates(profileApi);
   const firstRunChecked = useRef(false);
   // Board (and task) to bring into view when Tableros opens from another view.
   const [boardFocus, setBoardFocus] = useState<BoardFocus | null>(null);
@@ -300,6 +302,7 @@ export function App({ api, docsApi, boardsApi, githubApi, profileApi, traceApi, 
         waiting={new Set(ownDecisions.map((d) => d.sessionID)).size}
         decisions={sessionsApi ? pendingDecisions.length : undefined}
         hasProfile={!!profileApi}
+        updateReady={updates.unseen}
         onSelectProject={(id) => {
           setSelectedId(id);
           setBoardFocus(null);
@@ -351,7 +354,8 @@ export function App({ api, docsApi, boardsApi, githubApi, profileApi, traceApi, 
             <header className="project-header">
               <h1 id="profile-title">Perfil de Chuli</h1>
             </header>
-            <ProfileView api={profileApi} onOpenGuide={openGuide} reloadKey={profileSeq} />
+            <UpdatesPanel state={updates} onOpen={(url) => profileApi.openExternal(url)} />
+            <ProfileView api={profileApi} onOpenGuide={openGuide} reloadKey={profileSeq} onApplied={() => void updates.check(false)} />
           </section>
         )}
         {profileApi && guideOpen && (
