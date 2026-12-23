@@ -66,6 +66,22 @@ describe("Conexiones y skills", () => {
     await waitFor(() => expect(within(panel).getByRole("button", { name: "Conectar Context7" })).toBeEnabled());
   });
 
+  it("una lectura vieja que llega tarde no pisa a la nueva", async () => {
+    let late = (_: ReturnType<typeof tools>) => {};
+    const read = vi.fn().mockImplementationOnce(() => new Promise((r) => (late = r))).mockResolvedValue(tools());
+    const { panel } = await open({ tools: read });
+    await waitFor(() => expect(read).toHaveBeenCalledTimes(1));
+    for (const now of [false, true]) {
+      panel.open = now;
+      panel.dispatchEvent(new Event("toggle"));
+      await waitFor(() => expect(panel.open).toBe(now));
+    }
+    expect(await within(panel).findByText("Toma notas")).toBeInTheDocument();
+    late(tools({ skills: [] }));
+    await new Promise((r) => setTimeout(r, 20));
+    expect(within(panel).getByText("Toma notas")).toBeInTheDocument();
+  });
+
   it("si las conexiones no se pueden leer, las skills siguen", async () => {
     const { panel } = await open({ tools: vi.fn(async () => tools({ connections: [], others: [], connectionsError: "config.toml inválido" })) });
     expect(await within(panel).findByText(/config\.toml inválido/)).toBeInTheDocument();

@@ -268,6 +268,10 @@ func (m Manager) AddCustomSkill(sourceDir string) (SkillInfo, error) {
 	} else if err != nil {
 		return SkillInfo{}, err
 	}
+	created, err := os.Stat(dest)
+	if err != nil {
+		return SkillInfo{}, err
+	}
 	err = filepath.WalkDir(abs, func(path string, d fs.DirEntry, walkErr error) error {
 		if walkErr != nil {
 			return walkErr
@@ -281,6 +285,13 @@ func (m Manager) AddCustomSkill(sourceDir string) (SkillInfo, error) {
 		}
 		targetPath := filepath.Join(dest, rel)
 		if d.IsDir() {
+			// The profile may be a link into this folder, which its written
+			// path does not show: stop on reaching the copy itself.
+			if at, err := os.Stat(path); err != nil {
+				return err
+			} else if os.SameFile(at, created) {
+				return errors.New("la carpeta elegida contiene el perfil; elegí sólo la carpeta de la skill")
+			}
 			return os.MkdirAll(targetPath, 0700)
 		}
 		data, err := os.ReadFile(path)

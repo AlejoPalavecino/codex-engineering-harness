@@ -160,7 +160,7 @@ func serverPlace(srv integrations.ConfiguredServer) string {
 	if plainName.MatchString(srv.Command) {
 		return srv.Command
 	}
-	if filepath.IsAbs(srv.Command) && !strings.HasPrefix(srv.Command, `\\`) {
+	if filepath.IsAbs(srv.Command) && !strings.HasPrefix(filepath.ToSlash(srv.Command), "//") {
 		if info, err := os.Stat(srv.Command); err == nil && info.Mode().IsRegular() {
 			return filepath.Base(srv.Command)
 		}

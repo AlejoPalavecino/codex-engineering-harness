@@ -35,16 +35,19 @@ export function ToolsPanel({ api, client, disabled, onApply }: Props) {
     planRef.current?.focus();
   }, [plan]);
 
+  const reads = useRef(0);
   const load = useCallback(async () => {
+    const read = ++reads.current;
+    const latest = () => alive.current && read === reads.current;
     setLoading(true);
     setError(null);
     try {
       const v = await api.tools(client.id);
-      if (alive.current) setView(v);
+      if (latest()) setView(v);
     } catch (err) {
-      if (alive.current) setError(errorMessage(err));
+      if (latest()) setError(errorMessage(err));
     } finally {
-      if (alive.current) setLoading(false);
+      if (latest()) setLoading(false);
     }
   }, [api, client.id]);
   useEffect(() => {

@@ -2,7 +2,9 @@ package manager
 
 import (
 	"os"
+	"os/exec"
 	"path/filepath"
+	"runtime"
 	"testing"
 )
 
@@ -52,5 +54,33 @@ func TestAddCustomSkillRejectsAFolderThatContainsTheProfile(t *testing.T) {
 		if _, err := os.Stat(filepath.Join(home, "skills", filepath.Base(dir))); !os.IsNotExist(err) {
 			t.Fatal("se empezó a copiar")
 		}
+	}
+}
+
+// The skills folder may be a link into the chosen one.
+func TestAddCustomSkillStopsAtALinkedDestination(t *testing.T) {
+	root := t.TempDir()
+	home, src := filepath.Join(root, "perfil"), filepath.Join(root, "dot")
+	real, link := filepath.Join(src, "claude", "skills"), filepath.Join(home, "skills")
+	for _, dir := range []string{home, real} {
+		if err := os.MkdirAll(dir, 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.WriteFile(filepath.Join(src, "SKILL.md"), []byte("---\nname: dot\ndescription: Prueba\n---\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if runtime.GOOS == "windows" {
+		if out, err := exec.Command("cmd", "/c", "mklink", "/J", link, real).CombinedOutput(); err != nil {
+			t.Skipf("sin junction: %v %s", err, out)
+		}
+	} else if err := os.Symlink(real, link); err != nil {
+		t.Skip(err)
+	}
+	if _, err := (Manager{Home: home, Target: "claude"}).AddCustomSkill(src); err == nil {
+		t.Fatal("se copió la carpeta dentro de sí misma")
+	}
+	if _, err := os.Stat(filepath.Join(real, "dot")); !os.IsNotExist(err) {
+		t.Fatal("quedaron restos de la copia")
 	}
 }
