@@ -113,7 +113,7 @@ export function UpdatesPanel({ state, onOpen }: { state: UpdatesState; onOpen(ur
           )}
         </>
       ) : (
-        <p className="muted">{notice ? "Lo instalado está al día." : "Todavía no se consultó si hay una versión nueva."}</p>
+        <p className="muted">{!notice ? "Todavía no se consultó si hay una versión nueva." : notice.app ? "Lo instalado está al día." : "Ningún perfil quedó atrás. Esta compilación de la app no tiene versión para comparar."}</p>
       )}
       {(error ?? openError) && (
         <p role="alert" className="notice">
