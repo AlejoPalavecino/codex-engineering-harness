@@ -230,7 +230,14 @@ func (m Manager) AddCustomSkill(sourceDir string) (SkillInfo, error) {
 
 	destRoot := clientCustomSkillsDir(m.effectiveTarget(), m.Home)
 	dest := filepath.Join(destRoot, name)
-	if err := os.MkdirAll(dest, 0700); err != nil {
+	if err := os.MkdirAll(destRoot, 0700); err != nil {
+		return SkillInfo{}, err
+	}
+	// Mkdir, not MkdirAll: a folder that is already there is not ours, and a
+	// failed copy removes dest.
+	if err := os.Mkdir(dest, 0700); errors.Is(err, fs.ErrExist) {
+		return SkillInfo{}, fmt.Errorf("ya existe la carpeta %s; no se modificó", dest)
+	} else if err != nil {
 		return SkillInfo{}, err
 	}
 	err = filepath.WalkDir(abs, func(path string, d fs.DirEntry, walkErr error) error {

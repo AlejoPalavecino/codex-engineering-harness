@@ -47,6 +47,8 @@ Al abrir, la app consulta la última versión publicada en GitHub. Si la app o u
 
 «Compartir o traer un equipo», en Perfil, copia los modelos de cada rol como texto para pasárselos a otra persona. Uno recibido sólo llena la grilla: todavía tenés que revisarlo y aplicarlo o guardarlo.
 
+«Conexiones y skills», en Perfil, muestra a qué servicios MCP llega cada herramienta y qué skills tiene. Podés conectar las del catálogo de Chuli y agregar una skill desde una carpeta; antes de cambiar algo ves el plan. De las conexiones que no agregó Chuli sólo muestra el servidor o el programa, porque el resto puede contener claves. Para escribir una conexión a mano o quitar una skill, usá `chuli`.
+
 La guía de primera vez y **Perfil de Chuli** usan el mismo instalador que `chuli`. Necesitan PowerShell y Python 3.11 o posterior.
 
 - Elegís un equipo incluido, uno propio o el modelo y esfuerzo de cada rol. En AGY, los especialistas usan niveles (`pro`, `flash`, `flash_lite`, `inherit`).

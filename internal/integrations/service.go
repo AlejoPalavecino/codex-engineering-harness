@@ -41,8 +41,10 @@ type ConfiguredServer struct {
 	ID        string `json:"id"`
 	Transport string `json:"transport"`
 	Target    string `json:"target"`
-	Managed   bool   `json:"managed"`
-	TokenEnv  string `json:"token_env"`
+	// Command is the program of a local server, without its arguments.
+	Command  string `json:"command"`
+	Managed  bool   `json:"managed"`
+	TokenEnv string `json:"token_env"`
 }
 
 type CustomMCP struct {

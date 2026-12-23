@@ -97,6 +97,8 @@ type Profiles struct {
 
 	mu    sync.Mutex
 	plans map[string]*pendingPlan
+	// tools are the reviewed changes to MCP connections and skills.
+	tools map[string]*pendingTool
 	// busy allows one profile operation at a time: diagnosing or preparing
 	// while a change is applied would read a half-written profile. Close
 	// takes it for good.
@@ -115,7 +117,7 @@ func NewProfiles() *Profiles { return newProfiles("") }
 
 func newProfiles(source string) *Profiles {
 	life, end := context.WithCancel(context.Background())
-	return &Profiles{source: source, now: time.Now, plans: map[string]*pendingPlan{}, life: life, end: end}
+	return &Profiles{source: source, now: time.Now, plans: map[string]*pendingPlan{}, tools: map[string]*pendingTool{}, life: life, end: end}
 }
 
 // readOnly bounds a Prepare or Doctor like the CLI and also stops it when the
@@ -290,7 +292,7 @@ func (s *Profiles) Close() {
 	s.busy.Lock()
 	s.mu.Lock()
 	plans := s.plans
-	s.plans = map[string]*pendingPlan{}
+	s.plans, s.tools = map[string]*pendingPlan{}, map[string]*pendingTool{}
 	s.mu.Unlock()
 	for _, pp := range plans {
 		pp.p.Cleanup()

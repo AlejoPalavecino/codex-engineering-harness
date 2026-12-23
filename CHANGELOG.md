@@ -2,6 +2,8 @@
 
 ## [Sin publicar]
 
+- **Chuli App** muestra las conexiones MCP y las skills de cada herramienta. Conecta las del catálogo y agrega skills propias, con plan y confirmación.
+- **Manager:** agregar una skill ya no escribe ni borra dentro de una carpeta existente con el mismo nombre.
 - **Chuli App** se instala, actualiza y quita en Windows con `install-chuli-app-windows.ps1`, que comprueba la suma publicada. Perfil copia un equipo de modelos como texto y acepta uno recibido.
 - **Chuli App** abre una sesión desde una tarea del tablero, agrupa las sesiones por tarea y muestra en Inicio qué le toca a cada responsable.
 - **Chuli App** avisa cuando hay una versión publicada más nueva que la app o que un perfil instalado. Consulta GitHub al abrir, se puede apagar y no instala nada por su cuenta.
