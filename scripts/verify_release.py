@@ -11,7 +11,7 @@ import tarfile
 from tempfile import NamedTemporaryFile
 import zipfile
 
-from package_release import profile_files
+from package_release import INSTALLERS, profile_files
 
 ROOT = Path(__file__).resolve().parents[1]
 CHECKSUMS = "SHA256SUMS.txt"
@@ -128,6 +128,7 @@ def candidate_manifest(version, directory, check):
         f"chuli_v{version}_linux_amd64.tar.gz", f"chuli_v{version}_darwin_arm64.tar.gz",
         "install-chuli-windows.ps1", f"chuli-app_v{version}_windows_amd64.zip",
         f"chuli-app_v{version}_linux_amd64.tar.gz", f"chuli-app_v{version}_darwin_arm64.tar.gz",
+        "install-chuli-app-windows.ps1",
     )
     expected = {*files, CHECKSUMS} if check else set(files)
     actual = {path.name for path in directory.iterdir()}
@@ -141,7 +142,7 @@ def candidate_manifest(version, directory, check):
         if path.is_symlink() or not path.is_file() or not path.stat().st_size:
             raise ValueError(f"Invalid release asset: {name}")
 
-    profile, windows, linux, macos, installer, app_windows, app_linux, app_macos = (directory / name for name in files)
+    profile, windows, linux, macos, _, app_windows, app_linux, app_macos, _ = (directory / name for name in files)
     for path, validate in ((profile, lambda path: verify_zip(path, version)),
                            (windows, verify_zip), (linux, verify_tar), (macos, verify_tar),
                            (app_windows, lambda path: verify_zip(path, members=("chuli-app.exe", *APP_NOTICES))),
@@ -151,8 +152,9 @@ def candidate_manifest(version, directory, check):
             validate(path)
         except (OSError, ValueError, EOFError, zipfile.BadZipFile, tarfile.TarError) as exc:
             raise ValueError(f"{path.name}: {exc}") from exc
-    if installer.read_bytes() != (ROOT / "scripts/install-manager.ps1").read_bytes():
-        raise ValueError("Packaged installer differs from the reviewed source")
+    for asset, source in INSTALLERS.items():
+        if (directory / asset).read_bytes() != (ROOT / source).read_bytes():
+            raise ValueError(f"Packaged installer differs from the reviewed source: {asset}")
     return "".join(f"{digest(directory / name)}  {name}\n" for name in files).encode("ascii")
 
 

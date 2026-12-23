@@ -73,3 +73,32 @@ export function teamRequest(c: ProfileClient, action: "install" | "models", team
   const preset = c.presets.find((p) => sameTeam(p.roles, team));
   return { client: c.id, action, preset: preset?.id ?? "", roles: team, adoptGentle: false };
 }
+
+/** A team as text, to pass it to someone else. AGY's label is left out: it names a model of this account. */
+export function teamToText(client: string, roles: RoleSpec[], team: TeamRoles): string {
+  const out = Object.fromEntries(roles.filter((r) => team[r.id]).map((r) => [r.id, { model: team[r.id].model, effort: team[r.id].effort }]));
+  return JSON.stringify({ chuliTeam: 1, client, roles: out }, null, 2);
+}
+
+/** Reads teamToText. It only checks the shape: the models are checked again when the plan is prepared or the team is saved. */
+export function teamFromText(text: string, client: ProfileClient, clients: string[], roles: RoleSpec[]): TeamRoles {
+  let data: { chuliTeam?: unknown; client?: unknown; roles?: Record<string, { model?: unknown; effort?: unknown } | undefined> } | null;
+  try {
+    data = JSON.parse(text);
+  } catch {
+    throw new Error("El texto no es un equipo de Chuli: pegalo completo, desde la primera llave hasta la última.");
+  }
+  if (typeof data !== "object" || data === null || typeof data.roles !== "object" || data.roles === null || data.chuliTeam === undefined)
+    throw new Error("El texto no es un equipo de Chuli.");
+  if (data.chuliTeam !== 1) throw new Error("Este equipo se creó con una versión más nueva de Chuli. Actualizá la app para usarlo.");
+  if (data.client !== client.id)
+    throw new Error(clients.includes(String(data.client)) ? `Este equipo es para otra herramienta (${data.client}). Elegí su pestaña y volvé a pegarlo.` : "Este equipo es para una herramienta que esta app no conoce.");
+  const team: TeamRoles = {};
+  const valid = (v: unknown): v is string => typeof v === "string" && /^[\w.:/ ()+-]{1,120}$/.test(v);
+  for (const r of roles) {
+    const role = data.roles[r.id];
+    if (!valid(role?.model) || !valid(role?.effort)) throw new Error(`Al equipo le falta un modelo o un esfuerzo válido para ${r.name}.`);
+    team[r.id] = { model: role.model, effort: role.effort };
+  }
+  return team;
+}

@@ -1,4 +1,4 @@
-"""Package the profile, native Manager, Chuli App, or standalone Windows installer."""
+"""Package the profile, native Manager, Chuli App, or standalone Windows installers."""
 
 import argparse
 from io import BytesIO
@@ -8,6 +8,11 @@ import zipfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
+# Release asset of each standalone Windows installer and its reviewed source.
+INSTALLERS = {
+    "install-chuli-windows.ps1": "scripts/install-manager.ps1",
+    "install-chuli-app-windows.ps1": "scripts/install-app.ps1",
+}
 PROFILE_DIRS = ("agents/", "config/", "docs/protocols/", "skills/", "licenses/", "LICENSES/", "third_party/")
 PROFILE_FILES = {
     "VERSION", "LICENSE", "THIRD_PARTY_NOTICES.md", "templates/feature-tasks.md",
@@ -74,10 +79,11 @@ def main():
     version = (ROOT / "VERSION").read_text().strip()
     args.output.mkdir(parents=True, exist_ok=True)
     if args.kind == "installer":
-        source = ROOT / "scripts/install-manager.ps1"
-        if source.is_symlink() or not source.is_file():
-            raise ValueError("Invalid installer source")
-        (args.output / "install-chuli-windows.ps1").write_bytes(source.read_bytes())
+        for asset, name in INSTALLERS.items():
+            source = ROOT / name
+            if source.is_symlink() or not source.is_file():
+                raise ValueError(f"Invalid installer source: {name}")
+            (args.output / asset).write_bytes(source.read_bytes())
         return
     if args.kind == "profile":
         package_profile(args.output, version)

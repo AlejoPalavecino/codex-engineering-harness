@@ -2,6 +2,18 @@
 
 App de escritorio para seguir varios proyectos: documentación, tableros TTP, GitHub, trazabilidad, entornos, arquitectura y sesiones de agente. El Manager (`chuli`) no la instala ni la actualiza: se descarga aparte.
 
+## Instalar en Windows
+
+Descargá `install-chuli-app-windows.ps1` desde la [última release](https://github.com/AlejoPalavecino/codex-engineering-harness/releases/latest). Sin `-Apply` sólo muestra qué va a hacer.
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\install-chuli-app-windows.ps1 -Apply
+```
+
+Comprueba la suma publicada, instala en `%LOCALAPPDATA%\Programs\ChuliApp` y crea el acceso directo en el menú Inicio. No necesita permisos de administrador. Con la app cerrada, el mismo comando la actualiza; con `-Uninstall -Apply` la quita y conserva tus proyectos, sesiones y worktrees.
+
+Está disponible desde la versión siguiente a la 3.0.0. En otros sistemas, o con una versión anterior, descargala a mano.
+
 ## Descargar y abrir
 
 1. Descargá `chuli-app_v<versión>_<sistema>` desde la [última release](https://github.com/AlejoPalavecino/codex-engineering-harness/releases/latest) y compará su SHA-256 con `SHA256SUMS.txt`.
@@ -15,7 +27,7 @@ App de escritorio para seguir varios proyectos: documentación, tableros TTP, Gi
 | Linux x64 | GTK 4, WebKitGTK 6 y glibc 2.38 o posterior (Ubuntu 24.04 o equivalente) |
 | macOS ARM64 | Permitir la app en Privacidad y seguridad si el sistema la bloquea |
 
-La app no está firmada. Si el sistema muestra una advertencia, abrila sólo cuando la suma coincida con la publicada. Para actualizarla, reemplazá el ejecutable: tus proyectos y sesiones se guardan aparte.
+La app no está firmada. Si el sistema muestra una advertencia, abrila sólo cuando la suma coincida con la publicada. Si la descargaste a mano, para actualizarla reemplazá el ejecutable: tus proyectos y sesiones se guardan aparte.
 
 ## Moverse por un proyecto
 
@@ -32,6 +44,8 @@ En **Tableros**, «Trabajar en una sesión» crea una sesión para esa tarea. «
 ## Instalar y cambiar el equipo de modelos
 
 Al abrir, la app consulta la última versión publicada en GitHub. Si la app o un perfil quedaron atrás, **Perfil de Chuli** lo marca y dice qué actualizar. La consulta es anónima y se apaga desde ahí. Una compilación local no conoce su versión, así que sólo compara los perfiles.
+
+«Compartir o traer un equipo», en Perfil, copia los modelos de cada rol como texto para pasárselos a otra persona. Uno recibido sólo llena la grilla: todavía tenés que revisarlo y aplicarlo o guardarlo.
 
 La guía de primera vez y **Perfil de Chuli** usan el mismo instalador que `chuli`. Necesitan PowerShell y Python 3.11 o posterior.
 

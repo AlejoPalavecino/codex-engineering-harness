@@ -1,4 +1,4 @@
-"""The standalone Windows installer is shipped from reviewed source bytes."""
+"""The standalone Windows installers are shipped from reviewed source bytes."""
 from pathlib import Path
 import subprocess
 import sys
@@ -9,7 +9,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 class ManagerInstallerPackage(unittest.TestCase):
-    def test_installer_asset_is_exact_source_and_only_expected_file(self):
+    def test_installer_assets_are_exact_source_and_only_expected_files(self):
         with tempfile.TemporaryDirectory(prefix="chuli-installer-package-") as folder:
             result = subprocess.run(
                 [sys.executable, "-X", "utf8", "-B", str(ROOT / "scripts/package_release.py"), "installer", folder],
@@ -17,5 +17,7 @@ class ManagerInstallerPackage(unittest.TestCase):
             )
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
             target = Path(folder)
-            self.assertEqual([p.name for p in target.iterdir()], ["install-chuli-windows.ps1"])
-            self.assertEqual((target / "install-chuli-windows.ps1").read_bytes(), (ROOT / "scripts/install-manager.ps1").read_bytes())
+            expected = {"install-chuli-windows.ps1": "install-manager.ps1", "install-chuli-app-windows.ps1": "install-app.ps1"}
+            self.assertEqual({p.name for p in target.iterdir()}, set(expected))
+            for asset, source in expected.items():
+                self.assertEqual((target / asset).read_bytes(), (ROOT / "scripts" / source).read_bytes())
