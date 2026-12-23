@@ -13,8 +13,8 @@ El perfil se instala según tu cliente: `~/.codex` (`CODEX_HOME`), `~/.claude` (
 Desde Chuli 3 la ruta termina en `/v3`; con `/v2`, `@latest` se queda en 2.1.7. Con Go 1.26 o posterior instalado y el directorio `bin` de Go en tu `PATH`, podés instalar Chuli Manager desde Windows, Linux o macOS:
 
 ```sh
-# Stable channel: the latest release (v3.0.0)
-go install github.com/AlejoPalavecino/codex-engineering-harness/v3/cmd/chuli@v3.0.0
+# Stable channel: the latest release (v3.1.0)
+go install github.com/AlejoPalavecino/codex-engineering-harness/v3/cmd/chuli@v3.1.0
 
 # O siempre la última release estable etiquetada
 go install github.com/AlejoPalavecino/codex-engineering-harness/v3/cmd/chuli@latest

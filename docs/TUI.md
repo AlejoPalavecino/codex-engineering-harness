@@ -73,7 +73,7 @@ Para probar desde el checkout: `go run ./cmd/chuli integrations list`. Usá un `
 El rediseño local incorpora el logotipo pixel-art de la PC retro y las letras en bloque `CHULI` con sombra sobre fondo oscuro, manteniendo una paleta verde neón, ámbar y beige de alto contraste. Conserva las mismas operaciones y atajos de teclado. En terminales anchas (`>= 100` cols), el menú principal muestra la explicación lateral y la tarjeta enmarcada del equipo activo con los 7 roles y sus badges de esfuerzo; en anchos menores se apila y se compactan los nombres. El destino completo y los cambios permanecen disponibles al desplazar la vista previa. La ruta abreviada de la cabecera es sólo una ayuda visual.
 
 ```text
-  ▄█▀▀▀▀▀▀▀▀▀▀▀▀█▄░   ● MULTI-CLIENT HARNESS · v3.0.0
+  ▄█▀▀▀▀▀▀▀▀▀▀▀▀█▄░   ● MULTI-CLIENT HARNESS · v3.1.0
   ██  ▀▄        ██░   ▄█████▄ ██░ ██░ ██░ ██░ ██░    █████░
   ██  ▄▀ ▄▄▄    ██░   ██░  ▀▀ ██░ ██░ ██░ ██░ ██░     ▐█▌░
   ▀█▄▄▄▄▄▄▄▄▄▄▄▄█▀░   ██░     ██████░ ██░ ██░ ██░     ▐█▌░

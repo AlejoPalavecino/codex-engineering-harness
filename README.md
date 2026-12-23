@@ -71,10 +71,11 @@ El primero muestra los cambios y el segundo los aplica con respaldo. Cambiá `cl
 
 ## 02 · La app
 
-![Chuli App en la vista Tableros: cada funcionalidad muestra su avance y si el validador del perfil la considera válida.](assets/screenshots/chuli-app-tableros.png)
+![Chuli App en la vista Tableros: tareas agrupadas por estado, con lo bloqueado primero, y la opción de trabajar cada una en una sesión.](assets/screenshots/chuli-app-tableros.png)
 
 | Vista | Qué te responde |
 | --- | --- |
+| **Inicio** | ¿Qué necesita mi atención, qué está en curso y qué me toca? |
 | **Documentos** | ¿Qué dice la documentación? Con índice, búsqueda y diagramas Mermaid |
 | **Tableros** | ¿Qué está hecho, qué falta y con qué evidencia? |
 | **GitHub** | ¿Qué PR e issues están abiertos? |
@@ -83,9 +84,11 @@ El primero muestra los cambios y el segundo los aplica con respaldo. Cambiá `cl
 | **Entornos** | ¿Hasta dónde llegó cada PR: desarrollo, pruebas o producción? |
 | **Sesiones** | ¿Qué está haciendo cada agente y cuál espera una respuesta? |
 
-Las seis primeras son de sólo lectura. **Sesiones** abre Codex, Claude Code, AGY CLI o una shell en una terminal integrada, cada una con su propia copia de trabajo de Git para no pisar tu rama. No desactiva las confirmaciones ni el sandbox del cliente.
+Las siete primeras son de sólo lectura. **Sesiones** abre Codex, Claude Code, AGY CLI o una shell en una terminal integrada, cada una con su propia copia de trabajo de Git para no pisar tu rama; también se puede empezar desde una tarea del tablero. No desactiva las confirmaciones ni el sandbox del cliente.
 
-Descomprimí el archivo y abrí `chuli-app`. La app no está firmada, así que Windows o macOS pueden mostrar una advertencia. [Requisitos, límites y compilación](docs/APP.md)
+**Perfil de Chuli** cambia los modelos de cada rol, conecta servicios MCP y agrega skills, siempre con un plan que confirmás antes.
+
+En Windows, `install-chuli-app-windows.ps1` la instala y la actualiza. En otros sistemas, descomprimí el archivo y abrí `chuli-app`. La app no está firmada, así que Windows o macOS pueden mostrar una advertencia. [Requisitos, límites y compilación](docs/APP.md)
 
 <a name="como-trabaja"></a>
 
@@ -183,7 +186,7 @@ Una instrucción orienta al agente; no es un permiso. Para impedir algo irrevers
 | Instalar, actualizar o volver atrás | [Instalación](docs/INSTALLATION.md) |
 | Operar el Manager y su CLI | [Manager](docs/TUI.md) |
 | Usar o compilar la app | [Chuli App](docs/APP.md) |
-| Ver qué cambió | [Release 3.0.0](docs/releases/v3.0.0.md) · [Changelog](CHANGELOG.md) |
+| Ver qué cambió | [Release 3.1.0](docs/releases/v3.1.0.md) · [Changelog](CHANGELOG.md) |
 | Entender las decisiones del producto | [Trayectoria y roadmap](docs/ROADMAP.md) |
 | Revisar pruebas y límites de evidencia | [Verificación](docs/TESTING.md) · [Evaluación conductual](docs/EVALUATION.md) |
 | Operar y evaluar una entrega | [Operación y evolución](docs/protocols/OPERATIONS.md) |

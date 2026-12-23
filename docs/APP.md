@@ -12,7 +12,7 @@ powershell -ExecutionPolicy Bypass -File .\install-chuli-app-windows.ps1 -Apply
 
 Comprueba la suma publicada, instala en `%LOCALAPPDATA%\Programs\ChuliApp` y crea el acceso directo en el menú Inicio. No necesita permisos de administrador. Con la app cerrada, el mismo comando la actualiza; con `-Uninstall -Apply` la quita y conserva tus proyectos, sesiones y worktrees.
 
-Está disponible desde la versión siguiente a la 3.0.0. En otros sistemas, o con una versión anterior, descargala a mano.
+Está disponible desde la 3.1.0. En otros sistemas, o con una versión anterior, descargala a mano.
 
 ## Descargar y abrir
 
