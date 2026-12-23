@@ -2,6 +2,7 @@
 
 ## [Sin publicar]
 
+- **Chuli App** abre una sesión desde una tarea del tablero, agrupa las sesiones por tarea y muestra en Inicio qué le toca a cada responsable.
 - **Chuli App** avisa cuando hay una versión publicada más nueva que la app o que un perfil instalado. Consulta GitHub al abrir, se puede apagar y no instala nada por su cuenta.
 - **Chuli App** abre cada proyecto en **Inicio**, con lo que necesita atención y lo que está en curso. Una barra lateral reemplaza las pestañas y Ctrl K busca vistas, tareas, documentos y sesiones.
 - **Tableros** separa activos y terminados y agrupa las tareas por estado. Los diagramas se pueden ampliar a toda la ventana.

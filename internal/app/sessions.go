@@ -60,6 +60,10 @@ type SessionRecord struct {
 	WorktreePath string    `json:"worktreePath"`
 	CreatedAt    time.Time `json:"createdAt"`
 	LastActiveAt time.Time `json:"lastActiveAt"`
+	// BoardPath and TaskID name the board task the session works on, both or
+	// neither. Sessions saved by earlier versions have none.
+	BoardPath string `json:"boardPath,omitempty"`
+	TaskID    string `json:"taskID,omitempty"`
 }
 
 type sessionStoreFile struct {
@@ -291,6 +295,8 @@ type CreateSessionRequest struct {
 	BaseRef   string `json:"baseRef,omitempty"`
 	Cols      int    `json:"cols,omitempty"`
 	Rows      int    `json:"rows,omitempty"`
+	BoardPath string `json:"boardPath,omitempty"`
+	TaskID    string `json:"taskID,omitempty"`
 }
 
 type activeSession struct {
@@ -382,6 +388,9 @@ func (m *SessionManager) Create(ctx context.Context, req CreateSessionRequest) (
 	if title == "" {
 		return SessionView{}, errors.New("el título de la sesión no puede estar vacío")
 	}
+	if (req.BoardPath != "" || req.TaskID != "") && (!isBoardPath(req.BoardPath) || !boardTaskID.MatchString(req.TaskID)) {
+		return SessionView{}, fmt.Errorf("tarea inválida: %q en %q", req.TaskID, req.BoardPath)
+	}
 	proj, err := m.projects.Get(req.ProjectID)
 	if err != nil {
 		return SessionView{}, err
@@ -396,6 +405,9 @@ func (m *SessionManager) Create(ctx context.Context, req CreateSessionRequest) (
 	slug := strings.TrimSpace(req.Slug)
 	if slug == "" {
 		slug = slugifySessionTitle(title)
+		if req.TaskID != "" {
+			slug = freeSessionSlug(ctx, proj.Path, slug)
+		}
 	}
 	if !safeWorktreeSlug.MatchString(slug) || isReservedWinName(slug) {
 		return SessionView{}, fmt.Errorf("nombre de sesión inválido (usá letras, dígitos o guiones): %q", slug)
@@ -436,6 +448,8 @@ func (m *SessionManager) Create(ctx context.Context, req CreateSessionRequest) (
 		WorktreePath: wtInfo.Path,
 		CreatedAt:    ts,
 		LastActiveAt: ts,
+		BoardPath:    req.BoardPath,
+		TaskID:       req.TaskID,
 	}
 	if err := m.sessions.Upsert(rec); err != nil {
 		return SessionView{}, err
@@ -798,6 +812,20 @@ var accentReplacer = strings.NewReplacer(
 	"ú", "u", "ù", "u", "ü", "u", "û", "u",
 	"ñ", "n",
 )
+
+// freeSessionSlug numbers slug when its branch exists: a task may have several
+// sessions, and all of them start from the task's title.
+func freeSessionSlug(ctx context.Context, repo, slug string) string {
+	next := slug
+	for n := 2; n < 100; n++ {
+		if _, err := gitOutput(ctx, repo, "", "show-ref", "--verify", "--quiet", "refs/heads/"+worktreeBranchPrefix+next); err != nil {
+			break
+		}
+		suffix := fmt.Sprintf("-%d", n)
+		next = strings.TrimRight(slug[:min(len(slug), 64-len(suffix))], "-") + suffix
+	}
+	return next
+}
 
 func slugifySessionTitle(title string) string {
 	s := accentReplacer.Replace(strings.ToLower(strings.TrimSpace(title)))

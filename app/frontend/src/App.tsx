@@ -9,6 +9,7 @@ import { HomeView, type RemoteCache } from "./Home";
 import { ProfileView } from "./Profile";
 import { SearchDialog, type SearchTarget } from "./Search";
 import { SessionsView } from "./Sessions";
+import type { TaskRef } from "./boardState";
 import { Sidebar } from "./Sidebar";
 import { UpdatesPanel, useUpdates } from "./Updates";
 import { TaskboardsView, type BoardFocus } from "./Taskboards";
@@ -43,7 +44,7 @@ export function App({ api, docsApi, boardsApi, githubApi, profileApi, traceApi, 
   // Last view of each project: a project starts in Inicio and is resumed where it was left.
   const [openViews, setOpenViews] = useState<Record<string, View>>({});
   const [searching, setSearching] = useState(false);
-  const [creatingSession, setCreatingSession] = useState(false);
+  const [creatingSession, setCreatingSession] = useState<boolean | TaskRef>(false);
   // Bumped when a jump comes from outside the view, so the focus follows it.
   const [jumpSeq, setJumpSeq] = useState(0);
   const main = useRef<HTMLElement>(null);
@@ -436,7 +437,19 @@ export function App({ api, docsApi, boardsApi, githubApi, profileApi, traceApi, 
                     }
                   />
                 ) : view === "boards" && boardsApi ? (
-                  <TaskboardsView api={boardsApi} projectId={selected.id} focus={boardFocus ?? undefined} />
+                  <TaskboardsView
+                    api={boardsApi}
+                    projectId={selected.id}
+                    focus={boardFocus ?? undefined}
+                    onStartSession={
+                      sessionsApi &&
+                      ((task) =>
+                        jump(() => {
+                          showView(selected.id, "sessions");
+                          setCreatingSession(task);
+                        }))
+                    }
+                  />
                 ) : view === "github" && githubApi ? (
                   <GitHubView api={githubApi} projectId={selected.id} />
                 ) : view === "environments" && environmentsApi ? (
@@ -466,7 +479,9 @@ export function App({ api, docsApi, boardsApi, githubApi, profileApi, traceApi, 
                       })
                     }
                     createTerminal={createTerminal}
-                    startCreating={creatingSession}
+                    startCreating={creatingSession !== false}
+                    task={typeof creatingSession === "object" ? creatingSession : undefined}
+                    onOpenBoard={boardsApi ? (path, task) => jump(() => showBoard(selected.id, path, task)) : undefined}
                   />
                 ) : view === "trace" && traceApi ? (
                   <TraceView
