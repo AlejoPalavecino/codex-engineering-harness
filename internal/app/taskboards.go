@@ -66,6 +66,7 @@ type Board struct {
 var (
 	boardTitle  = regexp.MustCompile(`(?m)^# +(.+?)\s*$`)
 	boardHeader = regexp.MustCompile(`(?m)^### ([A-Z][A-Z0-9]*-\d{3,}) [—-] (.+?)\s*$`)
+	boardTaskID = regexp.MustCompile(`^[A-Z][A-Z0-9]*-\d{3,}$`)
 	boardMeta   = regexp.MustCompile(`(?m)^- \*\*Approval:\*\* (.*?)\s*$`)
 	boardField  = regexp.MustCompile(`(?m)^- \*\*(State|Depends on|Owner|Acceptance|Evidence|Blocker|Requirements|Verification):\*\* (.*?)\s*$`)
 	boardMode   = regexp.MustCompile(`(?m)^- \*\*Evidence mode:\*\* (.*?)\s*$`)
@@ -137,6 +138,17 @@ func ParseBoard(path, text string) Board {
 		b.Tasks = append(b.Tasks, task)
 	}
 	return b
+}
+
+// ProjectUser is the name Git signs with in root, "" when none is set. Boards
+// write people in Owner, so it tells which tasks are the user's.
+func ProjectUser(ctx context.Context, root string) (string, error) {
+	out, err := gitOutput(ctx, root, "", "config", "user.name")
+	var exit *exec.ExitError
+	if errors.As(err, &exit) && exit.ExitCode() == 1 {
+		return "", nil
+	}
+	return strings.TrimSpace(out), err
 }
 
 func isBoardPath(rel string) bool {

@@ -7,6 +7,7 @@ import {
   type SessionView,
   type SessionsApi,
 } from "./api";
+import { taskBrief, taskLabel, type TaskRef } from "./boardState";
 import { LiveInspector } from "./LiveInspector";
 import { TerminalPane, type TerminalHandle } from "./TerminalPane";
 
@@ -36,6 +37,9 @@ interface SessionsViewProps {
   createTerminal?: () => TerminalHandle;
   /** Opens with the new session form ready. */
   startCreating?: boolean;
+  /** Task the new session is for. */
+  task?: TaskRef;
+  onOpenBoard?: (path: string, task?: string) => void;
 }
 
 function stateBadge(state: SessionState): { symbol: string; label: string; className: string } {
@@ -56,6 +60,22 @@ function defaultClientId(list: AgentClient[]): string {
   return shell?.id ?? list[0]?.id ?? "shell";
 }
 
+/** Sessions of the same task together, in the order of their newest session; without tasks, one plain list. */
+function groupByTask(sessions: SessionView[]): { label: string; heading?: string; sessions: SessionView[] }[] {
+  const all = "Sesiones del proyecto";
+  if (!sessions.some((s) => s.taskID)) return [{ label: all, sessions }];
+  const groups = new Map<string, { label: string; heading: string; sessions: SessionView[] }>();
+  for (const s of sessions) {
+    const heading = s.taskID ? taskLabel(s) : "Sin tarea";
+    const g = groups.get(heading) ?? { label: `${all}: ${heading}`, heading, sessions: [] };
+    g.sessions.push(s);
+    groups.set(heading, g);
+  }
+  const loose = groups.get("Sin tarea");
+  groups.delete("Sin tarea");
+  return [...groups.values(), ...(loose ? [loose] : [])];
+}
+
 export function SessionsView({
   api,
   projectId,
@@ -63,6 +83,8 @@ export function SessionsView({
   onSelectSession,
   createTerminal,
   startCreating = false,
+  task: startTask,
+  onOpenBoard,
 }: SessionsViewProps) {
   const [clients, setClients] = useState<AgentClient[]>([]);
   const [sessions, setSessions] = useState<SessionView[]>([]);
@@ -72,8 +94,11 @@ export function SessionsView({
   const [error, setError] = useState<string | null>(null);
 
   const [creating, setCreating] = useState(startCreating);
-  const [title, setTitle] = useState("");
-  const [clientId, setClientId] = useState("shell");
+  const [title, setTitle] = useState(startTask ? `${startTask.taskID} ${startTask.title}` : "");
+  const [task, setTask] = useState<TaskRef | undefined>(startTask);
+  const [briefed, setBriefed] = useState<string | null>(null);
+  // A task is work for an agent: the first one installed is chosen when the list arrives.
+  const [clientId, setClientId] = useState(startTask ? "" : "shell");
   const [baseRef, setBaseRef] = useState("");
 
   const [deleteSummary, setDeleteSummary] = useState<SessionRemoveSummary | null>(null);
@@ -179,8 +204,10 @@ export function SessionsView({
         baseRef: baseRef.trim() || undefined,
         cols: 80,
         rows: 24,
+        ...(task && { boardPath: task.boardPath, taskID: task.taskID }),
       });
       setTitle("");
+      setTask(undefined);
       setBaseRef("");
       setCreating(false);
       await loadAll();
@@ -203,6 +230,16 @@ export function SessionsView({
       setError(errorMessage(err));
     } finally {
       setBusy(false);
+    }
+  }
+
+  async function handleBrief(s: SessionView) {
+    setError(null);
+    try {
+      await api.write(s.id, taskBrief(s));
+      setBriefed(s.id);
+    } catch (err) {
+      setError(errorMessage(err));
     }
   }
 
@@ -301,6 +338,14 @@ export function SessionsView({
 
         {creating && (
           <form className="session-form" aria-label="Nueva sesión" onSubmit={handleCreate}>
+            {task && (
+              <p className="session-form-task">
+                Para <strong>{taskLabel(task)}</strong>
+                <button type="button" className="ghost" disabled={busy} onClick={() => setTask(undefined)}>
+                  Quitar tarea
+                </button>
+              </p>
+            )}
             <label>
               Título
               <input
@@ -349,56 +394,61 @@ export function SessionsView({
         ) : sessions.length === 0 ? (
           <p className="muted">No hay sesiones en este proyecto todavía.</p>
         ) : (
-          <ul className="session-list" aria-label="Sesiones del proyecto">
-            {sessions.map((s) => {
-              const badge = stateBadge(s.state);
-              const isCurrent = s.id === selected?.id;
-              return (
-                <li key={s.id}>
-                  <button
-                    type="button"
-                    className="session-item"
-                    aria-current={isCurrent ? "true" : undefined}
-                    onClick={() => {
-                      setDeleteSummary(null);
-                      selectSession(s.id);
-                    }}
-                  >
-                    <span className="session-item-top">
-                      <strong>{s.title}</strong>
-                      <span className={badge.className}>
-                        <span aria-hidden="true">{badge.symbol} </span>
-                        {badge.label}
-                      </span>
-                    </span>
-                    <span className="session-item-meta">
-                      <span>{s.client}</span>
-                      <span>{s.branch}</span>
-                    </span>
-                    {(s.worktree.dirty || s.worktree.aheadCommits > 0 || !s.worktree.exists) && (
-                      <span className="session-item-worktree">
-                        {!s.worktree.exists ? (
-                          <span className="notice">worktree ausente</span>
-                        ) : (
-                          <>
-                            {s.worktree.dirty && (
-                              <span className="notice">
-                                {s.worktree.changedFiles}{" "}
-                                {s.worktree.changedFiles === 1 ? "cambio" : "cambios"}
-                              </span>
+          groupByTask(sessions).map((g) => (
+            <section key={g.label} aria-label={g.label} className="session-group">
+              {g.heading && <h3>{g.heading}</h3>}
+              <ul className="session-list" aria-label={g.label}>
+                {g.sessions.map((s) => {
+                  const badge = stateBadge(s.state);
+                  const isCurrent = s.id === selected?.id;
+                  return (
+                    <li key={s.id}>
+                      <button
+                        type="button"
+                        className="session-item"
+                        aria-current={isCurrent ? "true" : undefined}
+                        onClick={() => {
+                          setDeleteSummary(null);
+                          selectSession(s.id);
+                        }}
+                      >
+                        <span className="session-item-top">
+                          <strong>{s.title}</strong>
+                          <span className={badge.className}>
+                            <span aria-hidden="true">{badge.symbol} </span>
+                            {badge.label}
+                          </span>
+                        </span>
+                        <span className="session-item-meta">
+                          <span>{s.client}</span>
+                          <span>{s.branch}</span>
+                        </span>
+                        {(s.worktree.dirty || s.worktree.aheadCommits > 0 || !s.worktree.exists) && (
+                          <span className="session-item-worktree">
+                            {!s.worktree.exists ? (
+                              <span className="notice">worktree ausente</span>
+                            ) : (
+                              <>
+                                {s.worktree.dirty && (
+                                  <span className="notice">
+                                    {s.worktree.changedFiles}{" "}
+                                    {s.worktree.changedFiles === 1 ? "cambio" : "cambios"}
+                                  </span>
+                                )}
+                                {s.worktree.aheadCommits > 0 && (
+                                  <span>+{s.worktree.aheadCommits} commits</span>
+                                )}
+                              </>
                             )}
-                            {s.worktree.aheadCommits > 0 && (
-                              <span>+{s.worktree.aheadCommits} commits</span>
-                            )}
-                          </>
+                          </span>
                         )}
-                      </span>
-                    )}
-                  </button>
-                </li>
-              );
-            })}
-          </ul>
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+            </section>
+          ))
         )}
       </aside>
 
@@ -417,6 +467,23 @@ export function SessionsView({
                 <p className="path">
                   {selected.client} · {selected.branch} · base {selected.baseRef}
                 </p>
+                {selected.taskID && (
+                  <p className="session-task">
+                    {onOpenBoard && selected.boardPath ? (
+                      <button type="button" className="ghost" onClick={() => onOpenBoard(selected.boardPath!, selected.taskID)}>
+                        Ver tarea {taskLabel(selected)}
+                      </button>
+                    ) : (
+                      <>Tarea {taskLabel(selected)}</>
+                    )}
+                    {selected.state === "running" && selected.client !== "shell" && (
+                      <button type="button" onClick={() => void handleBrief(selected)}>
+                        Escribir el pedido
+                      </button>
+                    )}
+                    {briefed === selected.id && <span role="status"> Quedó escrito en la terminal: revisalo y envialo con Enter.</span>}
+                  </p>
+                )}
               </div>
               <div className="sessions-toolbar-actions">
                 {selected.state === "running" ? (

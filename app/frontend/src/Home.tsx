@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { errorMessage, type Board, type DocsApi, type EnvironmentsApi, type EnvironmentsView, type GitHubApi, type GitHubData, type PendingDecision, type SessionsApi, type SessionView, type TaskboardsApi } from "./api";
-import { boardName, isFinished, nextStep } from "./boardState";
+import { boardName, isFinished, nextStep, openByOwner, type OwnedTask } from "./boardState";
 import { Icon } from "./Icon";
 import type { View } from "./views";
 
@@ -53,6 +53,24 @@ function Failed({ what, cause }: { what: string; cause: string }) {
   );
 }
 
+function TaskLinks({ tasks, onOpen }: { tasks: OwnedTask[]; onOpen(path: string, task: string): void }) {
+  return (
+    <ul className="home-list">
+      {tasks.map(({ board, task }) => (
+        <li key={`${board.path}-${task.id}`}>
+          <button type="button" className="home-row" onClick={() => onOpen(board.path, task.id)}>
+            <span className="home-title">{task.title}</span>
+            <span className={task.state === "BLOCKED" ? "home-bad" : "muted"}>{stateName[task.state] ?? task.state}</span>
+            <span className="muted home-next">{boardName(board)}</span>
+          </button>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+const stateName: Record<string, string> = { BLOCKED: "Bloqueada", IN_PROGRESS: "En curso", VERIFYING: "En verificación", READY: "Lista para empezar", PLANNED: "Pendiente" };
+
 function progress(b: Board): string {
   return `${b.done} de ${b.active} ${b.active === 1 ? "tarea" : "tareas"}`;
 }
@@ -65,6 +83,7 @@ function sessionState(s: SessionView, waiting: boolean): { text: string; classNa
 
 export function HomeView({ projectId, docsApi, boardsApi, sessionsApi, githubApi, environmentsApi, decisions, decisionsState, cache, onView, onOpenBoard, onOpenSession, onNewSession, onDecision }: Props) {
   const [boards, setBoards] = useState<Load<Board[]>>({});
+  const [user, setUser] = useState<Load<string>>({});
   const [sessions, setSessions] = useState<Load<SessionView[]>>({});
   const [github, setGitHub] = useState<Load<GitHubData>>({});
   const [environments, setEnvironments] = useState<Load<EnvironmentsView>>({});
@@ -84,6 +103,13 @@ export function HomeView({ projectId, docsApi, boardsApi, sessionsApi, githubApi
     const settle = (l: Load<SessionView[]>) => alive.current && n === turn.current.sessions && setSessions(l);
     sessionsApi?.list(projectId).then((value) => settle({ value }), (err) => settle({ error: errorMessage(err) }));
   }, [sessionsApi, projectId]);
+
+  const loadUser = useCallback(() => {
+    boardsApi?.user?.(projectId).then(
+      (value) => alive.current && setUser({ value }),
+      (err) => alive.current && setUser({ error: errorMessage(err) }),
+    );
+  }, [boardsApi, projectId]);
 
   const loadRemote = useCallback(
     (force: boolean) => {
@@ -117,6 +143,7 @@ export function HomeView({ projectId, docsApi, boardsApi, sessionsApi, githubApi
     alive.current = true;
     loadBoards();
     loadSessions();
+    loadUser();
     loadRemote(false);
     // Without the observer Inicio still works: «Actualizar» reads again.
     docsApi?.watch?.(projectId).catch(() => {});
@@ -127,7 +154,7 @@ export function HomeView({ projectId, docsApi, boardsApi, sessionsApi, githubApi
       offDocs?.();
       offExit?.();
     };
-  }, [docsApi, sessionsApi, projectId, loadBoards, loadSessions, loadRemote]);
+  }, [docsApi, sessionsApi, projectId, loadBoards, loadSessions, loadUser, loadRemote]);
 
   const list = boards.value ?? [];
   const active = list.filter((b) => !b.error && !isFinished(b));
@@ -146,6 +173,8 @@ export function HomeView({ projectId, docsApi, boardsApi, sessionsApi, githubApi
   const unknown = [boards.error && "los tableros", decisionsState === "error" && "las decisiones pendientes"].filter(Boolean).join(" ni ");
   const shownAttention = attention.slice(0, perBlock);
 
+  const share = openByOwner(list, user.value ?? "");
+
   const ordered = [...(sessions.value ?? [])].sort((a, b) => Number(b.state === "running") - Number(a.state === "running") || b.lastActiveAt.localeCompare(a.lastActiveAt));
   const pipeline = environments.value?.pipeline;
 
@@ -157,6 +186,7 @@ export function HomeView({ projectId, docsApi, boardsApi, sessionsApi, githubApi
           onClick={() => {
             loadBoards();
             loadSessions();
+            loadUser();
             loadRemote(true);
           }}
         >
@@ -232,6 +262,33 @@ export function HomeView({ projectId, docsApi, boardsApi, sessionsApi, githubApi
             </ul>
           )}
           {active.length > perBlock && <p className="muted">Hay {active.length - perBlock} más en Tableros.</p>}
+        </Block>
+      )}
+
+      {boardsApi?.user && boards.value && (user.value !== undefined || user.error) && share.mine.length + share.others.length > 0 && (
+        <Block title="Te toca">
+          {user.error ? (
+            <Failed what="No se pudo saber quién sos en este proyecto." cause={user.error} />
+          ) : !user.value ? (
+            <p className="muted">Git no tiene tu nombre en este proyecto: configurá user.name para ver tus tareas acá.</p>
+          ) : share.mine.length === 0 ? (
+            <p className="muted">Ninguna tarea abierta tiene a «{user.value}» como responsable.</p>
+          ) : (
+            <TaskLinks tasks={share.mine} onOpen={onOpenBoard} />
+          )}
+          {share.others.length > 0 && (
+            <details className="home-owners">
+              <summary>Qué tiene cada responsable</summary>
+              {share.others.map((o) => (
+                <section key={o.owner} aria-label={o.owner}>
+                  <h3>
+                    {o.owner} <span className="muted">({o.tasks.length})</span>
+                  </h3>
+                  <TaskLinks tasks={o.tasks} onOpen={onOpenBoard} />
+                </section>
+              ))}
+            </details>
+          )}
         </Block>
       )}
 

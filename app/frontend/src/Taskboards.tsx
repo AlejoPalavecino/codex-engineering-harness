@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { boardName, groupTasks, isFinished } from "./boardState";
+import { boardName, groupTasks, isFinished, type TaskRef } from "./boardState";
 import { errorMessage, type Board, type BoardTask, type TaskboardsApi, type Validity } from "./api";
 
 /** Board, and maybe task, to open and bring into view. A new object asks again. */
@@ -12,6 +12,8 @@ interface Props {
   api: TaskboardsApi;
   projectId: string;
   focus?: BoardFocus;
+  /** Offers to work on an open task in a new session. */
+  onStartSession?(task: TaskRef): void;
 }
 
 function ValidityLine({ validity }: { validity: Validity | undefined }) {
@@ -53,7 +55,7 @@ function Field({ label, value }: { label: string; value: string }) {
   );
 }
 
-function TaskItem({ task, focus }: { task: BoardTask; focus?: BoardFocus }) {
+function TaskItem({ task, focus, onStart }: { task: BoardTask; focus?: BoardFocus; onStart?: () => void }) {
   const label = `${task.id} ${task.title}`;
   const hasEvidence = task.evidence && task.evidence !== "none";
   const ref = useRef<HTMLLIElement>(null);
@@ -82,6 +84,11 @@ function TaskItem({ task, focus }: { task: BoardTask; focus?: BoardFocus }) {
       ) : (
         <p className="muted">Sin evidencia registrada.</p>
       )}
+      {onStart && task.state !== "DONE" && task.state !== "CANCELLED" && (
+        <button type="button" className="board-task-start" aria-label={`Trabajar en una sesión: ${label}`} onClick={onStart}>
+          Trabajar en una sesión
+        </button>
+      )}
     </li>
   );
 }
@@ -107,7 +114,7 @@ function Progress({ title, done, active }: { title: string; done: number; active
   );
 }
 
-function BoardDetail({ board, validity, focus }: { board: Board; validity: Validity | undefined; focus?: BoardFocus }) {
+function BoardDetail({ board, validity, focus, onStartSession }: { board: Board; validity: Validity | undefined; focus?: BoardFocus; onStartSession?: Props["onStartSession"] }) {
   const title = board.title || board.path;
   const ref = useRef<HTMLElement>(null);
   const task = board.tasks.find((t) => t.id === focus?.task)?.id;
@@ -141,7 +148,12 @@ function BoardDetail({ board, validity, focus }: { board: Board; validity: Valid
               <summary>{label}</summary>
               <ul className="board-tasks" aria-label={label}>
                 {g.tasks.map((t) => (
-                  <TaskItem key={t.id} task={t} focus={t.id === task ? focus : undefined} />
+                  <TaskItem
+                    key={t.id}
+                    task={t}
+                    focus={t.id === task ? focus : undefined}
+                    onStart={onStartSession && (() => onStartSession({ boardPath: board.path, taskID: t.id, title: t.title }))}
+                  />
                 ))}
               </ul>
             </details>
@@ -154,7 +166,7 @@ function BoardDetail({ board, validity, focus }: { board: Board; validity: Valid
 
 const validityMark: Record<Validity["status"], string> = { valid: "", invalid: "Inválido", unchecked: "Sin comprobar" };
 
-export function TaskboardsView({ api, projectId, focus }: Props) {
+export function TaskboardsView({ api, projectId, focus, onStartSession }: Props) {
   const [boards, setBoards] = useState<Board[] | null>(null);
   const [validity, setValidity] = useState<Record<string, Validity>>({});
   const [error, setError] = useState<string | null>(null);
@@ -261,7 +273,7 @@ export function TaskboardsView({ api, projectId, focus }: Props) {
               })}
             </ul>
           </nav>
-          <BoardDetail key={current.path} board={current} validity={validity[current.path]} focus={focus?.path === current.path ? focus : undefined} />
+          <BoardDetail key={current.path} board={current} validity={validity[current.path]} focus={focus?.path === current.path ? focus : undefined} onStartSession={onStartSession} />
         </div>
       )}
     </div>

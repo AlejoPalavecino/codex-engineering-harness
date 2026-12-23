@@ -110,6 +110,8 @@ export interface Validity {
 export interface TaskboardsApi {
   list(projectId: string): Promise<Board[]>;
   check(projectId: string, path: string): Promise<Validity>;
+  /** Name Git signs with in the project; "" when unset. */
+  user?(projectId: string): Promise<string>;
 }
 
 const boardsService = "main.TaskboardsService";
@@ -117,6 +119,7 @@ const boardsService = "main.TaskboardsService";
 export const taskboardsApi: TaskboardsApi = {
   list: async (projectId) => (await Call.ByName(`${boardsService}.List`, projectId)) ?? [],
   check: (projectId, path) => Call.ByName(`${boardsService}.Check`, projectId, path),
+  user: (projectId) => Call.ByName(`${boardsService}.User`, projectId),
 };
 
 export interface GitHubItem {
@@ -644,6 +647,9 @@ export interface SessionView {
   state: SessionState;
   worktree: WorktreeStatus;
   exitCode?: number;
+  /** Board task the session works on. */
+  boardPath?: string;
+  taskID?: string;
 }
 
 export interface CreateSessionRequest {
@@ -654,6 +660,8 @@ export interface CreateSessionRequest {
   baseRef?: string;
   cols?: number;
   rows?: number;
+  boardPath?: string;
+  taskID?: string;
 }
 
 export interface SessionRemoveSummary {

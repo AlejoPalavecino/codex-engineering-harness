@@ -41,6 +41,7 @@ var serviceInventory = map[string]map[string]string{
 	},
 	"TaskboardsService": {
 		"List":  "lee odd/tasks/*.md",
+		"User":  "git config user.name; solo lectura",
 		"Check": "corre el taskboard.py del perfil con python -I; solo lectura",
 	},
 	"GitHubService": {

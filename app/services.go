@@ -179,6 +179,15 @@ func (s *TaskboardsService) List(ctx context.Context, projectID string) ([]chuli
 	return chuliapp.ListBoards(ctx, root)
 }
 
+// User returns the name Git signs with in the project, to find the person's tasks.
+func (s *TaskboardsService) User(ctx context.Context, projectID string) (string, error) {
+	root, err := s.docs.root(projectID)
+	if err != nil {
+		return "", err
+	}
+	return chuliapp.ProjectUser(ctx, root)
+}
+
 // Check runs the profile's validator on one board. The validator is located
 // on every call, so installing a profile or Python takes effect right away.
 func (s *TaskboardsService) Check(ctx context.Context, projectID, path string) (chuliapp.Validity, error) {

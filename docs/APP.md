@@ -27,7 +27,7 @@ Un proyecto abre en **Inicio**: lo que espera tu respuesta o está bloqueado, lo
 - **Ampliar** muestra un diagrama en toda la ventana. `+` y `-` cambian el zoom, `0` lo ajusta y Escape lo cierra.
 - Inicio reutiliza por dos minutos lo leído de GitHub y de los entornos. **Actualizar** vuelve a consultarlo.
 
-Inicio muestra lo pendiente del proyecto, no lo asignado a una persona.
+En **Tableros**, «Trabajar en una sesión» crea una sesión para esa tarea. «Escribir el pedido» lo deja en la terminal del agente sin enviarlo. La sesión parte de un commit: si el tablero todavía no tiene commit, el agente no lo va a encontrar. **Inicio** compara el responsable de cada tarea (`Owner`) con el `user.name` de Git para mostrar qué te toca.
 
 ## Instalar y cambiar el equipo de modelos
 
