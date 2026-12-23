@@ -94,25 +94,41 @@ func TestToolsNeverShowKeys(t *testing.T) {
 		"dos":{"command":"C:\\Program Files\\nodejs\\npx.cmd","args":["-y","x","--api-key","SECRETO"],"env":{"K":"SECRETO"}},
 		"tres":{"command":"env KEY=SECRETO npx"},
 		"cuatro":{"command":"curl https://example.com/SECRETO"},
-		"cinco":{"url":"::SECRETO"}}}`)
+		"cinco":{"url":"::SECRETO"},
+		"seis":{"command":"C:\\Program Files\\nodejs\\npx.cmd mcp-remote https://mcp.example.com/u/SECRETO"},
+		"siete":{"command":["npx","--key","ab/SECRETO"]},
+		"https://u:SECRETO@host":{"command":"npx"},
+		"egolite":{"command":"npx"}}}`)
 	if err := os.WriteFile(filepath.Join(home, ".claude.json"), raw, 0o600); err != nil {
 		t.Fatal(err)
 	}
 	v, err := s.Tools(context.Background(), "claude")
-	if err != nil || v.ConnectionsError != "" || len(v.Others) != 5 {
+	if err != nil || v.ConnectionsError != "" || len(v.Others) != 9 {
 		t.Fatalf("%+v, %v", v, err)
 	}
 	out, _ := json.Marshal(v)
 	if strings.Contains(string(out), "SECRETO") {
 		t.Fatalf("se filtró una clave: %s", out)
 	}
-	if !strings.Contains(string(out), "api.example.com") || !strings.Contains(string(out), "npx.cmd") {
+	if !strings.Contains(string(out), "api.example.com") || !strings.Contains(string(out), `"egolite"`) {
 		t.Fatalf("no dice a dónde se conecta: %s", out)
 	}
 }
 
 func TestServerPlace(t *testing.T) {
-	for cmd, want := range map[string]string{"npx": "npx", "/usr/bin/engram": "engram", "npx -y SECRETO": "npx", "": "programa local", "A=B npx": "programa local"} {
+	program := filepath.Join(t.TempDir(), "Mis programas", "motor.exe")
+	writeFile(t, filepath.Dir(program), "motor.exe", "x")
+	for cmd, want := range map[string]string{
+		"npx": "npx", "uvx.cmd": "uvx.cmd", program: "motor.exe", "": "programa local",
+		// Whole lines written as the command.
+		program + " --key SECRETO": "programa local",
+		`C:\Program Files\nodejs\npx.cmd mcp-remote https://mcp.example.com/u/SECRETO`: "programa local",
+		`C:\tools\srv.exe --key=ab/SECRETO`:                                            "programa local",
+		"npx -y server --key abc/SECRETO":                                              "programa local",
+		"/usr/bin/engram --key ab/SECRETO":                                             "programa local",
+		`['npx', '-y', '@org/pkg', '--key', 'ab/SECRETO']`:                             "programa local",
+		"A=SECRETO npx": "programa local",
+	} {
 		if got := serverPlace(integrations.ConfiguredServer{Transport: "stdio", Command: cmd}); got != want {
 			t.Errorf("%q: %q, se esperaba %q", cmd, got, want)
 		}
@@ -192,5 +208,26 @@ func TestToolPlanExpiresAndWaitsItsTurn(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(home, "skills")); !os.IsNotExist(err) {
 		t.Fatal("dejó archivos")
+	}
+}
+
+func TestSkillPlanShowsEveryFileAndRejectsEarly(t *testing.T) {
+	s, home := toolsHome(t, "claude")
+	ctx := context.Background()
+	dir := skillAt(t, "notas")
+	for i := range 40 {
+		writeFile(t, dir, "docs/"+strings.Repeat("a", i+1)+".md", "x")
+	}
+	plan, err := s.PrepareSkill(ctx, "claude", dir)
+	if err != nil || strings.Count(plan.Preview, ".md\n") < 41 || !strings.Contains(plan.Preview, "scripts/run.py") {
+		t.Fatalf("faltan archivos en el plan: %v\n%s", err, plan.Preview)
+	}
+	s.Discard(plan.Token)
+	if _, err := s.ApplyTool(ctx, plan.Token); err == nil {
+		t.Fatal("se aplicó un plan cancelado")
+	}
+	writeFile(t, home, "skills/notas/mio.md", "x")
+	if _, err := s.PrepareSkill(ctx, "claude", dir); err == nil {
+		t.Fatal("se ofreció ocupar una carpeta existente")
 	}
 }

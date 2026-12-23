@@ -278,6 +278,7 @@ func (s *Profiles) Discard(token string) {
 	s.mu.Lock()
 	pp, ok := s.plans[token]
 	delete(s.plans, token)
+	delete(s.tools, token)
 	s.mu.Unlock()
 	if ok {
 		pp.p.Cleanup()

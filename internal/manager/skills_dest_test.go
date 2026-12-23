@@ -34,3 +34,23 @@ func TestAddCustomSkillKeepsAnExistingFolder(t *testing.T) {
 		t.Fatalf("se escribió dentro de la carpeta: %v", err)
 	}
 }
+
+// Copying the profile's own skills folder would copy the copy without end.
+func TestAddCustomSkillRejectsAFolderThatContainsTheProfile(t *testing.T) {
+	home := filepath.Join(t.TempDir(), "perfil")
+	for _, dir := range []string{filepath.Join(home, "skills"), home} {
+		if err := os.MkdirAll(dir, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		skill := "---\nname: " + filepath.Base(dir) + "\ndescription: Prueba\n---\n"
+		if err := os.WriteFile(filepath.Join(dir, "SKILL.md"), []byte(skill), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := (Manager{Home: home, Target: "claude"}).AddCustomSkill(dir); err == nil {
+			t.Fatalf("se aceptó %s", dir)
+		}
+		if _, err := os.Stat(filepath.Join(home, "skills", filepath.Base(dir))); !os.IsNotExist(err) {
+			t.Fatal("se empezó a copiar")
+		}
+	}
+}

@@ -17,6 +17,7 @@ export function ToolsPanel({ api, client, disabled, onApply }: Props) {
   const [view, setView] = useState<ToolsView | null>(null);
   const [plan, setPlan] = useState<ToolPlan | null>(null);
   const [working, setWorking] = useState(false);
+  const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const alive = useRef(true);
   useEffect(() => {
@@ -35,20 +36,26 @@ export function ToolsPanel({ api, client, disabled, onApply }: Props) {
   }, [plan]);
 
   const load = useCallback(async () => {
+    setLoading(true);
+    setError(null);
     try {
       const v = await api.tools(client.id);
       if (alive.current) setView(v);
     } catch (err) {
       if (alive.current) setError(errorMessage(err));
+    } finally {
+      if (alive.current) setLoading(false);
     }
   }, [api, client.id]);
   useEffect(() => {
     if (open) void load();
-  }, [open, load]);
+    // A new client object means that its profile was read again after a change.
+  }, [open, load, client]);
 
   async function prepare(ask: () => Promise<ToolPlan>) {
     setError(null);
     setPlan(null);
+    opener.current = document.activeElement as HTMLElement | null;
     setWorking(true);
     try {
       const p = await ask();
@@ -66,11 +73,26 @@ export function ToolsPanel({ api, client, disabled, onApply }: Props) {
     if (alive.current) await load();
   }
 
-  const locked = disabled || working || plan !== null;
+  function cancel(p: ToolPlan) {
+    setPlan(null);
+    void api.discard(p.token);
+  }
+
+  const locked = disabled || working || loading || plan !== null;
+
+  // Closing the plan leaves the keyboard nowhere: back to its button, or to
+  // the panel when the change replaced that button.
+  const opener = useRef<HTMLElement | null>(null);
+  const summary = useRef<HTMLElement>(null);
+  useEffect(() => {
+    if (locked || !opener.current) return;
+    if (document.activeElement === document.body) (opener.current.isConnected ? opener.current : summary.current)?.focus();
+    opener.current = null;
+  }, [locked]);
 
   return (
     <details className="tools" onToggle={(e) => setOpen(e.currentTarget.open)}>
-      <summary>Conexiones y skills</summary>
+      <summary ref={summary}>Conexiones y skills</summary>
       {error && (
         <p role="alert" className="notice">
           {error}
@@ -86,7 +108,7 @@ export function ToolsPanel({ api, client, disabled, onApply }: Props) {
             <button type="button" className="primary" disabled={disabled} onClick={() => void confirm(plan)}>
               Confirmar
             </button>
-            <button type="button" disabled={disabled} onClick={() => setPlan(null)}>
+            <button type="button" disabled={disabled} onClick={() => cancel(plan)}>
               Cancelar
             </button>
           </div>
@@ -133,8 +155,8 @@ export function ToolsPanel({ api, client, disabled, onApply }: Props) {
                 </details>
               </li>
             ))}
-            {view.others.map((o) => (
-              <li key={`otra-${o.id}`}>
+            {view.others.map((o, i) => (
+              <li key={`otra-${i}`}>
                 <div>
                   <p>
                     <strong>{o.id}</strong> <span className="home-ok">Configurada fuera de este catálogo</span>

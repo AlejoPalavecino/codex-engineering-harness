@@ -10,6 +10,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"sync"
 	"time"
@@ -18,6 +19,9 @@ import (
 )
 
 const (
+	// notMCP is a catalog browser with its own installer, not an MCP server.
+	notMCP = "egolite"
+
 	toolsTimeout  = 30 * time.Second
 	maxSkillFiles = 500
 	maxSkillBytes = 20 << 20
@@ -94,8 +98,8 @@ func (s *Profiles) Tools(ctx context.Context, client string) (ToolsView, error) 
 	} else {
 		v.Connections = connections(ctx, svc)
 		for _, srv := range servers {
-			if _, known := integrations.Find(srv.ID); !known {
-				v.Others = append(v.Others, OtherServer{ID: srv.ID, Where: serverPlace(srv)})
+			if _, known := integrations.Find(srv.ID); !known || srv.ID == notMCP {
+				v.Others = append(v.Others, OtherServer{ID: serverName(srv.ID), Where: serverPlace(srv)})
 			}
 		}
 	}
@@ -115,7 +119,7 @@ func (s *Profiles) Tools(ctx context.Context, client string) (ToolsView, error) 
 func connections(ctx context.Context, svc integrations.Service) []Connection {
 	var out []Connection
 	for _, i := range integrations.Catalog() {
-		if i.ID == "egolite" { // a browser with its own installer, not an MCP server
+		if i.ID == notMCP {
 			continue
 		}
 		_, set := os.LookupEnv(i.TokenEnv)
@@ -141,6 +145,11 @@ func connections(ctx context.Context, svc integrations.Service) []Connection {
 	return out
 }
 
+// plainName is a word that cannot carry an address or an assignment.
+var plainName = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]*$`)
+
+// serverPlace names the host or program only when it is certain that it is
+// one. Some people write the whole line as the command, keys included.
 func serverPlace(srv integrations.ConfiguredServer) string {
 	if srv.Transport == "http" {
 		if u, err := url.Parse(srv.Target); err == nil && u.Hostname() != "" {
@@ -148,15 +157,23 @@ func serverPlace(srv integrations.ConfiguredServer) string {
 		}
 		return "servidor remoto"
 	}
-	// Some people write the whole line, keys included, as the command.
-	if srv.Command == "" || strings.ContainsAny(srv.Command, "=:?") && !filepath.IsAbs(srv.Command) {
-		return "programa local"
+	if plainName.MatchString(srv.Command) {
+		return srv.Command
 	}
-	base := srv.Command[strings.LastIndexAny(srv.Command, `/\`)+1:]
-	if f := strings.Fields(base); len(f) > 0 {
-		return f[0]
+	if filepath.IsAbs(srv.Command) && !strings.HasPrefix(srv.Command, `\\`) {
+		if info, err := os.Stat(srv.Command); err == nil && info.Mode().IsRegular() {
+			return filepath.Base(srv.Command)
+		}
 	}
 	return "programa local"
+}
+
+// serverName hides a name that looks like an address.
+func serverName(id string) string {
+	if strings.ContainsAny(id, "/?=@") {
+		return "(nombre con una dirección, no se muestra)"
+	}
+	return id
 }
 
 // PrepareConnection plans adding (configure) or removing (undo) a connection
@@ -193,14 +210,17 @@ func (s *Profiles) PrepareSkill(ctx context.Context, client, folder string) (Too
 		return ToolPlan{}, err
 	}
 	folder = filepath.Clean(folder)
+	skill, err := m.CheckCustomSkill(folder)
+	if err != nil {
+		return ToolPlan{}, err
+	}
 	seen, err := readSkillFolder(folder)
 	if err != nil {
 		return ToolPlan{}, err
 	}
-	name := filepath.Base(folder)
 	preview := fmt.Sprintf("Skill: %s\nDesde: %s\nHacia: %s\n%d archivos, %d KB:\n%s\n\nUna skill son instrucciones, y a veces programas, que el agente va a seguir. Agregala sólo si confiás en quien la hizo.",
-		name, folder, filepath.Join(m.Home, "skills", name), len(seen.files), (seen.bytes+1023)/1024, seen.summary())
-	return s.pendTool(client, "Agregar la skill "+name, preview, func(context.Context) (string, error) {
+		skill.Name, folder, skill.Path, len(seen.files), (seen.bytes+1023)/1024, "  "+strings.Join(seen.files, "\n  "))
+	return s.pendTool(client, "Agregar la skill "+skill.Name, preview, func(context.Context) (string, error) {
 		now, err := readSkillFolder(folder)
 		if err != nil {
 			return "", err
@@ -212,6 +232,14 @@ func (s *Profiles) PrepareSkill(ctx context.Context, client, folder string) (Too
 		if err != nil {
 			return "", err
 		}
+		// The folder was read again to copy it: what arrived must be what was
+		// reviewed. The copy is new and ours, so it can go.
+		if got, err := readSkillFolder(info.Path); err != nil || got.hash != seen.hash {
+			if err := os.RemoveAll(info.Path); err != nil {
+				return "", fmt.Errorf("la carpeta cambió mientras se copiaba y quedó una copia incompleta en %s; borrala antes de usarla", info.Path)
+			}
+			return "", errors.New("la carpeta cambió mientras se copiaba; no se agregó")
+		}
 		return "Skill agregada: " + info.Name + "\nEn: " + info.Path, nil
 	})
 }
@@ -220,14 +248,6 @@ type skillFolder struct {
 	files []string
 	bytes int64
 	hash  string
-}
-
-func (f skillFolder) summary() string {
-	const shown = 20
-	if len(f.files) <= shown {
-		return "  " + strings.Join(f.files, "\n  ")
-	}
-	return "  " + strings.Join(f.files[:shown], "\n  ") + fmt.Sprintf("\n  … y %d más", len(f.files)-shown)
 }
 
 // readSkillFolder lists and hashes a folder, refusing links and anything too

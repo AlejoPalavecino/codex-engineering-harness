@@ -37,7 +37,9 @@ describe("Conexiones y skills", () => {
     expect(within(panel).getByText("npx")).toBeInTheDocument();
     await userEvent.click(within(panel).getByRole("button", { name: "Cancelar" }));
     expect(api.applyTool).not.toHaveBeenCalled();
+    expect(api.discard).toHaveBeenCalledWith("h1");
     expect(within(panel).getByRole("button", { name: "Desconectar Exa" })).toBeEnabled();
+    expect(within(panel).getByRole("button", { name: "Desconectar Exa" })).toHaveFocus();
   });
 
   it("agregar una skill pide confirmación, y cancelar el selector no hace nada", async () => {
@@ -50,6 +52,18 @@ describe("Conexiones y skills", () => {
     await userEvent.click(await within(panel).findByRole("button", { name: "Confirmar" }));
     expect(api.applyTool).toHaveBeenCalledWith("h2");
     expect(await screen.findByText("la carpeta cambió")).toBeInTheDocument();
+  });
+
+  it("mientras relee no ofrece acciones sobre datos viejos", async () => {
+    let answer = (_: ReturnType<typeof tools>) => {};
+    const read = vi.fn().mockResolvedValueOnce(tools()).mockImplementationOnce(() => new Promise((r) => (answer = r)));
+    const { panel } = await open({ tools: read });
+    await userEvent.click(await within(panel).findByRole("button", { name: "Conectar Context7" }));
+    await userEvent.click(await within(panel).findByRole("button", { name: "Confirmar" }));
+    await waitFor(() => expect(read).toHaveBeenCalledTimes(2));
+    expect(within(panel).getByRole("button", { name: "Conectar Context7" })).toBeDisabled();
+    answer(tools());
+    await waitFor(() => expect(within(panel).getByRole("button", { name: "Conectar Context7" })).toBeEnabled());
   });
 
   it("si las conexiones no se pueden leer, las skills siguen", async () => {

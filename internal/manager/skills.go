@@ -192,45 +192,73 @@ func (m Manager) ListSkills() ([]SkillInfo, error) {
 	return out, nil
 }
 
-func (m Manager) AddCustomSkill(sourceDir string) (SkillInfo, error) {
+// CheckCustomSkill validates a folder before adding it, without writing. The
+// result is the skill as it would be installed.
+func (m Manager) CheckCustomSkill(sourceDir string) (SkillInfo, error) {
+	_, out, err := m.checkCustomSkill(sourceDir)
+	return out, err
+}
+
+func (m Manager) checkCustomSkill(sourceDir string) (string, SkillInfo, error) {
 	abs, err := filepath.Abs(strings.TrimSpace(sourceDir))
 	if err != nil {
-		return SkillInfo{}, err
+		return "", SkillInfo{}, err
 	}
 	info, err := os.Lstat(abs)
 	if err != nil || !info.IsDir() || info.Mode()&os.ModeSymlink != 0 {
-		return SkillInfo{}, errors.New("indicá una carpeta regular con SKILL.md")
+		return "", SkillInfo{}, errors.New("indicá una carpeta regular con SKILL.md")
 	}
 	name := filepath.Base(abs)
 	if name == "_shared" || !component.MatchString(name) || reserved.MatchString(name) {
-		return SkillInfo{}, fmt.Errorf("nombre de skill inválido: %q", name)
+		return "", SkillInfo{}, fmt.Errorf("nombre de skill inválido: %q", name)
 	}
 	skillFile := filepath.Join(abs, "SKILL.md")
 	raw, err := os.ReadFile(skillFile)
 	if err != nil {
-		return SkillInfo{}, errors.New("la carpeta debe contener un archivo SKILL.md legible")
+		return "", SkillInfo{}, errors.New("la carpeta debe contener un archivo SKILL.md legible")
 	}
 	parsedName, desc := parseSkillFrontmatter(string(raw))
 	if parsedName == "" || desc == "" {
-		return SkillInfo{}, errors.New("SKILL.md debe tener frontmatter YAML con name y description")
+		return "", SkillInfo{}, errors.New("SKILL.md debe tener frontmatter YAML con name y description")
 	}
 	if parsedName != name {
-		return SkillInfo{}, fmt.Errorf("el frontmatter name (%q) debe coincidir con la carpeta (%q)", parsedName, name)
+		return "", SkillInfo{}, fmt.Errorf("el frontmatter name (%q) debe coincidir con la carpeta (%q)", parsedName, name)
 	}
 
 	existing, err := m.ListSkills()
 	if err != nil {
-		return SkillInfo{}, err
+		return "", SkillInfo{}, err
 	}
 	for _, s := range existing {
 		if strings.EqualFold(s.Name, name) {
-			return SkillInfo{}, fmt.Errorf("ya existe una skill llamada %q; elegí otro nombre", name)
+			return "", SkillInfo{}, fmt.Errorf("ya existe una skill llamada %q; elegí otro nombre", name)
 		}
 	}
 
 	destRoot := clientCustomSkillsDir(m.effectiveTarget(), m.Home)
 	dest := filepath.Join(destRoot, name)
-	if err := os.MkdirAll(destRoot, 0700); err != nil {
+	if _, err := os.Lstat(dest); err == nil {
+		return "", SkillInfo{}, fmt.Errorf("ya existe la carpeta %s; no se modificó", dest)
+	}
+	// Copying a folder that contains the destination would copy the copy.
+	for p := destRoot; ; p = filepath.Dir(p) {
+		if at, err := os.Stat(p); err == nil && os.SameFile(at, info) {
+			return "", SkillInfo{}, errors.New("la carpeta elegida contiene el perfil; elegí sólo la carpeta de la skill")
+		}
+		if p == filepath.Dir(p) {
+			break
+		}
+	}
+	return abs, SkillInfo{Name: name, Description: desc, Source: "custom", Enabled: true, Path: dest}, nil
+}
+
+func (m Manager) AddCustomSkill(sourceDir string) (SkillInfo, error) {
+	abs, skill, err := m.checkCustomSkill(sourceDir)
+	if err != nil {
+		return SkillInfo{}, err
+	}
+	dest := skill.Path
+	if err := os.MkdirAll(filepath.Dir(dest), 0700); err != nil {
 		return SkillInfo{}, err
 	}
 	// Mkdir, not MkdirAll: a folder that is already there is not ours, and a
@@ -265,7 +293,7 @@ func (m Manager) AddCustomSkill(sourceDir string) (SkillInfo, error) {
 		_ = os.RemoveAll(dest)
 		return SkillInfo{}, err
 	}
-	return SkillInfo{Name: name, Description: desc, Source: "custom", Enabled: true, Path: dest}, nil
+	return skill, nil
 }
 
 func (m Manager) RemoveCustomSkill(name string) error {

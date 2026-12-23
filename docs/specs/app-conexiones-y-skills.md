@@ -15,7 +15,7 @@ Fuera de alcance: conexiones MCP escritas a mano, borrar o desactivar skills e i
 | # | Decisión | Motivo y consecuencia |
 | --- | --- | --- |
 | `H1` | Reusar el servicio de integraciones del Manager | Mismo registro de reversión y mismas reglas: conserva lo existente y sólo quita lo que agregó, si sigue intacto |
-| `H2` | De una conexión ajena sólo se muestra el servidor o el programa | Los argumentos y las URL pueden llevar claves |
+| `H2` | De una conexión ajena sólo se muestra el servidor o el programa, y sólo cuando es seguro que lo es | Los argumentos y las URL pueden llevar claves. Ante la duda dice «programa local» |
 | `H3` | No borrar skills desde la app | El borrado del Manager es definitivo |
 | `H4` | La confirmación vale sólo para los archivos revisados | Si la carpeta de la skill cambia, se rechaza |
 | `H5` | Nunca se pide ni se muestra una credencial | Se nombra la variable de entorno y se indica si la app la ve |

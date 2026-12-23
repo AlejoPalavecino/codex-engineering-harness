@@ -28,7 +28,7 @@
 - **Requirements:** REQ-001, REQ-002, REQ-003
 - **Verification:** internal/app/profile_tools_test.go
 - **Acceptance:** En Codex, Claude y AGY una conexión se agrega y se quita sólo con su plan; una ajena no se puede quitar; ninguna respuesta contiene valores de argumentos, rutas de URL o variables; una skill se copia sólo si no cambió desde la revisión y nunca sobre una carpeta existente.
-- **Scope:** ["internal/app/profile_tools.go", "internal/app/profile_tools_test.go", "internal/app/profile.go", "internal/integrations/config.py", "internal/integrations/service.go", "internal/manager/skills.go", "internal/manager/skills_dest_test.go", "app/services.go", "app/services_test.go"]
+- **Scope:** ["internal/app/profile_tools.go", "internal/app/profile_tools_test.go", "internal/app/profile.go", "internal/integrations/config.py", "internal/integrations/service.go", "internal/integrations/proc_windows.go", "internal/integrations/proc_other.go", "internal/manager/skills.go", "internal/manager/skills_dest_test.go", "app/services.go", "app/services_test.go"]
 - **Evidence:** none
 - **Blocker:** none
 
