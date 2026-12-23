@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import { errorMessage, type DoctorReport, type ModelCatalog, type ProfileApi, type ProfileClient, type ProfilePlan, type ProfileRequest, type RoleSpec, type SavedTeam, type TeamRoles } from "./api";
 import { TeamGrid } from "./Team";
+import { ToolsPanel } from "./Tools";
 import { baseTeam, changedRoles, teamByKey, teamFromText, teamKey, teamLabel, teamRequest, teamToText } from "./teamRoles";
 
 interface Props {
@@ -158,6 +159,21 @@ export function ProfileView({ api, onOpenGuide, reloadKey, onApplied }: Props) {
     }
   }
 
+  async function applyTool(client: string, token: string) {
+    setError(null);
+    setResult(null);
+    setDoctor(null);
+    setStage("");
+    setBusy("Aplicando…");
+    try {
+      setResult({ client, text: await api.applyTool(token), ok: true });
+    } catch (err) {
+      setResult({ client, text: errorMessage(err), ok: false });
+    } finally {
+      setBusy(null);
+    }
+  }
+
   async function diagnose(client: ProfileClient) {
     setError(null);
     setResult(null);
@@ -249,6 +265,7 @@ export function ProfileView({ api, onOpenGuide, reloadKey, onApplied }: Props) {
                 await api.deleteTeam(active.id, name);
                 await loadSaved(active.id);
               }}
+              tools={(locked) => <ToolsPanel api={api} client={active} disabled={locked} onApply={(token) => applyTool(active.id, token)} />}
             >
               {result?.client === active.id && (
                 <div className={result.ok ? "profile-result" : "profile-result alert"} role={result.ok ? "status" : "alert"}>
@@ -290,10 +307,12 @@ interface PanelProps {
   onDiagnose: () => void;
   onSave: (name: string, team: TeamRoles, replace: boolean) => Promise<void>;
   onDelete: (name: string) => Promise<void>;
+  /** Connections and skills; locked while something else is going on. */
+  tools: (locked: boolean) => React.ReactNode;
   children?: React.ReactNode;
 }
 
-function ClientPanel({ client: c, clients, roles, catalog, saved, draft, onDraft, busy, review, onStart, onAdopt, onConfirm, onCancel, onDiagnose, onSave, onDelete, children }: PanelProps) {
+function ClientPanel({ client: c, clients, roles, catalog, saved, draft, onDraft, busy, review, onStart, onAdopt, onConfirm, onCancel, onDiagnose, onSave, onDelete, tools, children }: PanelProps) {
   const base = baseTeam(c);
   const team = draft ?? base;
   const changed = changedRoles(roles, base, team);
@@ -381,6 +400,8 @@ function ClientPanel({ client: c, clients, roles, catalog, saved, draft, onDraft
         <PlanReview client={c} review={review} team={teamLabel(c, saved, team)} disabled={busy} onAdopt={() => onAdopt(review)} onConfirm={onConfirm} onCancel={onCancel} />
       )}
       {children}
+
+      {tools(locked)}
 
       <section aria-label={`Mantenimiento de ${c.name}`} className="profile-maintenance">
         <h3>Mantenimiento</h3>

@@ -168,12 +168,12 @@ def summarize_servers(home, client, data, fmt):
                 managed = False
         raw_url = val.get("url") or val.get("serverUrl")
         if isinstance(raw_url, str) and raw_url:
-            out.append({"id": srv_name, "transport": "http", "target": raw_url, "managed": managed, "token_env": token_env})
+            out.append({"id": srv_name, "transport": "http", "target": raw_url, "managed": managed, "command": "", "token_env": token_env})
         else:
             cmd = str(val.get("command", ""))
             args = val.get("args", [])
             arg_str = " ".join(str(a) for a in args) if isinstance(args, list) else ""
-            out.append({"id": srv_name, "transport": "stdio", "target": (cmd + " " + arg_str).strip(), "managed": managed, "token_env": ""})
+            out.append({"id": srv_name, "transport": "stdio", "target": (cmd + " " + arg_str).strip(), "command": cmd, "managed": managed, "token_env": ""})
     return out
 
 

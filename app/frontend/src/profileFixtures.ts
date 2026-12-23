@@ -1,5 +1,5 @@
 import { vi } from "vitest";
-import type { ModelCatalog, ProfileApi, ProfileClient, ProfilePlan, RoleSpec, TeamRoles, UpdateNotice } from "./api";
+import type { Connection, ModelCatalog, ProfileApi, ProfileClient, ProfilePlan, RoleSpec, TeamRoles, ToolsView, UpdateNotice } from "./api";
 
 export const roles: RoleSpec[] = [
   { id: "orchestrator", name: "Orquestador", summary: "Coordina" },
@@ -61,6 +61,16 @@ export const plan = (extra: Partial<ProfilePlan> = {}): ProfilePlan => ({
   ...extra,
 });
 
+const connection = (id: string, name: string, extra: Partial<Connection> = {}): Connection => ({ id, name, purpose: `Para ${name}`, guideURL: `https://example.com/${id}`, instructions: "Pasos", state: "none", tokenEnv: "", tokenSet: false, error: "", ...extra });
+export const tools = (extra: Partial<ToolsView> = {}): ToolsView => ({
+  connections: [connection("context7", "Context7", { tokenEnv: "CONTEXT7_API_KEY" }), connection("engram", "Engram", { state: "external" }), connection("exa", "Exa", { state: "managed" })],
+  others: [{ id: "propio", where: "npx" }],
+  connectionsError: "",
+  skills: [{ name: "harness-ux-ui", description: "Diseña", own: false, enabled: true }, { name: "notas", description: "Toma notas", own: true, enabled: true }],
+  skillsError: "",
+  ...extra,
+});
+
 /** Up to date unless told otherwise. */
 export const notice = (extra: Partial<UpdateNotice> = {}): UpdateNotice => ({
   latest: "v3.1.0",
@@ -88,6 +98,10 @@ export function profileApi(over: Partial<ProfileApi> = {}): ProfileApi {
     deleteTeam: vi.fn(async () => {}),
     onProgress: vi.fn(() => () => {}),
     updates: vi.fn(async () => notice()),
+    tools: vi.fn(async () => tools()),
+    prepareConnection: vi.fn(async (client: string, id: string, action: string) => ({ token: "h1", client, title: `${action} ${id}`, preview: "MCP: plan" })),
+    pickSkill: vi.fn(async (client: string) => ({ token: "h2", client, title: "Agregar la skill notas", preview: "Skill: notas" })),
+    applyTool: vi.fn(async () => "Conexión configurada."),
     openExternal: vi.fn(async () => {}),
     ...over,
   };

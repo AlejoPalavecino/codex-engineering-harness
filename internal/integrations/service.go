@@ -41,8 +41,10 @@ type ConfiguredServer struct {
 	ID        string `json:"id"`
 	Transport string `json:"transport"`
 	Target    string `json:"target"`
-	Managed   bool   `json:"managed"`
-	TokenEnv  string `json:"token_env"`
+	// Command is the program of a local server, without its arguments.
+	Command  string `json:"command"`
+	Managed  bool   `json:"managed"`
+	TokenEnv string `json:"token_env"`
 }
 
 type CustomMCP struct {
@@ -82,7 +84,9 @@ func (s Service) configTargetLabel() string {
 func findPython(ctx context.Context) (string, error) {
 	for _, candidate := range []string{"python", "python3"} {
 		if path, err := exec.LookPath(candidate); err == nil {
-			if exec.CommandContext(ctx, path, "-c", "import sys; sys.exit(0 if sys.version_info >= (3, 11) else 1)").Run() == nil {
+			check := exec.CommandContext(ctx, path, "-c", "import sys; sys.exit(0 if sys.version_info >= (3, 11) else 1)")
+			hideConsole(check)
+			if check.Run() == nil {
 				return path, nil
 			}
 		}
@@ -158,6 +162,7 @@ func (s Service) runConfig(ctx context.Context, payload map[string]any) (State, 
 		return State{}, err
 	}
 	cmd := exec.CommandContext(ctx, python, "-X", "utf8", "-B", "-c", configProgram)
+	hideConsole(cmd)
 	cmd.Stdin = bytes.NewReader(request)
 	output, runErr := cmd.Output() // stderr can contain local values; never display it.
 	var state State

@@ -387,6 +387,35 @@ func (s *ProfileService) DeleteTeam(client, name string) error {
 // Discard drops a plan the person cancelled.
 func (s *ProfileService) Discard(token string) { s.profiles.Discard(token) }
 
+// Tools lists the client's MCP connections and skills, without their secrets.
+func (s *ProfileService) Tools(ctx context.Context, client string) (chuliapp.ToolsView, error) {
+	return s.profiles.Tools(ctx, client)
+}
+
+// PrepareConnection plans adding or removing a connection of the catalog.
+func (s *ProfileService) PrepareConnection(ctx context.Context, client, id, action string) (chuliapp.ToolPlan, error) {
+	return s.profiles.PrepareConnection(ctx, client, id, action)
+}
+
+// PickSkill asks for a skill folder and plans adding it. The plan has no
+// token when the person cancels.
+func (s *ProfileService) PickSkill(ctx context.Context, client string) (chuliapp.ToolPlan, error) {
+	folder, err := application.Get().Dialog.OpenFile().
+		SetTitle("Elegí la carpeta de la skill").
+		CanChooseDirectories(true).
+		CanChooseFiles(false).
+		PromptForSingleSelection()
+	if err != nil || folder == "" {
+		return chuliapp.ToolPlan{}, err
+	}
+	return s.profiles.PrepareSkill(ctx, client, folder)
+}
+
+// ApplyTool runs a plan of PrepareConnection or PickSkill.
+func (s *ProfileService) ApplyTool(ctx context.Context, token string) (string, error) {
+	return s.profiles.ApplyTool(ctx, token)
+}
+
 // Updates compares the installed versions with the last published one. It
 // only reads; force skips the remembered answer.
 func (s *ProfileService) Updates(ctx context.Context, force bool) (chuliapp.UpdateNotice, error) {

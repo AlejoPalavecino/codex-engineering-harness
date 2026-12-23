@@ -569,7 +569,40 @@ export interface UpdateNotice {
   profiles: { id: string; name: string; installed: string }[];
 }
 
+export interface Connection {
+  id: string;
+  name: string;
+  purpose: string;
+  guideURL: string;
+  instructions: string;
+  state: "none" | "managed" | "external";
+  /** Variable the server reads its key from, and whether the app sees it. */
+  tokenEnv: string;
+  tokenSet: boolean;
+  error: string;
+}
+
+export interface ToolsView {
+  connections: Connection[];
+  others: { id: string; where: string }[];
+  connectionsError: string;
+  skills: { name: string; description: string; own: boolean; enabled: boolean }[];
+  skillsError: string;
+}
+
+/** Without a token nothing was chosen. */
+export interface ToolPlan {
+  token: string;
+  client: string;
+  title: string;
+  preview: string;
+}
+
 export interface ProfileApi {
+  tools(client: string): Promise<ToolsView>;
+  prepareConnection(client: string, id: string, action: "configure" | "undo"): Promise<ToolPlan>;
+  pickSkill(client: string): Promise<ToolPlan>;
+  applyTool(token: string): Promise<string>;
   updates(force: boolean): Promise<UpdateNotice>;
   openExternal(url: string): Promise<void>;
   clients(): Promise<ProfileClient[]>;
@@ -589,6 +622,10 @@ export interface ProfileApi {
 const profileService = "main.ProfileService";
 
 export const profileApi: ProfileApi = {
+  tools: (client) => Call.ByName(`${profileService}.Tools`, client),
+  prepareConnection: (client, id, action) => Call.ByName(`${profileService}.PrepareConnection`, client, id, action),
+  pickSkill: (client) => Call.ByName(`${profileService}.PickSkill`, client),
+  applyTool: (token) => Call.ByName(`${profileService}.ApplyTool`, token),
   updates: async (force) => {
     const n = await Call.ByName(`${profileService}.Updates`, force);
     return { ...n, profiles: n.profiles ?? [] };
