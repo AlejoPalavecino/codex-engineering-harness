@@ -1,6 +1,6 @@
 # Chuli App · Inicio y navegación — Especificación
 
-**Estado:** diseño aprobado y ejecución autorizada en rama local el `2026-12-22`. Publicar el issue, los PR o una release requiere otra autorización.
+**Estado:** diseño aprobado y ejecución autorizada el `2026-12-22` (issue #141). Integrar el PR o publicar una release requiere otra autorización.
 **Tablero:** [odd/tasks/app-inicio-y-navegacion.md](../../odd/tasks/app-inicio-y-navegacion.md)
 
 ## Problema y resultado

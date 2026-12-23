@@ -6,7 +6,7 @@
 - **Evidence mode:** candidate-v1
 - **Trace mode:** requirements-v1
 
-> El 2026-12-22 la persona responsable aprobó el diseño y las decisiones `N1`–`N5`, y autorizó implementarlo en una rama local. Después autorizó el commit local; issue, push y PR quedan pendientes de autorización.
+> El 2026-12-22 la persona responsable aprobó el diseño y las decisiones `N1`–`N5`, y autorizó implementarlo en una rama local. Después autorizó el commit local, aprobó el alcance en el issue #141 y pidió subir la rama y abrir el PR. Integrarlo requiere otra autorización.
 
 ## Especificacion
 
@@ -19,9 +19,9 @@
 
 ## Seguimiento Git
 
-- **Issue:** sin crear; requiere autorización.
-- **Estado:** rama local `feat/app-shell-home`, creada desde `main` (`707c7b7`).
-- **Publicación:** pendiente de autorización.
+- **Issue:** #141, aprobado (`status:approved`).
+- **Estado:** rama `feat/app-shell-home`, creada desde `main` (`707c7b7`).
+- **Publicación:** subida y PR pedidos por la persona responsable; integración pendiente de autorización.
 
 ## Tasks
 
