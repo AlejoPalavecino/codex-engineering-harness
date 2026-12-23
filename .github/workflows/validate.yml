@@ -291,7 +291,8 @@ jobs:
           goos=$(go env GOOS)
           goarch=$(go env GOARCH)
           binary=chuli-app
-          ldflags="-s -w"
+          version=$(tr -d '\r\n' < VERSION)
+          ldflags="-s -w -X main.version=$version"
           if [[ "$goos" == "windows" ]]; then
             binary=chuli-app.exe
             ldflags="$ldflags -H windowsgui"

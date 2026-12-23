@@ -314,6 +314,7 @@ func (s *ArchitectureService) ReadDiagram(projectID, path string) (chuliapp.Diag
 // "main.ProfileService".
 type ProfileService struct {
 	profiles *chuliapp.Profiles
+	updates  *chuliapp.Updates
 }
 
 // ProfileProgressEvent is emitted at each stage of a running Apply.
@@ -323,7 +324,7 @@ const ProfileProgressEvent = "profile:progress"
 func NewProfileService() *ProfileService {
 	profiles := chuliapp.NewProfiles()
 	profiles.OnProgress = func(p chuliapp.ProfileProgress) { defaultEmitEvent(ProfileProgressEvent, p) }
-	return &ProfileService{profiles: profiles}
+	return &ProfileService{profiles: profiles, updates: chuliapp.NewUpdates(version, profiles.Clients)}
 }
 
 // Clients lists every client with its profile folder and installed version.
@@ -376,6 +377,12 @@ func (s *ProfileService) DeleteTeam(client, name string) error {
 
 // Discard drops a plan the person cancelled.
 func (s *ProfileService) Discard(token string) { s.profiles.Discard(token) }
+
+// Updates compares the installed versions with the last published one. It
+// only reads; force skips the remembered answer.
+func (s *ProfileService) Updates(ctx context.Context, force bool) (chuliapp.UpdateNotice, error) {
+	return s.updates.Check(ctx, force)
+}
 
 // ServiceShutdown removes the packages of plans left unconfirmed.
 func (s *ProfileService) ServiceShutdown() error {

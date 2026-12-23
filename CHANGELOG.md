@@ -2,6 +2,7 @@
 
 ## [Sin publicar]
 
+- **Chuli App** avisa cuando hay una versión publicada más nueva que la app o que un perfil instalado. Consulta GitHub al abrir, se puede apagar y no instala nada por su cuenta.
 - **Chuli App** abre cada proyecto en **Inicio**, con lo que necesita atención y lo que está en curso. Una barra lateral reemplaza las pestañas y Ctrl K busca vistas, tareas, documentos y sesiones.
 - **Tableros** separa activos y terminados y agrupa las tareas por estado. Los diagramas se pueden ampliar a toda la ventana.
 - **Chuli App** guía la primera instalación: herramientas, equipo, revisión del plan y resultado. Aparece cuando ninguna herramienta tiene Chuli y no hay proyectos.
