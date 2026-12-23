@@ -71,6 +71,11 @@ describe("Aviso de versión nueva", () => {
     expect(await within(p).findByText("Lo instalado está al día.")).toBeInTheDocument();
   });
 
+  it("una compilación local no dice que la app está al día", async () => {
+    open({ updates: vi.fn(async () => notice({ app: "" })) });
+    expect(await within(await panel()).findByText(/no tiene versión para comparar/)).toBeInTheDocument();
+  });
+
   it("después de actualizar un perfil vuelve a comparar", async () => {
     const api = open({ updates: vi.fn(async () => old) });
     await panel();

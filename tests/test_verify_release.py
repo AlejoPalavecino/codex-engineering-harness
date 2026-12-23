@@ -23,6 +23,7 @@ NAMES = (
     f"chuli_v{VERSION}_linux_amd64.tar.gz", f"chuli_v{VERSION}_darwin_arm64.tar.gz",
     "install-chuli-windows.ps1", f"chuli-app_v{VERSION}_windows_amd64.zip",
     f"chuli-app_v{VERSION}_linux_amd64.tar.gz", f"chuli-app_v{VERSION}_darwin_arm64.tar.gz",
+    "install-chuli-app-windows.ps1",
 )
 APP_NOTICES = ("LICENSE", "THIRD_PARTY_LICENSES.txt")
 
@@ -39,7 +40,8 @@ class VerifyRelease(unittest.TestCase):
             self.write_tar(name, 0o755)
         (self.assets / NAMES[4]).write_bytes((ROOT / "scripts/install-manager.ps1").read_bytes())
         self.write_zip(NAMES[5], "chuli-app.exe", b"Windows App", *APP_NOTICES)
-        for name in NAMES[6:]:
+        (self.assets / NAMES[8]).write_bytes((ROOT / "scripts/install-app.ps1").read_bytes())
+        for name in NAMES[6:8]:
             self.write_tar(name, 0o755, "chuli-app", *APP_NOTICES)
 
     def write_zip(self, filename, member, content, *notices):
@@ -192,8 +194,12 @@ class VerifyRelease(unittest.TestCase):
         self.assert_rejected("unexpected")
 
     def test_rejects_altered_installer(self):
-        (self.assets / NAMES[4]).write_bytes(b"different installer")
-        self.assert_rejected("installer differs")
+        for name in (NAMES[4], NAMES[8]):
+            with self.subTest(name):
+                original = (self.assets / name).read_bytes()
+                (self.assets / name).write_bytes(b"different installer")
+                self.assert_rejected("installer differs")
+                (self.assets / name).write_bytes(original)
 
     def test_rejects_chuli_app_files_in_profile(self):
         for member in ("app/main.go", "app/frontend/dist/index.html", "internal/app/docs.go"):

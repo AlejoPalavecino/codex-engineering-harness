@@ -94,12 +94,12 @@ jobs:
           path: dist/chuli-profile-*.zip
           if-no-files-found: error
           overwrite: true
-      - name: Package standalone Windows installer
+      - name: Package standalone Windows installers
         run: python scripts/package_release.py installer dist
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: release-part-installer
-          path: dist/install-chuli-windows.ps1
+          path: dist/install-chuli*-windows.ps1
           if-no-files-found: error
           overwrite: true
       - name: Check synthetic Python fixture tests
@@ -147,6 +147,12 @@ jobs:
       - name: Manager command installer in Windows PowerShell 5.1
         shell: powershell
         run: ./tests/windows-manager-install.ps1
+      - name: Chuli App installer in PowerShell 7
+        shell: pwsh
+        run: ./tests/windows-app-install.ps1
+      - name: Chuli App installer in Windows PowerShell 5.1
+        shell: powershell
+        run: ./tests/windows-app-install.ps1
       - name: Multi-client installation, presets and rollback (Codex, Claude, AGY)
         shell: pwsh
         run: ./tests/windows-multiclient.ps1

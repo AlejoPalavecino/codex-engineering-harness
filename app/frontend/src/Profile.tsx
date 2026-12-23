@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import { errorMessage, type DoctorReport, type ModelCatalog, type ProfileApi, type ProfileClient, type ProfilePlan, type ProfileRequest, type RoleSpec, type SavedTeam, type TeamRoles } from "./api";
 import { TeamGrid } from "./Team";
-import { baseTeam, changedRoles, teamByKey, teamKey, teamLabel, teamRequest } from "./teamRoles";
+import { baseTeam, changedRoles, teamByKey, teamFromText, teamKey, teamLabel, teamRequest, teamToText } from "./teamRoles";
 
 interface Props {
   api: ProfileApi;
@@ -228,6 +228,7 @@ export function ProfileView({ api, onOpenGuide, reloadKey, onApplied }: Props) {
             <ClientPanel
               key={active.id}
               client={active}
+              clients={clients.map((c) => c.id)}
               roles={roles}
               catalog={catalogs[active.id]}
               saved={saved[active.id] ?? []}
@@ -274,6 +275,7 @@ export function ProfileView({ api, onOpenGuide, reloadKey, onApplied }: Props) {
 
 interface PanelProps {
   client: ProfileClient;
+  clients: string[];
   roles: RoleSpec[];
   catalog?: ModelCatalog;
   saved: SavedTeam[];
@@ -291,7 +293,7 @@ interface PanelProps {
   children?: React.ReactNode;
 }
 
-function ClientPanel({ client: c, roles, catalog, saved, draft, onDraft, busy, review, onStart, onAdopt, onConfirm, onCancel, onDiagnose, onSave, onDelete, children }: PanelProps) {
+function ClientPanel({ client: c, clients, roles, catalog, saved, draft, onDraft, busy, review, onStart, onAdopt, onConfirm, onCancel, onDiagnose, onSave, onDelete, children }: PanelProps) {
   const base = baseTeam(c);
   const team = draft ?? base;
   const changed = changedRoles(roles, base, team);
@@ -371,6 +373,9 @@ function ClientPanel({ client: c, roles, catalog, saved, draft, onDraft, busy, r
         )}
         <SavedActions key={key} current={key} team={team} saved={saved} disabled={locked} onSave={onSave} onDelete={onDelete} />
       </div>
+      {roles.length > 0 && (
+        <TeamText key={`text-${c.id}`} text={teamToText(c.id, roles, team)} disabled={locked} onUse={(text) => onDraft(teamFromText(text, c, clients, roles))} />
+      )}
 
       {review && (
         <PlanReview client={c} review={review} team={teamLabel(c, saved, team)} disabled={busy} onAdopt={() => onAdopt(review)} onConfirm={onConfirm} onCancel={onCancel} />
@@ -396,6 +401,60 @@ function ClientPanel({ client: c, roles, catalog, saved, draft, onDraft, busy, r
         </div>
       </section>
     </section>
+  );
+}
+
+/** Passes a team between people as text. Using one only fills the grid: applying or saving it is still a separate step. */
+function TeamText({ text, disabled, onUse }: { text: string; disabled: boolean; onUse: (text: string) => void }) {
+  const [pasted, setPasted] = useState("");
+  const [note, setNote] = useState<{ ok: boolean; text: string } | null>(null);
+  const shown = useRef<HTMLTextAreaElement>(null);
+
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(text);
+      setNote({ ok: true, text: "Copiado. Quien lo reciba lo pega en este mismo lugar." });
+    } catch {
+      shown.current?.select();
+      setNote({ ok: false, text: "No se pudo copiar solo: el texto quedó seleccionado, copialo con Ctrl C." });
+    }
+  }
+
+  function use() {
+    try {
+      onUse(pasted);
+      setPasted("");
+      setNote({ ok: true, text: "El equipo quedó en la grilla. Revisalo antes de aplicarlo o guardarlo." });
+    } catch (err) {
+      setNote({ ok: false, text: errorMessage(err) });
+    }
+  }
+
+  return (
+    <details className="team-text">
+      <summary>Compartir o traer un equipo</summary>
+      <div className="team-text-sides">
+        <div>
+          <label>
+            Equipo que se ve arriba
+            <textarea ref={shown} readOnly rows={6} value={text} />
+          </label>
+          <button type="button" disabled={disabled} onClick={() => void copy()}>
+            Copiar equipo
+          </button>
+        </div>
+        <div>
+          <label>
+            Equipo recibido
+            <textarea rows={6} value={pasted} disabled={disabled} spellCheck={false} placeholder="Pegá acá el texto que te pasaron" onChange={(e) => setPasted(e.target.value)} />
+          </label>
+          <button type="button" disabled={disabled || !pasted.trim()} onClick={use}>
+            Usar este equipo
+          </button>
+        </div>
+      </div>
+      {note && <p role={note.ok ? "status" : "alert"}>{note.text}</p>}
+    </details>
   );
 }
 
