@@ -1,11 +1,17 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { boardName, groupTasks, isFinished } from "./boardState";
 import { errorMessage, type Board, type BoardTask, type TaskboardsApi, type Validity } from "./api";
+
+/** Board, and maybe task, to open and bring into view. A new object asks again. */
+export interface BoardFocus {
+  path: string;
+  task?: string;
+}
 
 interface Props {
   api: TaskboardsApi;
   projectId: string;
-  /** Path of a board to open and bring into view (from Trazabilidad). */
-  focus?: string;
+  focus?: BoardFocus;
 }
 
 function ValidityLine({ validity }: { validity: Validity | undefined }) {
@@ -47,11 +53,17 @@ function Field({ label, value }: { label: string; value: string }) {
   );
 }
 
-function TaskItem({ task }: { task: BoardTask }) {
+function TaskItem({ task, focus }: { task: BoardTask; focus?: BoardFocus }) {
   const label = `${task.id} ${task.title}`;
   const hasEvidence = task.evidence && task.evidence !== "none";
+  const ref = useRef<HTMLLIElement>(null);
+  useEffect(() => {
+    if (!focus) return;
+    ref.current?.scrollIntoView?.({ block: "center" });
+    ref.current?.focus();
+  }, [focus]);
   return (
-    <li role="group" aria-label={label} className="board-task">
+    <li ref={ref} role="group" aria-label={label} className="board-task" tabIndex={focus ? -1 : undefined}>
       <p className="board-task-head">
         <span className="task-id">{task.id}</span> {task.title}
         <span className={`state state-${task.state.toLowerCase()}`}>{task.state}</span>
@@ -95,16 +107,17 @@ function Progress({ title, done, active }: { title: string; done: number; active
   );
 }
 
-function BoardCard({ board, validity, focused }: { board: Board; validity: Validity | undefined; focused: boolean }) {
+function BoardDetail({ board, validity, focus }: { board: Board; validity: Validity | undefined; focus?: BoardFocus }) {
   const title = board.title || board.path;
   const ref = useRef<HTMLElement>(null);
+  const task = board.tasks.find((t) => t.id === focus?.task)?.id;
   useEffect(() => {
-    if (!focused) return;
+    if (!focus || task) return;
     ref.current?.scrollIntoView?.({ block: "start" });
     ref.current?.focus();
-  }, [focused]);
+  }, [focus, task]);
   return (
-    <article ref={ref} className="board" aria-label={title} tabIndex={focused ? -1 : undefined}>
+    <article ref={ref} className="board" aria-label={title} tabIndex={focus ? -1 : undefined}>
       <header>
         <h2>{title}</h2>
         <p className="path">{board.path}</p>
@@ -116,54 +129,83 @@ function BoardCard({ board, validity, focused }: { board: Board; validity: Valid
       <ValidityLine validity={validity} />
       {board.error ? (
         <p className="alert">No se pudo leer: {board.error}</p>
+      ) : board.tasks.length === 0 ? (
+        <p className="muted">Este tablero no tiene tareas.</p>
       ) : (
-        <details open={focused || undefined}>
-          <summary>Tareas ({board.tasks.length})</summary>
-          <ul className="board-tasks">
-            {board.tasks.map((t) => (
-              <TaskItem key={t.id} task={t} />
-            ))}
-          </ul>
-        </details>
+        groupTasks(board.tasks).map((g) => {
+          const label = `${g.label} (${g.tasks.length})`;
+          const holds = g.tasks.some((t) => t.id === task);
+          return (
+            // In a finished board the closed work is all there is to read.
+            <details key={`${g.id}-${holds}`} className={`board-group group-${g.id}`} open={!g.closed || holds || isFinished(board)}>
+              <summary>{label}</summary>
+              <ul className="board-tasks" aria-label={label}>
+                {g.tasks.map((t) => (
+                  <TaskItem key={t.id} task={t} focus={t.id === task ? focus : undefined} />
+                ))}
+              </ul>
+            </details>
+          );
+        })
       )}
     </article>
   );
 }
 
-function isFinished(b: Board): boolean {
-  return !b.error && b.active > 0 && b.done >= b.active;
-}
+const validityMark: Record<Validity["status"], string> = { valid: "", invalid: "Inválido", unchecked: "Sin comprobar" };
 
 export function TaskboardsView({ api, projectId, focus }: Props) {
   const [boards, setBoards] = useState<Board[] | null>(null);
   const [validity, setValidity] = useState<Record<string, Validity>>({});
   const [error, setError] = useState<string | null>(null);
   const [round, setRound] = useState(0);
+  const [finished, setFinished] = useState(false);
+  const [selected, setSelected] = useState<string | null>(null);
+  // Boards already sent to the validator in this round.
+  const asked = useRef(new Set<string>());
+  const currentRound = useRef(round);
+  currentRound.current = round;
 
   useEffect(() => {
     let cancelled = false;
     setError(null);
     setValidity({});
+    asked.current = new Set();
     api
       .list(projectId)
-      .then((list) => {
-        if (cancelled) return;
-        setBoards(list);
-        for (const b of list) {
-          api
-            .check(projectId, b.path)
-            // A failed call is never a pass: show it as unchecked with the cause.
-            .catch((err): Validity => ({ status: "unchecked", output: "", cause: errorMessage(err), profile: "" }))
-            .then((v) => !cancelled && setValidity((m) => ({ ...m, [b.path]: v })));
-        }
-      })
+      .then((list) => !cancelled && setBoards(list))
       .catch((err) => !cancelled && setError(errorMessage(err)));
     return () => {
       cancelled = true;
     };
   }, [api, projectId, round]);
 
-  const recheck = useCallback(() => setRound((r) => r + 1), []);
+  // A link opens its board even when the current filter would hide it. Once per
+  // link: checking again must not undo what the person selected since.
+  const followed = useRef<BoardFocus | null>(null);
+  useEffect(() => {
+    const b = focus && boards?.find((x) => x.path === focus.path);
+    if (!b || followed.current === focus) return;
+    followed.current = focus;
+    setFinished(isFinished(b));
+    setSelected(b.path);
+  }, [focus, boards]);
+
+  const shown = (boards ?? []).filter((b) => isFinished(b) === finished);
+  const current = shown.find((b) => b.path === selected) ?? shown[0] ?? null;
+
+  // Each check runs Python: the active boards at once, a finished one when it is opened.
+  useEffect(() => {
+    for (const b of boards ?? []) {
+      if (asked.current.has(b.path) || (isFinished(b) && b.path !== current?.path)) continue;
+      asked.current.add(b.path);
+      api
+        .check(projectId, b.path)
+        // A failed call is never a pass: show it as unchecked with the cause.
+        .catch((err): Validity => ({ status: "unchecked", output: "", cause: errorMessage(err), profile: "" }))
+        .then((v) => round === currentRound.current && setValidity((m) => ({ ...m, [b.path]: v })));
+    }
+  }, [api, projectId, boards, current?.path, round]);
 
   if (error)
     return (
@@ -174,22 +216,54 @@ export function TaskboardsView({ api, projectId, focus }: Props) {
   if (boards === null) return <p className="muted">Buscando tableros…</p>;
   if (boards.length === 0) return <p className="muted">Este proyecto no tiene tableros en odd/tasks/.</p>;
 
-  // Boards with work left (or that could not be read) go first; sort() is stable.
-  const ordered = [...boards].sort((a, b) => Number(isFinished(a)) - Number(isFinished(b)));
+  const closed = boards.filter(isFinished).length;
+  const filters = [
+    { label: `Activos (${boards.length - closed})`, value: false },
+    { label: `Terminados (${closed})`, value: true },
+  ];
 
   return (
     <div className="boards">
       <div className="boards-toolbar">
-        <p className="muted">
-          La validez la decide taskboard.py del perfil instalado de Chuli; sin él, el tablero queda sin comprobar.
-        </p>
-        <button type="button" onClick={recheck}>
+        <div role="group" aria-label="Tableros que se muestran" className="board-filter">
+          {filters.map((f) => (
+            <button key={f.label} type="button" aria-pressed={finished === f.value} onClick={() => setFinished(f.value)}>
+              {f.label}
+            </button>
+          ))}
+        </div>
+        <button type="button" title="Vuelve a leer los tableros y a ejecutar taskboard.py del perfil instalado" onClick={() => setRound((n) => n + 1)}>
           Volver a comprobar
         </button>
       </div>
-      {ordered.map((b) => (
-        <BoardCard key={b.path} board={b} validity={validity[b.path]} focused={b.path === focus} />
-      ))}
+      {current === null ? (
+        <p className="muted">{finished ? "Todavía no hay tableros terminados." : "No hay tableros activos: todo el trabajo registrado está terminado."}</p>
+      ) : (
+        <div className="boards-split">
+          <nav aria-label={finished ? "Tableros terminados" : "Tableros activos"} className="board-list">
+            <ul>
+              {shown.map((b) => {
+                const blocked = b.tasks.filter((t) => t.state === "BLOCKED").length;
+                const check = validity[b.path];
+                const mark = b.error ? "No se pudo leer" : check && validityMark[check.status];
+                return (
+                  <li key={b.path}>
+                    <button type="button" aria-current={b.path === current.path ? "true" : undefined} onClick={() => setSelected(b.path)}>
+                      <span>{boardName(b)}</span>
+                      <span className="board-list-meta">
+                        {b.done} de {b.active}
+                        {blocked > 0 && <span className="home-bad"> · {blocked === 1 ? "1 bloqueada" : `${blocked} bloqueadas`}</span>}
+                        {mark && <span className="notice"> · {mark}</span>}
+                      </span>
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          </nav>
+          <BoardDetail key={current.path} board={current} validity={validity[current.path]} focus={focus?.path === current.path ? focus : undefined} />
+        </div>
+      )}
     </div>
   );
 }

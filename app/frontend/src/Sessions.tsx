@@ -34,6 +34,8 @@ interface SessionsViewProps {
   selectedSessionId?: string;
   onSelectSession?: (sessionId: string | null) => void;
   createTerminal?: () => TerminalHandle;
+  /** Opens with the new session form ready. */
+  startCreating?: boolean;
 }
 
 function stateBadge(state: SessionState): { symbol: string; label: string; className: string } {
@@ -60,6 +62,7 @@ export function SessionsView({
   selectedSessionId,
   onSelectSession,
   createTerminal,
+  startCreating = false,
 }: SessionsViewProps) {
   const [clients, setClients] = useState<AgentClient[]>([]);
   const [sessions, setSessions] = useState<SessionView[]>([]);
@@ -68,7 +71,7 @@ export function SessionsView({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const [creating, setCreating] = useState(false);
+  const [creating, setCreating] = useState(startCreating);
   const [title, setTitle] = useState("");
   const [clientId, setClientId] = useState("shell");
   const [baseRef, setBaseRef] = useState("");
@@ -302,6 +305,7 @@ export function SessionsView({
               Título
               <input
                 type="text"
+                autoFocus
                 value={title}
                 onChange={(e) => setTitle(e.target.value)}
                 placeholder="Ej: Ajuste de validación"

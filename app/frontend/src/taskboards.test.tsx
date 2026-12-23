@@ -1,9 +1,10 @@
-import { render, screen, within } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { App } from "./App";
 import { TaskboardsView } from "./Taskboards";
 import type { Board, DocsApi, ProjectsApi, TaskboardsApi, Validity } from "./api";
+import { expectView, openView } from "./testNav";
 
 const board = (path: string, title: string, extra: Partial<Board> = {}): Board => ({
   path,
@@ -36,7 +37,6 @@ describe("TaskboardsView (REQ-006)", () => {
     expect(within(card).getByText("1 de 2 tareas hechas")).toBeInTheDocument();
     expect(await within(card).findByText(/Válido · comprobado con el perfil Claude Code/)).toBeInTheDocument();
 
-    await userEvent.click(within(card).getByText("Tareas (2)"));
     const task = within(card).getByRole("group", { name: "TASK-002 Cancelar" });
     expect(within(task).getByText("BLOCKED")).toBeInTheDocument();
     expect(within(task).getByText("TASK-001")).toBeInTheDocument();
@@ -46,22 +46,66 @@ describe("TaskboardsView (REQ-006)", () => {
     expect(api.check).toHaveBeenCalledWith("p1", "odd/tasks/a.md");
   });
 
-  it("muestra primero los tableros con trabajo pendiente y conserva el orden en cada grupo", async () => {
-    const boards = [
-      board("odd/tasks/a.md", "Cerrado A", { done: 2, active: 2 }),
-      board("odd/tasks/b.md", "Pendiente B"),
-      board("odd/tasks/c.md", "Cerrado C", { done: 1, active: 1 }),
-      board("odd/tasks/d.md", "Ilegible D", { done: 0, active: 0, tasks: [], error: "no se pudo leer" }),
-    ];
-    const unchecked: Validity = { status: "unchecked", output: "", cause: "sin Python", profile: "" };
-    render(<TaskboardsView api={boardsApi(Object.fromEntries(boards.map((b) => [b.path, unchecked])), boards)} projectId="p1" />);
-    const cards = await screen.findAllByRole("article");
-    expect(cards.map((c) => c.getAttribute("aria-label") ?? within(c).getByRole("heading").textContent)).toEqual([
-      "Pendiente B",
-      "Ilegible D",
-      "Cerrado A",
-      "Cerrado C",
+  const four = [
+    board("odd/tasks/a.md", "Feature: Cerrado A", { done: 2, active: 2 }),
+    board("odd/tasks/b.md", "Feature: Pendiente B"),
+    board("odd/tasks/c.md", "Feature: Cerrado C", { done: 1, active: 1 }),
+    board("odd/tasks/d.md", "Ilegible D", { done: 0, active: 0, tasks: [], error: "no se pudo leer" }),
+  ];
+  const valid: Validity = { status: "valid", output: "", cause: "", profile: "Codex" };
+  const allValid = Object.fromEntries(four.map((b) => [b.path, valid]));
+  const listed = (name: string) =>
+    within(screen.getByRole("navigation", { name }))
+      .getAllByRole("button")
+      .map((b) => b.firstChild?.textContent);
+
+  it("abre en los activos, con los ilegibles, y comprueba un terminado recién al abrirlo", async () => {
+    const api = boardsApi(allValid, four);
+    render(<TaskboardsView api={api} projectId="p1" />);
+    expect(await screen.findByRole("article", { name: "Feature: Pendiente B" })).toBeInTheDocument();
+    expect(listed("Tableros activos")).toEqual(["Pendiente B", "Ilegible D"]);
+    expect(vi.mocked(api.check).mock.calls.map((c) => c[1])).toEqual(["odd/tasks/b.md", "odd/tasks/d.md"]);
+
+    await userEvent.click(screen.getByRole("button", { name: "Terminados (2)" }));
+    expect(listed("Tableros terminados")).toEqual(["Cerrado A", "Cerrado C"]);
+    expect(await screen.findByRole("article", { name: "Feature: Cerrado A" })).toBeInTheDocument();
+    expect(api.check).toHaveBeenCalledTimes(3);
+    await userEvent.click(screen.getByRole("button", { name: /^Cerrado C/ }));
+    expect(api.check).toHaveBeenLastCalledWith("p1", "odd/tasks/c.md");
+    expect(await screen.findByText(/^Válido/)).toBeInTheDocument();
+  });
+
+  it("agrupa por estado, pliega lo hecho y muestra un estado desconocido tal cual", async () => {
+    const task = (id: string, state: string) => ({ id, title: `T${id}`, state, dependsOn: "none", owner: "o", acceptance: "a", evidence: "none", blocker: "none" });
+    const tasks = [task("TASK-001", "DONE"), task("TASK-002", "PLANNED"), task("TASK-003", "PAUSADA"), task("TASK-004", "VERIFYING"), task("TASK-005", "BLOCKED")];
+    render(<TaskboardsView api={boardsApi({ "x.md": valid }, [board("x.md", "X", { tasks, done: 1, active: 5 })])} projectId="p1" />);
+    const card = await screen.findByRole("article", { name: "X" });
+    const groups = [...card.querySelectorAll("details.board-group")];
+    expect(groups.map((g) => [g.querySelector("summary")?.textContent, g.hasAttribute("open")])).toEqual([
+      ["Bloqueadas (1)", true],
+      ["En curso (1)", true],
+      ["Pendientes (1)", true],
+      ["Con otro estado (1)", true],
+      ["Hechas (1)", false],
     ]);
+    expect(within(card).getByText("PAUSADA")).toBeInTheDocument();
+  });
+
+  it("un enlace abre un tablero terminado y enfoca la tarea, sin pisar lo que se elige después", async () => {
+    const api = boardsApi(allValid, four);
+    render(<TaskboardsView api={api} projectId="p1" focus={{ path: "odd/tasks/c.md", task: "TASK-001" }} />);
+    const card = await screen.findByRole("article", { name: "Feature: Cerrado C" });
+    await waitFor(() => expect(within(card).getByRole("group", { name: "TASK-001 Reservar" })).toHaveFocus());
+    await userEvent.click(screen.getByRole("button", { name: /^Activos/ }));
+    await userEvent.click(screen.getByRole("button", { name: "Volver a comprobar" }));
+    await waitFor(() => expect(api.list).toHaveBeenCalledTimes(2));
+    expect(await screen.findByRole("article", { name: "Feature: Pendiente B" })).toBeInTheDocument();
+  });
+
+  it("sin activos lo dice y deja ver los terminados", async () => {
+    render(<TaskboardsView api={boardsApi(allValid, [four[0]])} projectId="p1" />);
+    expect(await screen.findByText(/No hay tableros activos/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Terminados (1)" })).toBeInTheDocument();
   });
 
   it("muestra el avance como barra accesible y el estado de cada tarea como chip", async () => {
@@ -72,7 +116,6 @@ describe("TaskboardsView (REQ-006)", () => {
     expect(bar).toHaveAttribute("aria-valuenow", "1");
     expect(bar).toHaveAttribute("aria-valuemax", "2");
     expect(bar).toHaveAttribute("aria-valuetext", "1 de 2 tareas hechas");
-    await userEvent.click(within(card).getByText("Tareas (2)"));
     expect(within(card).getByText("BLOCKED")).toHaveClass("state", "state-blocked");
   });
 
@@ -134,23 +177,17 @@ describe("App · Documentos y Tableros", () => {
     };
     const docs: DocsApi = {
       list: vi.fn(async () => [{ path: "README.md", dir: "", name: "README.md" }]),
-      read: vi.fn(async () => ({ path: "README.md", meta: null, body: "# Inicio" })),
+      read: vi.fn(async () => ({ path: "README.md", meta: null, body: "# Portada" })),
       openExternal: vi.fn(),
     };
     const boards = boardsApi({ "odd/tasks/a.md": { status: "valid", output: "OK", cause: "", profile: "Codex" } });
     render(<App api={projects} docsApi={docs} boardsApi={boards} />);
-    expect(await screen.findByRole("heading", { name: "Inicio" })).toBeInTheDocument();
-    const docsTab = screen.getByRole("tab", { name: "Documentos" });
-    expect(docsTab).toHaveAttribute("aria-selected", "true");
+    await openView("Documentos");
+    expect(await screen.findByRole("heading", { name: "Portada" })).toBeInTheDocument();
 
-    await userEvent.click(screen.getByRole("tab", { name: "Tableros" }));
+    await openView("Tableros");
     expect(await screen.findByRole("article", { name: "Feature: Reservas" })).toBeInTheDocument();
-    expect(screen.queryByRole("heading", { name: "Inicio" })).toBeNull();
-
-    // Arrow keys move between tabs.
-    await userEvent.keyboard("{ArrowLeft}");
-    expect(docsTab).toHaveAttribute("aria-selected", "true");
-    expect(docsTab).toHaveFocus();
-    expect(await screen.findByRole("heading", { name: "Inicio" })).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Portada" })).toBeNull();
+    await expectView("Tableros");
   });
 });

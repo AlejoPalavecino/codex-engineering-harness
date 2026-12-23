@@ -5,6 +5,7 @@ import { App } from "./App";
 import { ProfileView } from "./Profile";
 import type { ProjectsApi } from "./api";
 import { plan, profileApi, team } from "./profileFixtures";
+import { expectProject, expectView, selectProject } from "./testNav";
 
 /** Each tool lives in its tab: open it and return its panel. */
 async function card(name: string) {
@@ -168,12 +169,13 @@ describe("App · sección Perfil", () => {
       pickFolder: vi.fn(),
     };
     render(<App api={projects} profileApi={profileApi()} />);
-    await screen.findByRole("heading", { name: "alfa" });
+    await expectProject("alfa");
     await userEvent.click(screen.getByRole("button", { name: "Perfil de Chuli" }));
     expect(await screen.findByRole("heading", { name: "Perfil de Chuli" })).toBeInTheDocument();
     expect(await card("OpenAI Codex")).toBeInTheDocument();
-    await userEvent.click(screen.getByRole("button", { name: "alfa" }));
-    expect(await screen.findByRole("heading", { name: "alfa" })).toBeInTheDocument();
+    await selectProject("alfa");
+    await expectProject("alfa");
+    await expectView("Inicio");
   });
 
   it("salir mientras aplica no pierde el estado ni rehabilita las acciones", async () => {
@@ -191,8 +193,9 @@ describe("App · sección Perfil", () => {
     await userEvent.click(within(await screen.findByRole("region", { name: "Plan para OpenAI Codex" })).getByRole("button", { name: "Confirmar y aplicar" }));
     expect(await screen.findByText("Aplicando…")).toBeInTheDocument();
 
-    await userEvent.click(screen.getByRole("button", { name: "alfa" }));
-    expect(await screen.findByRole("heading", { name: "alfa" })).toBeInTheDocument();
+    await selectProject("alfa");
+    await expectProject("alfa");
+    await expectView("Inicio");
     expect(screen.queryByRole("region", { name: "OpenAI Codex" })).toBeNull();
     await userEvent.click(screen.getByRole("button", { name: "Perfil de Chuli" }));
     expect(screen.getByText("Aplicando…")).toBeInTheDocument();

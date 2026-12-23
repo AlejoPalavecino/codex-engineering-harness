@@ -1,6 +1,6 @@
 # Convención de trazabilidad
 
-Esta guía explica cómo escribir épicas, historias, requisitos, tareas y PRs para que la pestaña **Trazabilidad** de Chuli App los conecte. Todo vive como texto dentro del repositorio. La app solo lee esos archivos y nunca los modifica.
+Esta guía explica cómo escribir épicas, historias, requisitos, tareas y PRs para que la vista **Trazabilidad** de Chuli App los conecte. Todo vive como texto dentro del repositorio. La app solo lee esos archivos y nunca los modifica.
 
 Los ejemplos de esta página forman un proyecto mínimo. La prueba `TestTraceabilityDocExamplesAreValid` (`internal/app/trace_test.go`) los copia a un proyecto vacío y comprueba dos cosas: que la app los vincula sin problemas y que el tablero pasa `taskboard.py check`. La prueba `TestEnvironmentsDocExamplesAreValid` (`internal/app/pipeline_test.go`) comprueba también el archivo de entornos y las líneas de promoción, hotfix y back-merge. Si cambiás la convención, el ejemplo y las pruebas tienen que cambiar juntos.
 
@@ -98,7 +98,7 @@ Los requisitos no tienen archivo propio: se definen en el tablero TTP, que ya ti
 - cada tarea lista en `Requirements` los requisitos que cumple, sin calificar;
 - cada tarea con requisitos declara en `Verification` la prueba prevista.
 
-El detalle está en [TTP](protocols/TTP.md#consultar-el-impacto-de-un-requisito). Un tablero sin `Trace mode` aporta sus tareas, pero no sus requisitos, y la pestaña lo marca como «tablero sin trazabilidad».
+El detalle está en [TTP](protocols/TTP.md#consultar-el-impacto-de-un-requisito). Un tablero sin `Trace mode` aporta sus tareas, pero no sus requisitos, y la vista lo marca como «tablero sin trazabilidad».
 
 <!-- ejemplo: odd/tasks/reservas.md -->
 ```markdown
@@ -161,7 +161,7 @@ El [protocolo de Git](protocols/GIT-GITHUB.md) del perfil les pide esta sección
 
 Cuando el proyecto declara entornos en `.chuli/environments.json`, la misma sección `## Trazabilidad` del PR puede sumar tres directivas opcionales:
 
-- **`Hotfix: <etapa> — <motivo>`:** marca un arreglo urgente que salteó etapas anteriores. El motivo es obligatorio y `<etapa>` debe existir en `.chuli/environments.json`. Mientras falte en alguna etapa previa, la pestaña **Entornos** muestra un hueco `hotfix sin back-merge` con la tarea propuesta para copiar.
+- **`Hotfix: <etapa> — <motivo>`:** marca un arreglo urgente que salteó etapas anteriores. El motivo es obligatorio y `<etapa>` debe existir en `.chuli/environments.json`. Mientras falte en alguna etapa previa, la vista **Entornos** muestra un hueco `hotfix sin back-merge` con la tarea propuesta para copiar.
 - **`Promoción: #N`:** indica que este PR lleva los cambios del PR `#N` a la rama de una etapa posterior mediante *squash* o *cherry-pick* (cuando el commit original no queda como ancestro).
 - **`Back-merge: #N`:** indica que este PR trae de vuelta un hotfix `#N` hacia una etapa anterior, cerrando el hueco pendiente aun si se aplicó con *squash* o *cherry-pick*.
 
@@ -206,7 +206,7 @@ El archivo `.chuli/environments.json` declara las etapas del pipeline en orden d
 
 - Cada etapa tiene `name` (minúsculas, números y `-`, único) y **una señal**: `branch` (punta de la rama en el remoto), `tag` (patrón como `v*`, tomado por el tag más reciente según fecha de commit) o `deployment` (último deployment `success` de ese GitHub Environment; puede sumar `branch` para leer las reglas de la rama desde la que despliega).
 - La etapa de cada PR es la más avanzada en la que está su commit de merge (por ancestros o por `Promoción:` / `Back-merge:`). En **Trazabilidad**, una tarea o historia muestra la etapa a la que llegaron todos sus PRs mergeados.
-- Si el proyecto todavía no tiene `.chuli/environments.json`, la pestaña **Entornos** muestra los **niveles guiados** (0 a 3) y propuestas para copiar; la app nunca escribe en el proyecto ni ejecuta comandos.
+- Si el proyecto todavía no tiene `.chuli/environments.json`, la vista **Entornos** muestra los **niveles guiados** (0 a 3) y propuestas para copiar; la app nunca escribe en el proyecto ni ejecuta comandos.
 - Si el archivo y GitHub no coinciden (rama o Environment inexistente, patrón sin tags, rama sin reglas), manda el archivo y la app muestra la diferencia sin corregir nada sola.
 
 ## Documentos de referencia: `type: doc`

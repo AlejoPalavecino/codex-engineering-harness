@@ -11,6 +11,7 @@ import {
   type TraceTask,
   type UnclassifiedDoc,
 } from "./api";
+import { normalize } from "./text";
 
 /** Where the convention is explained; other projects don't have this file. */
 export const conventionUrl =
@@ -35,11 +36,6 @@ interface Node {
   search?: string;
   action: Action;
   children: Node[];
-}
-
-/** Same accent-insensitive rule as the document tree. */
-function normalize(s: string): string {
-  return s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
 }
 
 const evidenceLabel: Record<TraceEvidence["status"], string> = {

@@ -15,6 +15,7 @@ import {
   type TaskboardsApi,
 } from "./api";
 import type { MermaidRenderer } from "./Markdown";
+import { expectView, openView, selectProject, viewButton } from "./testNav";
 
 const adr = (over: Partial<ArchADR>): ArchADR => ({
   id: "ADR-001", title: "Monolito modular", status: "superseded", date: "2026-01-10", path: "docs/adr/0001-monolito.md",
@@ -415,14 +416,14 @@ describe("Arquitectura en la app (v3.4 REQ-005)", () => {
     check: vi.fn(async () => ({ status: "unchecked" as const, output: "", cause: "", profile: "" })),
   });
 
-  it("la pestaña sólo existe con su servicio y va después de Trazabilidad", async () => {
+  it("la vista sólo existe con su servicio y va en Conocimiento", async () => {
     const { unmount } = render(<App api={projectsApi()} docsApi={docsApi()} boardsApi={boardsApi()} />);
-    await screen.findByRole("tab", { name: "Tableros" });
-    expect(screen.queryByRole("tab", { name: "Arquitectura" })).not.toBeInTheDocument();
+    await viewButton("Tableros");
+    expect(screen.queryByRole("button", { name: "Arquitectura" })).not.toBeInTheDocument();
     unmount();
     render(<App api={projectsApi()} docsApi={docsApi()} boardsApi={boardsApi()} architectureApi={archApi()} />);
-    await screen.findByRole("tab", { name: "Arquitectura" });
-    expect(within(screen.getByRole("tablist", { name: "Vista del proyecto" })).getAllByRole("tab").map((t) => t.textContent)).toEqual(["Documentos", "Tableros", "Arquitectura"]);
+    await viewButton("Arquitectura");
+    expect(within(screen.getByRole("navigation", { name: "Vistas del proyecto" })).getAllByRole("button").map((t) => t.textContent)).toEqual(["Inicio", "Tableros", "Documentos", "Arquitectura"]);
   });
 
   it("desde un ADR se salta a Documentos y a Tableros, y cada proyecto ve sólo lo suyo", async () => {
@@ -430,20 +431,21 @@ describe("Arquitectura en la app (v3.4 REQ-005)", () => {
     const api = archApi(arch(), { index: vi.fn(async (projectId: string) => (projectId === "p1" ? arch() : other)) });
     const docs = docsApi();
     render(<App api={projectsApi()} docsApi={docs} boardsApi={boardsApi()} architectureApi={api} />);
-    await userEvent.click(await screen.findByRole("tab", { name: "Arquitectura" }));
+    await openView("Arquitectura");
     await userEvent.click(await pickADR(/^ADR-002/));
     await userEvent.click(await screen.findByRole("button", { name: "Abrir en Documentos" }));
-    expect(screen.getByRole("tab", { name: "Documentos" })).toHaveAttribute("aria-selected", "true");
+    await expectView("Documentos");
     await waitFor(() => expect(docs.read).toHaveBeenCalledWith("p1", "docs/adr/0002-servicios.md"));
 
-    await userEvent.click(screen.getByRole("tab", { name: "Arquitectura" }));
+    await openView("Arquitectura");
     await userEvent.click(await pickADR(/^ADR-002/));
     await userEvent.click(await screen.findByRole("button", { name: "reservas#REQ-001" }));
-    expect(screen.getByRole("tab", { name: "Tableros" })).toHaveAttribute("aria-selected", "true");
+    await expectView("Tableros");
 
-    await userEvent.click(screen.getByRole("tab", { name: "Arquitectura" }));
+    await openView("Arquitectura");
     await pickADR(/^ADR-002/);
-    await userEvent.click(screen.getByRole("button", { name: /dos/ }));
+    await selectProject("dos");
+    await openView("Arquitectura");
     expect(await screen.findByRole("button", { name: /^ADR-050 Del otro proyecto/ })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /^ADR-002/ })).not.toBeInTheDocument();
     expect(api.index).toHaveBeenLastCalledWith("p2");

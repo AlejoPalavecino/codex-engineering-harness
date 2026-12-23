@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { errorMessage, type EnvironmentsApi, type EnvironmentsView as View, type Gate, type LevelStep, type PipelinePR, type ProjectLevels, type StageHead } from "./api";
+import { normalize } from "./text";
 
 interface Props {
   api: EnvironmentsApi;
@@ -8,11 +9,6 @@ interface Props {
 
 /** The file whose changes refresh the tab (REQ-007). */
 const environmentsFile = ".chuli/environments.json";
-
-/** Same accent-insensitive rule as the document tree and Trazabilidad. */
-function normalize(s: string): string {
-  return s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
-}
 
 const gateLabel: Record<Gate["kind"], string> = { ci: "CI", evidence: "Evidencia", rules: "Reglas" };
 const gateSource: Record<Gate["source"], string> = { github: "GitHub", tablero: "tablero" };

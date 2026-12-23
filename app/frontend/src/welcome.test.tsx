@@ -5,6 +5,7 @@ import { App } from "./App";
 import type { ProfileApi, ProfileClient, ProfileRequest, Project, ProjectsApi } from "./api";
 import { clients as installedClients, plan, profileApi, team } from "./profileFixtures";
 import { Welcome } from "./Welcome";
+import { expectProject } from "./testNav";
 
 const fresh: ProfileClient[] = installedClients.map((c) => ({ ...c, installed: "", preset: "", roles: {} }));
 
@@ -169,7 +170,7 @@ describe("App · primera vez", () => {
   it("no aparece si ya hay proyectos", async () => {
     const api = freshApi();
     render(<App api={projectsApi([{ id: "p", name: "alfa", path: "C:/alfa", available: true }])} profileApi={api} />);
-    expect(await screen.findByRole("heading", { name: "alfa" })).toBeInTheDocument();
+    await expectProject("alfa");
     expect(api.clients).not.toHaveBeenCalled();
   });
 });

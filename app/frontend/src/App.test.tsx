@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { App } from "./App";
 import type { Project, ProjectsApi } from "./api";
+import { expectProject, expectView } from "./testNav";
 
 function fakeApi(initial: Project[] = [], overrides: Partial<ProjectsApi> = {}): ProjectsApi {
   let projects = [...initial];
@@ -31,8 +32,8 @@ describe("App · proyectos", () => {
     expect(await screen.findByText("Todavía no agregaste proyectos.")).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Agregar proyecto" }));
     expect(api.add).toHaveBeenCalledWith("/repos/demo");
-    expect(await screen.findByRole("heading", { name: "demo" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "demo" })).toHaveAttribute("aria-current", "page");
+    await expectProject("demo");
+    await expectView("Inicio");
   });
 
   it("no llama a add si se cancela el selector", async () => {
@@ -55,7 +56,8 @@ describe("App · proyectos", () => {
 
   it("marca un proyecto cuya carpeta no existe como no disponible", async () => {
     render(<App api={fakeApi([gone])} />);
-    expect(await screen.findByText("no disponible")).toBeInTheDocument();
+    await userEvent.click(await screen.findByRole("button", { name: "Proyecto: gone" }));
+    expect(screen.getByText("no disponible")).toBeInTheDocument();
     expect(screen.getByRole("status")).toHaveTextContent("La carpeta ya no existe");
   });
 
@@ -78,7 +80,12 @@ describe("App · proyectos", () => {
   it("se opera con teclado", async () => {
     const api = fakeApi([alpha]);
     render(<App api={api} />);
-    await screen.findByRole("heading", { name: "alpha" });
+    await expectProject("alpha");
+    await userEvent.tab();
+    await userEvent.keyboard("{Enter}");
+    expect(screen.getByRole("button", { name: "Proyecto: alpha" })).toHaveAttribute("aria-expanded", "true");
+    await userEvent.tab();
+    expect(screen.getByRole("button", { name: "alpha" })).toHaveFocus();
     await userEvent.tab();
     expect(screen.getByRole("button", { name: "Agregar proyecto" })).toHaveFocus();
     await userEvent.keyboard("{Enter}");

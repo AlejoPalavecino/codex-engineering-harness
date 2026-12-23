@@ -14,6 +14,7 @@ import {
   type ProjectLevels,
   type ProjectsApi,
 } from "./api";
+import { openView } from "./testNav";
 
 // Go sends empty slices as null and omits empty optional fields; the views
 // always get arrays.
@@ -455,14 +456,14 @@ describe("EnvironmentsView · niveles (v3.1 Corte 2 REQ-006)", () => {
   });
 });
 
-describe("App · pestaña Entornos", () => {
-  it("aparece después de Trazabilidad cuando hay API de entornos", async () => {
+describe("App · Entornos", () => {
+  it("aparece cuando hay API de entornos", async () => {
     const project = { id: "p1", name: "demo", path: "/repos/demo", available: true };
     const projects: ProjectsApi = { list: vi.fn(async () => [project]), add: vi.fn(), remove: vi.fn(), pickFolder: vi.fn() };
     const docs: DocsApi = { list: vi.fn(async () => []), read: vi.fn(), openExternal: vi.fn() };
     const api = envApi();
     render(<App api={projects} docsApi={docs} environmentsApi={api} />);
-    await userEvent.click(await screen.findByRole("tab", { name: "Entornos" }));
+    await openView("Entornos");
     expect(await screen.findByRole("region", { name: /^Sin etapa/ })).toBeInTheDocument();
     expect(api.pipeline).toHaveBeenCalledWith("p1");
   });

@@ -1,15 +1,19 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { errorMessage, type ArchitectureApi, type DocsApi, type EnvironmentsApi, type GitHubApi, type PendingDecision, type ProfileApi, type Project, type ProjectsApi, type SessionsApi, type TaskboardsApi, type TraceApi } from "./api";
 import { ArchitectureView } from "./Architecture";
 import { DecisionsInbox } from "./DecisionsInbox";
 import { DocsView } from "./Docs";
 import { EnvironmentsView } from "./Environments";
 import { GitHubView } from "./GitHub";
+import { HomeView, type RemoteCache } from "./Home";
 import { ProfileView } from "./Profile";
+import { SearchDialog, type SearchTarget } from "./Search";
 import { SessionsView } from "./Sessions";
-import { TaskboardsView } from "./Taskboards";
+import { Sidebar } from "./Sidebar";
+import { TaskboardsView, type BoardFocus } from "./Taskboards";
 import { requestTerminalFocus, type TerminalHandle } from "./TerminalPane";
 import { TraceView } from "./Trace";
+import { allViews, type View } from "./views";
 import { Welcome } from "./Welcome";
 
 interface Props {
@@ -25,17 +29,6 @@ interface Props {
   createTerminal?: () => TerminalHandle;
 }
 
-type View = "docs" | "boards" | "github" | "trace" | "architecture" | "environments" | "sessions";
-const allViews: { id: View; label: string }[] = [
-  { id: "docs", label: "Documentos" },
-  { id: "boards", label: "Tableros" },
-  { id: "github", label: "GitHub" },
-  { id: "trace", label: "Trazabilidad" },
-  { id: "architecture", label: "Arquitectura" },
-  { id: "environments", label: "Entornos" },
-  { id: "sessions", label: "Sesiones" },
-];
-
 export function App({ api, docsApi, boardsApi, githubApi, profileApi, traceApi, environmentsApi, architectureApi, sessionsApi, createTerminal }: Props) {
   const [projects, setProjects] = useState<Project[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -46,11 +39,20 @@ export function App({ api, docsApi, boardsApi, githubApi, profileApi, traceApi, 
   // Last document or session opened in each project, so coming back resumes the context.
   const [openDocs, setOpenDocs] = useState<Record<string, string>>({});
   const [openSessions, setOpenSessions] = useState<Record<string, string>>({});
-  const [view, setView] = useState<View>("docs");
+  // Last view of each project: a project starts in Inicio and is resumed where it was left.
+  const [openViews, setOpenViews] = useState<Record<string, View>>({});
+  const [searching, setSearching] = useState(false);
+  const [creatingSession, setCreatingSession] = useState(false);
+  // Bumped when a jump comes from outside the view, so the focus follows it.
+  const [jumpSeq, setJumpSeq] = useState(0);
+  const main = useRef<HTMLElement>(null);
+  const remote = useRef(new Map<string, RemoteCache>());
   // The Chuli profile and Decisions inbox are global, not per project.
   const [section, setSection] = useState<"project" | "decisions" | "profile" | "welcome">("project");
   const [pendingDecisions, setPendingDecisions] = useState<PendingDecision[]>([]);
+  const [decisionsState, setDecisionsState] = useState<"loading" | "ok" | "error">("loading");
   const [sessionJumpSeq, setSessionJumpSeq] = useState(0);
+  const [docJumpSeq, setDocJumpSeq] = useState(0);
   // Once opened, the profile view stays mounted: leaving it while a change is
   // being applied must not lose that state or re-enable its actions.
   const [profileOpened, setProfileOpened] = useState(false);
@@ -58,34 +60,28 @@ export function App({ api, docsApi, boardsApi, githubApi, profileApi, traceApi, 
   const [guideOpen, setGuideOpen] = useState(false);
   const [profileSeq, setProfileSeq] = useState(0);
   const firstRunChecked = useRef(false);
-  // Board to bring into view when Tableros opens from Trazabilidad.
-  const [boardFocus, setBoardFocus] = useState<string | null>(null);
-  const tabRefs = useRef<Record<View, HTMLButtonElement | null>>({ docs: null, boards: null, github: null, trace: null, architecture: null, environments: null, sessions: null });
-  // Only the views whose API is available get a tab.
+  // Board (and task) to bring into view when Tableros opens from another view.
+  const [boardFocus, setBoardFocus] = useState<BoardFocus | null>(null);
+  // Only the views whose API is available are listed.
   const views = useMemo(() => {
-    const available: Record<View, unknown> = { docs: true, boards: boardsApi, github: githubApi, trace: traceApi, architecture: architectureApi, environments: environmentsApi, sessions: sessionsApi };
+    const available: Record<View, unknown> = { home: true, docs: docsApi, boards: boardsApi, github: githubApi, trace: traceApi, architecture: architectureApi, environments: environmentsApi, sessions: sessionsApi };
     return allViews.filter((v) => available[v.id]);
-  }, [boardsApi, githubApi, traceApi, architectureApi, environmentsApi, sessionsApi]);
+  }, [docsApi, boardsApi, githubApi, traceApi, architectureApi, environmentsApi, sessionsApi]);
 
-  function selectView(v: View) {
-    setView(v);
+  const view = (selectedId && openViews[selectedId]) || "home";
+
+  const showView = useCallback((projectId: string, v: View) => {
+    setOpenViews((m) => (m[projectId] === v ? m : { ...m, [projectId]: v }));
+    setSelectedId(projectId);
+    setSection("project");
     setBoardFocus(null);
-  }
+    setCreatingSession(false);
+  }, []);
 
-  // Tabs follow the ARIA pattern: arrows (and Home/End) move and select.
-  function onTabKey(e: KeyboardEvent) {
-    const i = views.findIndex((v) => v.id === view);
-    const next =
-      e.key === "ArrowRight" ? (i + 1) % views.length
-      : e.key === "ArrowLeft" ? (i - 1 + views.length) % views.length
-      : e.key === "Home" ? 0
-      : e.key === "End" ? views.length - 1
-      : -1;
-    if (next < 0) return;
-    e.preventDefault();
-    selectView(views[next].id);
-    tabRefs.current[views[next].id]?.focus();
-  }
+  const showBoard = (projectId: string, path: string, task?: string) => {
+    showView(projectId, "boards");
+    setBoardFocus({ path, task });
+  };
 
   const rememberDoc = useCallback(
     (projectId: string, path: string) =>
@@ -96,6 +92,68 @@ export function App({ api, docsApi, boardsApi, githubApi, profileApi, traceApi, 
     () => (selectedId ? (path: string) => rememberDoc(selectedId, path) : undefined),
     [selectedId, rememberDoc],
   );
+
+  const showDoc = (projectId: string, path: string) => {
+    rememberDoc(projectId, path);
+    setDocJumpSeq((n) => n + 1);
+    showView(projectId, "docs");
+  };
+
+  const showSession = useCallback(
+    (projectId: string, sessionId: string) => {
+      requestTerminalFocus(sessionId);
+      setOpenSessions((prev) => (prev[projectId] === sessionId ? prev : { ...prev, [projectId]: sessionId }));
+      setSessionJumpSeq((n) => n + 1);
+      showView(projectId, "sessions");
+    },
+    [showView],
+  );
+
+  function openProfile() {
+    setSection("profile");
+    setProfileOpened(true);
+  }
+
+  /** Runs a change of view that removes the control that asked for it. */
+  function jump(go: () => void) {
+    go();
+    setJumpSeq((n) => n + 1);
+  }
+
+  function openResult(t: SearchTarget) {
+    setSearching(false);
+    setJumpSeq((n) => n + 1);
+    if (t.kind === "decisions") return setSection("decisions");
+    if (t.kind === "profile") return openProfile();
+    if (t.kind === "project") {
+      setSelectedId(t.id);
+      return setSection("project");
+    }
+    if (!selectedId) return;
+    if (t.kind === "view") showView(selectedId, t.view);
+    else if (t.kind === "board") showBoard(selectedId, t.path, t.task);
+    else if (t.kind === "doc") showDoc(selectedId, t.path);
+    else showSession(selectedId, t.id);
+  }
+
+  // After a jump the focus goes to the content, unless the view already took it.
+  useEffect(() => {
+    if (jumpSeq > 0 && !main.current?.contains(document.activeElement)) main.current?.focus();
+  }, [jumpSeq]);
+
+  // Captured before xterm sees it. Inside a terminal Ctrl K belongs to the shell.
+  useEffect(() => {
+    const onKey = (e: globalThis.KeyboardEvent) => {
+      if (e.key.toLowerCase() !== "k" || e.altKey || !(e.ctrlKey || e.metaKey)) return;
+      const inTerminal = e.target instanceof Element && e.target.closest(".terminal-host");
+      if (inTerminal && !e.shiftKey && !e.metaKey) return;
+      e.preventDefault();
+      e.stopPropagation();
+      setSearching(true);
+    };
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
+  }, []);
 
   const refresh = useCallback(async () => {
     try {
@@ -152,6 +210,7 @@ export function App({ api, docsApi, boardsApi, githubApi, profileApi, traceApi, 
     try {
       const list = await sessionsApi.pendingDecisions();
       setPendingDecisions(list);
+      setDecisionsState("ok");
     } catch {
       // Ignorar errores transitorios al refrescar decisiones pendientes.
     }
@@ -163,16 +222,20 @@ export function App({ api, docsApi, boardsApi, githubApi, profileApi, traceApi, 
       return;
     }
     let cancelled = false;
+    if (!sessionsApi.pendingDecisions) setDecisionsState("ok");
     void sessionsApi
       .pendingDecisions?.()
       .then((list) => {
-        if (!cancelled) setPendingDecisions(list);
+        if (cancelled) return;
+        setPendingDecisions(list);
+        setDecisionsState("ok");
       })
-      .catch(() => {});
+      .catch(() => !cancelled && setDecisionsState("error"));
 
     const offLive = sessionsApi.onLive?.((ev) => {
       if (!cancelled) {
         setPendingDecisions(ev.pendingDecisions ?? []);
+        setDecisionsState("ok");
       }
     });
     return () => {
@@ -181,18 +244,7 @@ export function App({ api, docsApi, boardsApi, githubApi, profileApi, traceApi, 
     };
   }, [sessionsApi]);
 
-  const handleSelectDecision = useCallback((decision: PendingDecision) => {
-    requestTerminalFocus(decision.sessionID);
-    setOpenSessions((prev) =>
-      prev[decision.projectID] === decision.sessionID
-        ? prev
-        : { ...prev, [decision.projectID]: decision.sessionID },
-    );
-    setSessionJumpSeq((n) => n + 1);
-    setSelectedId(decision.projectID);
-    setView("sessions");
-    setSection("project");
-  }, []);
+  const handleSelectDecision = useCallback((d: PendingDecision) => showSession(d.projectID, d.sessionID), [showSession]);
 
   async function confirmAppClose() {
     if (!sessionsApi) return;
@@ -225,6 +277,7 @@ export function App({ api, docsApi, boardsApi, githubApi, profileApi, traceApi, 
       await api.remove(id);
       setPendingRemove(null);
       setOpenDocs(({ [id]: _dropped, ...rest }) => rest);
+      setOpenViews(({ [id]: _dropped, ...rest }) => rest);
       await refresh();
     } catch (err) {
       setError(errorMessage(err));
@@ -232,79 +285,48 @@ export function App({ api, docsApi, boardsApi, githubApi, profileApi, traceApi, 
   }
 
   const selected = projects.find((p) => p.id === selectedId) ?? null;
+  const ownDecisions = pendingDecisions.filter((d) => d.projectID === selectedId);
+  const viewLabel = views.find((v) => v.id === view)?.label;
 
   return (
     <div className="shell">
-      <nav className="sidebar" aria-label="Proyectos">
-        <header className="sidebar-header">
-          <span className="brand">
-            CHULI<span className="cursor" aria-hidden="true" />
-          </span>
-          <button type="button" className="add-project" onClick={addProject}>
-            <span aria-hidden="true">+ </span>Agregar proyecto
-          </button>
-          <p className="sidebar-label">Proyectos</p>
-        </header>
-        {loading ? (
-          <p className="muted">Cargando proyectos…</p>
-        ) : projects.length === 0 ? (
-          <p className="muted">Todavía no agregaste proyectos.</p>
-        ) : (
-          <ul className="project-list">
-            {projects.map((p) => (
-              <li key={p.id}>
-                <button
-                  type="button"
-                  className="project-item"
-                  aria-current={section === "project" && p.id === selectedId ? "page" : undefined}
-                  onClick={() => {
-                    setSelectedId(p.id);
-                    setSection("project");
-                  }}
-                  title={p.path}
-                >
-                  <span className="project-name">{p.name}</span>
-                  {!p.available && <span className="badge warn">no disponible</span>}
-                </button>
-              </li>
-            ))}
-          </ul>
-        )}
-        {(sessionsApi || profileApi) && (
-          <div className="sidebar-footer">
-            {sessionsApi && (
-              <button
-                type="button"
-                aria-current={section === "decisions" ? "page" : undefined}
-                onClick={() => setSection("decisions")}
-                style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "0.5rem" }}
-              >
-                <span>Decisiones</span>
-                <span
-                  className={pendingDecisions.length > 0 ? "badge warn" : "badge"}
-                  aria-label={`${pendingDecisions.length} ${pendingDecisions.length === 1 ? "decisión pendiente" : "decisiones pendientes"}`}
-                >
-                  {pendingDecisions.length}
-                </span>
-              </button>
-            )}
-            {profileApi && (
-              <button
-                type="button"
-                aria-current={section === "profile" ? "page" : undefined}
-                onClick={() => {
-                  setSection("profile");
-                  setProfileOpened(true);
-                }}
-              >
-                Perfil de Chuli
-              </button>
-            )}
-          </div>
-        )}
-      </nav>
+      <Sidebar
+        projects={projects}
+        loading={loading}
+        selected={selected}
+        views={views}
+        view={section === "project" ? view : null}
+        section={section}
+        waiting={new Set(ownDecisions.map((d) => d.sessionID)).size}
+        decisions={sessionsApi ? pendingDecisions.length : undefined}
+        hasProfile={!!profileApi}
+        onSelectProject={(id) => {
+          setSelectedId(id);
+          setBoardFocus(null);
+          setCreatingSession(false);
+          setSection("project");
+        }}
+        onAddProject={() => void addProject()}
+        onSelectView={(v) => selected && showView(selected.id, v)}
+        onSearch={() => setSearching(true)}
+        onDecisions={() => setSection("decisions")}
+        onProfile={openProfile}
+      />
+      {searching && (
+        <SearchDialog
+          project={selected}
+          projects={projects}
+          views={views}
+          docsApi={docsApi}
+          boardsApi={boardsApi}
+          sessionsApi={sessionsApi}
+          hasProfile={!!profileApi}
+          onClose={() => setSearching(false)}
+          onOpen={openResult}
+        />
+      )}
 
-      <main className="content">
+      <main ref={main} className="content" tabIndex={-1}>
         {closePromptCount !== null && (
           <div className="confirm close-confirm" role="alertdialog" aria-labelledby="close-app-title">
             <p id="close-app-title">
@@ -354,8 +376,8 @@ export function App({ api, docsApi, boardsApi, githubApi, profileApi, traceApi, 
           <section aria-labelledby="project-title" className="project">
             <header className="project-header">
             <div className="project-title">
-              <h1 id="project-title">{selected.name}</h1>
-              <p className="path">{selected.path}</p>
+              <h1 id="project-title">{selected.available ? viewLabel : selected.name}</h1>
+              <p className="path">{selected.available && view !== "home" ? selected.name : selected.path}</p>
             </div>
             {!selected.available && (
               <p role="status" className="notice">
@@ -376,42 +398,40 @@ export function App({ api, docsApi, boardsApi, githubApi, profileApi, traceApi, 
                 </button>
               </div>
             ) : (
-              <button type="button" className="ghost" onClick={() => setPendingRemove(selected.id)}>
-                Quitar proyecto…
-              </button>
+              (view === "home" || !selected.available) && (
+                <button type="button" className="ghost" onClick={() => setPendingRemove(selected.id)}>
+                  Quitar proyecto…
+                </button>
+              )
             )}
             </header>
-            {selected.available && views.length > 1 && (
-              <div role="tablist" aria-label="Vista del proyecto" className="tabs" onKeyDown={onTabKey}>
-                {views.map((v) => (
-                  <button
-                    key={v.id}
-                    ref={(el) => {
-                      tabRefs.current[v.id] = el;
-                    }}
-                    type="button"
-                    role="tab"
-                    id={`tab-${v.id}`}
-                    aria-selected={view === v.id}
-                    aria-controls="project-view"
-                    tabIndex={view === v.id ? 0 : -1}
-                    onClick={() => selectView(v.id)}
-                  >
-                    {v.label}
-                  </button>
-                ))}
-              </div>
-            )}
             {selected.available && (
               // Keyed by project: switching remounts the view, so nothing from the
               // previous project (including in-flight reads) can leak into this one.
-              <div
-                id="project-view"
-                key={selected.id}
-                role={views.length > 1 ? "tabpanel" : undefined}
-                aria-labelledby={views.length > 1 ? `tab-${view}` : undefined}
-              >
-                {view === "boards" && boardsApi ? (
+              <div id="project-view" key={selected.id}>
+                {view === "home" ? (
+                  <HomeView
+                    projectId={selected.id}
+                    docsApi={docsApi}
+                    boardsApi={boardsApi}
+                    sessionsApi={sessionsApi}
+                    githubApi={githubApi}
+                    environmentsApi={environmentsApi}
+                    decisions={ownDecisions}
+                    decisionsState={decisionsState}
+                    cache={remote.current}
+                    onView={(v) => jump(() => showView(selected.id, v))}
+                    onOpenBoard={(path, task) => jump(() => showBoard(selected.id, path, task))}
+                    onOpenSession={(id) => jump(() => showSession(selected.id, id))}
+                    onDecision={(d) => jump(() => handleSelectDecision(d))}
+                    onNewSession={() =>
+                      jump(() => {
+                        showView(selected.id, "sessions");
+                        setCreatingSession(true);
+                      })
+                    }
+                  />
+                ) : view === "boards" && boardsApi ? (
                   <TaskboardsView api={boardsApi} projectId={selected.id} focus={boardFocus ?? undefined} />
                 ) : view === "github" && githubApi ? (
                   <GitHubView api={githubApi} projectId={selected.id} />
@@ -421,17 +441,9 @@ export function App({ api, docsApi, boardsApi, githubApi, profileApi, traceApi, 
                   <ArchitectureView
                     api={architectureApi}
                     projectId={selected.id}
-                    onOpenDoc={(path) => {
-                      rememberDoc(selected.id, path);
-                      setView("docs");
-                    }}
+                    onOpenDoc={(path) => showDoc(selected.id, path)}
                     onOpenBoard={
-                      boardsApi
-                        ? (path) => {
-                            setBoardFocus(path);
-                            setView("boards");
-                          }
-                        : undefined
+                      boardsApi ? (path) => showBoard(selected.id, path) : undefined
                     }
                   />
                 ) : view === "sessions" && sessionsApi ? (
@@ -450,24 +462,20 @@ export function App({ api, docsApi, boardsApi, githubApi, profileApi, traceApi, 
                       })
                     }
                     createTerminal={createTerminal}
+                    startCreating={creatingSession}
                   />
                 ) : view === "trace" && traceApi ? (
                   <TraceView
                     api={traceApi}
                     projectId={selected.id}
-                    onOpenDoc={(path) => {
-                      // DocsView reads the document to restore when it mounts.
-                      rememberDoc(selected.id, path);
-                      setView("docs");
-                    }}
-                    onOpenBoard={(path) => {
-                      setBoardFocus(path);
-                      setView("boards");
-                    }}
+                    onOpenDoc={(path) => showDoc(selected.id, path)}
+                    onOpenBoard={(path) => showBoard(selected.id, path)}
                   />
                 ) : (
                   docsApi && (
+                    // DocsView reads the document to restore when it mounts.
                     <DocsView
+                      key={docJumpSeq}
                       api={docsApi}
                       projectId={selected.id}
                       initialPath={openDocs[selected.id]}

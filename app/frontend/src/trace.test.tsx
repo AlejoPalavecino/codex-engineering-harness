@@ -17,6 +17,7 @@ import {
   type TraceGraph,
   type TracePRs,
 } from "./api";
+import { expectView, openView } from "./testNav";
 
 const graph = (): TraceGraph => ({
   epics: [{ id: "EP-001", type: "epic", title: "Reservas", status: "ready", path: "docs/product/epics/ep-001.md", epic: "", requirements: [] }],
@@ -485,7 +486,7 @@ describe("TraceView · sin clasificar (v3.1 REQ-006)", () => {
   });
 });
 
-describe("App · pestaña Trazabilidad", () => {
+describe("App · Trazabilidad", () => {
   const project = { id: "p1", name: "demo", path: "/repos/demo", available: true };
   const projects: ProjectsApi = { list: vi.fn(async () => [project]), add: vi.fn(), remove: vi.fn(), pickFolder: vi.fn() };
   const docs: DocsApi = {
@@ -501,21 +502,21 @@ describe("App · pestaña Trazabilidad", () => {
 
   it("abre el documento de la épica en Documentos y el tablero de la tarea en Tableros", async () => {
     render(<App api={projects} docsApi={docs} boardsApi={boards} traceApi={traceApi()} />);
-    await userEvent.click(await screen.findByRole("tab", { name: "Trazabilidad" }));
+    await openView("Trazabilidad");
     await userEvent.click(await screen.findByText("EP-001 Reservas"));
-    expect(screen.getByRole("tab", { name: "Documentos" })).toHaveAttribute("aria-selected", "true");
+    await expectView("Documentos");
     expect(await screen.findByRole("heading", { name: "Épica de reservas" })).toBeInTheDocument();
 
-    await userEvent.click(screen.getByRole("tab", { name: "Trazabilidad" }));
+    await openView("Trazabilidad");
     await screen.findByRole("tree");
     // The chevron only folds; the row itself would open the story.
     await userEvent.click(item(/^US-001/).querySelector(".chevron")!);
     await userEvent.click(item(/^demo#REQ-001/).querySelector(".chevron")!);
     act(() => (screen.getByText("demo#TASK-001 Reservar").closest('[role="treeitem"]') as HTMLElement).focus());
     await userEvent.keyboard("{Enter}");
-    expect(screen.getByRole("tab", { name: "Tableros" })).toHaveAttribute("aria-selected", "true");
+    await expectView("Tableros");
     const card = await screen.findByRole("article", { name: "Feature: Demo" });
     expect(card).toHaveFocus();
-    expect(within(card).getByText("Tareas (0)").closest("details")).toHaveAttribute("open");
+    expect(within(card).getByText("Este tablero no tiene tareas.")).toBeInTheDocument();
   });
 });

@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { App } from "./App";
 import type { Doc, DocsApi, Project, ProjectsApi } from "./api";
+import { openView, selectProject } from "./testNav";
 
 // Three fixture projects whose documents never share a title.
 const fixtures: Record<string, Record<string, string>> = {
@@ -52,11 +53,6 @@ function expectOnlyTitlesOf(id: string) {
   }
 }
 
-async function selectProject(name: string) {
-  const nav = screen.getByRole("navigation", { name: "Proyectos" });
-  await userEvent.click(await within(nav).findByRole("button", { name }));
-}
-
 describe("App · varios proyectos (REQ-002)", () => {
   it("cada proyecto muestra solo sus documentos", async () => {
     render(<App api={projectsApi()} docsApi={docsApi()} />);
@@ -66,6 +62,7 @@ describe("App · varios proyectos (REQ-002)", () => {
       ["c", "gamma", "Inicio Gamma"],
     ]) {
       await selectProject(name);
+      await openView("Documentos");
       expect(await screen.findByRole("heading", { name: readme })).toBeInTheDocument();
       const tree = screen.getByRole("navigation", { name: "Documentos" });
       // Folder toggles (aria-expanded) are not documents.
@@ -82,11 +79,13 @@ describe("App · varios proyectos (REQ-002)", () => {
 
   it("volver a un proyecto conserva el documento abierto", async () => {
     render(<App api={projectsApi()} docsApi={docsApi()} />);
+    await openView("Documentos");
     await screen.findByRole("heading", { name: "Inicio Alfa" });
     await userEvent.click(screen.getByRole("button", { name: "plan-alfa.md" }));
     expect(await screen.findByRole("heading", { name: "Plan Alfa" })).toBeInTheDocument();
 
     await selectProject("beta");
+    await openView("Documentos");
     expect(await screen.findByRole("heading", { name: "Inicio Beta" })).toBeInTheDocument();
     expectOnlyTitlesOf("b");
 
@@ -100,10 +99,12 @@ describe("App · varios proyectos (REQ-002)", () => {
     let release!: () => void;
     const slow = new Promise<void>((r) => (release = r));
     render(<App api={projectsApi()} docsApi={docsApi({ "a:docs/plan-alfa.md": slow })} />);
+    await openView("Documentos");
     await screen.findByRole("heading", { name: "Inicio Alfa" });
     await userEvent.click(screen.getByRole("button", { name: "plan-alfa.md" }));
 
     await selectProject("beta");
+    await openView("Documentos");
     expect(await screen.findByRole("heading", { name: "Inicio Beta" })).toBeInTheDocument();
     release();
     await new Promise((r) => setTimeout(r, 20));

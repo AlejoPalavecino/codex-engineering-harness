@@ -1,5 +1,6 @@
 import { useEffect, useId, useMemo, useState } from "react";
 import type { DocEntry } from "./api";
+import { normalize } from "./text";
 
 interface Props {
   docs: DocEntry[];
@@ -8,10 +9,6 @@ interface Props {
   /** Text to filter by, controlled from outside (e.g. the breadcrumb). */
   filter: string;
   onFilterChange(value: string): void;
-}
-
-function normalize(s: string): string {
-  return s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
 }
 
 /** Documents grouped by folder, with collapsible folders and a filter. */
