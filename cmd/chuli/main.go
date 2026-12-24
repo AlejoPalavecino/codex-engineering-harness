@@ -17,7 +17,7 @@ import (
 	"github.com/AlejoPalavecino/codex-engineering-harness/v3/internal/tui"
 )
 
-var version = "3.0.0-dev"
+var version = "3.1.0-dev"
 
 func currentVersion() string {
 	info, ok := debug.ReadBuildInfo()
