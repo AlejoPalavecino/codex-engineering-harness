@@ -2,6 +2,9 @@
 
 ## [Sin publicar]
 
+- El agente consulta antes de desarrollar: muestra lo confirmado, los supuestos y todas las ambigüedades, y espera el OK. Solo un cambio trivial va directo. La regla es la misma en Codex, Claude Code y Antigravity.
+- Los requisitos y diagramas afectados se actualizan antes del código, y una tarea no se cierra si quedaron viejos. Se suma la guía `REQUIREMENTS.md`, que se instala con el perfil.
+- Los seis especialistas devuelven sus dudas y supuestos en lugar de resolverlos.
 - README renovado: capturas de la app y del Manager, instalación por la app o por la terminal, y diagramas con el estilo de la app. Suma uno sobre las copias de trabajo de cada sesión y otro sobre la evidencia de una tarea.
 
 ## [3.1.0] — 2026-12-23

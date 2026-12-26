@@ -29,12 +29,12 @@
 - **Blocker:** none
 
 ### TASK-002 — La persona ve el flujo nuevo en el README y el diagrama
-- **State:** READY
+- **State:** DONE
 - **Depends on:** TASK-001
 - **Owner:** orchestrator
 - **Requirements:** REQ-001, REQ-003
 - **Verification:** python tests/validate_repository.py; inspección visual del diagrama
 - **Acceptance:** README y diagrama muestran consulta, documentación y OK antes del código, y el CHANGELOG registra el cambio.
 - **Scope:** ["README.md","assets/diagrams/chuli-workflow.html","assets/diagrams/chuli-workflow.svg","CHANGELOG.md"]
-- **Evidence:** none
+- **Evidence:** {"result": "self_check OK y SVG exportado; figura inspeccionada en una captura de 960x592, sin cortes ni textos superpuestos; 144 pruebas Python y validador sin fallos; README sin enlaces rotos.", "command": "python skills/diagram-design/scripts/self_check.py --offline assets/diagrams/chuli-workflow.html; python -m unittest discover -s tests; python tests/validate_repository.py", "candidate": "sha256:c0d542cd9cd74dad6941a535a71b5443b808f18649986d9b8343daec6bd61e97"}
 - **Blocker:** none

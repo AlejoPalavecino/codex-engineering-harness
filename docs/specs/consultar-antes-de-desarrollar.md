@@ -1,6 +1,6 @@
 # Consultar antes de desarrollar y mantener los requisitos al día
 
-**Estado:** aprobada con autorización de implementación el 2026-12-26. README, `chuli-workflow.*` y `CHANGELOG.md` se actualizan después (ver S-05).
+**Estado:** aprobada con autorización de implementación el 2026-12-26. Implementada; los escenarios de conducta siguen sin probar.
 
 ## Problema
 
@@ -88,7 +88,7 @@ Reemplaza parte de [Preguntas y continuidad de la autorización](questions-and-a
 - **S-03:** Es una instrucción, no un bloqueo técnico: un modelo puede incumplirla. Un control que impida escribir código sin OK sería otro trabajo.
 - **S-04:** Los perfiles ya instalados no cambian hasta reinstalar o actualizar Chuli.
 
-- **S-05:** El README, `chuli-workflow.*` y `CHANGELOG.md` tienen cambios sin confirmar en la rama `docs/readme-visual`. Esa parte se hace sobre la versión nueva, cuando esos cambios estén integrados.
+- **S-05:** El README, `chuli-workflow.*` y `CHANGELOG.md` se actualizaron sobre la versión renovada que entró a `main` el mismo día.
 
 ## Riesgo y reversión
 
