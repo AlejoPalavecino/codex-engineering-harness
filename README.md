@@ -12,7 +12,9 @@ Funciona sobre Codex, Claude Code y AGY CLI. Te ayuda a llegar de una idea a un 
 
 </div>
 
----
+![Chuli App en Inicio: una tarea bloqueada que necesita atención, dos tableros en curso con su avance y las tareas que le tocan a la persona.](assets/screenshots/chuli-app-inicio.png)
+
+<p align="center"><sub>Chuli App con un proyecto de ejemplo: qué necesita tu atención, qué está en curso y qué te toca.</sub></p>
 
 <a name="que-es"></a>
 
@@ -22,23 +24,41 @@ Un agente de código escribe rápido. Lo difícil es que entienda qué querés, 
 
 No es otro agente ni otro modelo: seguís usando el cliente y la cuenta que ya tenés. Chuli le suma una forma de trabajar.
 
-| Pieza | Qué hace | Cuándo la usás |
-| --- | --- | --- |
-| **Perfil** | Instrucciones, seis especialistas y 25 skills que se instalan en tu cliente | Siempre: cada sesión nueva trabaja con estas reglas |
-| **Manager** · `chuli` | Instala, actualiza, verifica y revierte el perfil. Configura modelos, integraciones y skills | Al instalar o cambiar algo |
-| **App** · `chuli-app` | Muestra documentos, tableros, PR y decisiones de tus proyectos, y abre sesiones de agente | Para seguir el trabajo; es opcional |
+![El Manager o la app instalan el mismo perfil. El perfil orienta a tu cliente, que trabaja en tu proyecto. La app también muestra lo que hay en el proyecto.](assets/diagrams/chuli-architecture.svg)
 
-![El Manager instala el perfil del cliente elegido; Codex, Claude Code o AGY CLI lo usan para trabajar sobre tu proyecto y conservar evidencia en Git.](assets/diagrams/chuli-architecture.svg)
+| Pieza | Qué hace |
+| --- | --- |
+| **Perfil** | Las instrucciones, seis especialistas y 25 skills que se instalan en tu cliente. Es lo que cambia cómo trabaja |
+| **Manager** · `chuli` | Instala, actualiza, verifica y revierte el perfil desde la terminal. Configura modelos, integraciones y skills |
+| **App** · `chuli-app` | Muestra documentos, tableros, PR y decisiones de tus proyectos, y abre sesiones de agente. También instala el perfil |
 
-El diagrama muestra el camino del perfil. La app lee esos mismos proyectos y puede administrar el perfil con los mismos pasos que el Manager. Las decisiones y el seguimiento quedan en tu repositorio, no en un servicio de Chuli.
+**¿Hacen falta el Manager y la app?** No, alcanza con uno. Si preferís la terminal, usá el Manager; si querés ver el trabajo en una ventana, la app. Si instalás los dos, administran el mismo perfil.
+
+Las decisiones y el seguimiento quedan en tu repositorio, no en un servicio de Chuli.
 
 <a name="instalacion"></a>
 
 ## 01 · Encendé el equipo
 
-Necesitás un cliente compatible, **Python 3.11 o posterior** y **PowerShell** (`pwsh` en Linux y macOS).
+Necesitás un cliente compatible, **Python 3.11 o posterior** y **PowerShell** (`pwsh` en Linux y macOS). Después elegí un camino.
 
-**1. Instalá el Manager.** Con Go 1.26 o posterior:
+### Con la app
+
+**1.** En Windows, descargá `install-chuli-app-windows.ps1` de la [última release](https://github.com/AlejoPalavecino/codex-engineering-harness/releases/latest) y ejecutalo desde la carpeta donde quedó. Sin `-Apply` sólo muestra qué va a hacer.
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\install-chuli-app-windows.ps1 -Apply
+```
+
+En Linux y macOS, descomprimí el archivo de tu sistema y abrí `chuli-app`.
+
+**2.** Si ninguna herramienta tiene Chuli, la primera vez te guía: elegís herramientas y modelos, revisás el plan y confirmás.
+
+La app no está firmada, así que Windows o macOS pueden mostrar una advertencia. Antes de abrirla, [compará la suma publicada](docs/APP.md#descargar-y-abrir); el instalador de Windows lo hace por vos.
+
+### Con la terminal
+
+**1.** Instalá el Manager. Con Go 1.26 o posterior:
 
 ```sh
 go install github.com/AlejoPalavecino/codex-engineering-harness/v3/cmd/chuli@latest
@@ -46,22 +66,31 @@ go install github.com/AlejoPalavecino/codex-engineering-harness/v3/cmd/chuli@lat
 
 Sin Go, descargá `install-chuli-windows.ps1` en Windows o el archivo de tu sistema desde la [última release](https://github.com/AlejoPalavecino/codex-engineering-harness/releases/latest).
 
-**2. Instalá el perfil.** Ejecutá `chuli`, elegí **Instalar**, marcá tus clientes y revisá el plan antes de confirmar. También podés hacerlo por comandos:
+**2.** Ejecutá `chuli`, elegí **Instalar**, marcá tus clientes y revisá el plan antes de confirmar.
+
+![Menú del Manager en la terminal: instalar, actualizar, versiones, perfiles de AI, MCP y skills, junto al equipo de modelos activo.](assets/screenshots/chuli-manager-inicio.png)
+
+También podés hacerlo por comandos. El primero muestra los cambios y el segundo los aplica con respaldo. Cambiá `claude` por `codex` o `agy`.
 
 ```sh
 chuli --client claude install
 chuli --client claude install --apply
 ```
 
-El primero muestra los cambios y el segundo los aplica con respaldo. Cambiá `claude` por `codex` o `agy`.
+### Empezá a trabajar
 
-**3. Abrí una sesión nueva** de tu cliente en un proyecto y pedile algo concreto.
+Abrí una sesión nueva de tu cliente en un proyecto y pedile algo concreto. [Dos ejemplos para probar](#probalo).
+
+<details>
+<summary><strong>Archivos para cada sistema</strong></summary>
 
 | Tu equipo | Manager | App |
 | --- | --- | --- |
 | Windows x64 | `chuli_v<versión>_windows_amd64.zip` | `chuli-app_v<versión>_windows_amd64.zip` |
 | Linux x64 | `chuli_v<versión>_linux_amd64.tar.gz` | `chuli-app_v<versión>_linux_amd64.tar.gz` |
 | macOS ARM64 | `chuli_v<versión>_darwin_arm64.tar.gz` | `chuli-app_v<versión>_darwin_arm64.tar.gz` |
+
+</details>
 
 > **¿Venís de Chuli 2?** La ruta de Go pasó de `/v2` a `/v3`. Con la anterior, `@latest` se queda en 2.1.7. [Cómo actualizar](docs/releases/v3.0.0.md#actualizar-desde-2x)
 
@@ -71,24 +100,55 @@ El primero muestra los cambios y el segundo los aplica con respaldo. Cambiá `cl
 
 ## 02 · La app
 
-![Chuli App en la vista Tableros: tareas agrupadas por estado, con lo bloqueado primero, y la opción de trabajar cada una en una sesión.](assets/screenshots/chuli-app-tableros.png)
+### Seguí el trabajo
+
+Cada tablero dice qué está hecho, qué falta, quién lo tiene y qué lo frena. Lo bloqueado aparece primero.
+
+![Vista Tableros: tareas agrupadas por estado, con criterio de aceptación, responsable y motivo del bloqueo.](assets/screenshots/chuli-app-tableros.png)
+
+### Abrí una sesión desde una tarea
+
+La app abre Codex, Claude Code, AGY CLI o una shell en una terminal integrada, y muestra debajo los archivos que cambian.
+
+![Vista Sesiones: una shell abierta para la tarea «Cancelar una reserva», con sus tres pruebas aprobadas y los dos archivos modificados.](assets/screenshots/chuli-app-sesiones.png)
+
+Cada sesión usa su propia copia de trabajo de Git, así podés tener varias a la vez sin mezclar cambios. La app no desactiva las confirmaciones ni el sandbox del cliente.
+
+![Cada sesión parte de tu rama en una copia propia, con su propia rama. Vos revisás el cambio y decidís si se integra.](assets/diagrams/chuli-sesiones.svg)
+
+### Todas las vistas
 
 | Vista | Qué te responde |
 | --- | --- |
 | **Inicio** | ¿Qué necesita mi atención, qué está en curso y qué me toca? |
-| **Documentos** | ¿Qué dice la documentación? Con índice, búsqueda y diagramas Mermaid |
 | **Tableros** | ¿Qué está hecho, qué falta y con qué evidencia? |
-| **GitHub** | ¿Qué PR e issues están abiertos? |
-| **Trazabilidad** | ¿Qué requisito pidió este cambio y qué quedó sin conectar? |
-| **Arquitectura** | ¿Qué se decidió, qué reemplazó a qué y cómo se ve? |
-| **Entornos** | ¿Hasta dónde llegó cada PR: desarrollo, pruebas o producción? |
 | **Sesiones** | ¿Qué está haciendo cada agente y cuál espera una respuesta? |
+| **GitHub** | ¿Qué PR e issues están abiertos? |
+| **Entornos** | ¿Hasta dónde llegó cada PR: desarrollo, pruebas o producción? |
+| **Documentos** | ¿Qué dice la documentación? Con índice, búsqueda y diagramas Mermaid |
+| **Arquitectura** | ¿Qué se decidió, qué reemplazó a qué y cómo se ve? |
+| **Trazabilidad** | ¿Qué requisito pidió este cambio y qué quedó sin conectar? |
 
-Las siete primeras son de sólo lectura. **Sesiones** abre Codex, Claude Code, AGY CLI o una shell en una terminal integrada, cada una con su propia copia de trabajo de Git para no pisar tu rama; también se puede empezar desde una tarea del tablero. No desactiva las confirmaciones ni el sandbox del cliente.
+Salvo **Sesiones**, las vistas de un proyecto son de sólo lectura. **Perfil de Chuli** cambia modelos, conecta servicios MCP y agrega skills, siempre con un plan que confirmás antes.
 
-**Perfil de Chuli** cambia los modelos de cada rol, conecta servicios MCP y agrega skills, siempre con un plan que confirmás antes.
+<details>
+<summary><strong>Ver Arquitectura, Trazabilidad y Perfil</strong></summary>
 
-En Windows, `install-chuli-app-windows.ps1` la instala y la actualiza. En otros sistemas, descomprimí el archivo y abrí `chuli-app`. La app no está firmada, así que Windows o macOS pueden mostrar una advertencia. [Requisitos, límites y compilación](docs/APP.md)
+**Arquitectura** muestra cada decisión con su motivo y la que reemplazó.
+
+![Vista Arquitectura: la decisión de guardar las reservas en PostgreSQL, con la decisión anterior que reemplaza y su diagrama.](assets/screenshots/chuli-app-arquitectura.png)
+
+**Trazabilidad** conecta cada historia con sus requisitos, sus tareas y su evidencia.
+
+![Vista Trazabilidad: una épica con tres historias; la primera llega hasta una tarea terminada con evidencia vigente.](assets/screenshots/chuli-app-trazabilidad.png)
+
+**Perfil de Chuli** asigna un modelo y un esfuerzo a cada rol.
+
+![Vista Perfil de Chuli: pestaña de Claude Code con el modelo y el esfuerzo de los siete roles.](assets/screenshots/chuli-app-perfil.png)
+
+</details>
+
+[Requisitos, uso y límites de la app](docs/APP.md)
 
 <a name="como-trabaja"></a>
 
@@ -96,7 +156,7 @@ En Windows, `install-chuli-app-windows.ps1` la instala y la actualiza. En otros 
 
 Hablás con un **orquestador**. Revisa el contexto, elige cuánto proceso necesita el pedido y explica en español argentino, primero en palabras cotidianas.
 
-![Una consulta se investiga; un cambio entendido y autorizado se implementa y prueba; una funcionalidad necesita acuerdos antes de construir. Todas las rutas entregan evidencia y límites.](assets/diagrams/chuli-workflow.svg)
+![Para entender, investiga y explica. Para corregir, cambia y prueba. Para construir, acuerda el diseño con vos y avanza tarea por tarea. Las tres rutas terminan en un resultado que dice qué se probó y qué falta.](assets/diagrams/chuli-workflow.svg)
 
 | Vos necesitás… | Chuli trabaja así |
 | --- | --- |
@@ -109,7 +169,15 @@ Tres reglas sostienen el resto:
 
 - **Pregunta sólo lo que cambia el resultado.** Los detalles técnicos reversibles los resuelve dentro de lo autorizado.
 - **El riesgo no depende del tamaño.** Una línea que toca permisos puede necesitar una revisión independiente.
-- **Terminado significa comprobado.** El cierre dice qué cambió, cómo se probó y qué quedó sin verificar. Publicar, integrar o desplegar siempre requiere tu autorización.
+- **Vos autorizás lo que sale de tu máquina.** Publicar, integrar o desplegar siempre requiere tu permiso.
+
+### Terminado significa comprobado
+
+En un trabajo con tablero, una tarea no se cierra porque el agente diga que está lista. Se cierra con el comando que la probó, su resultado y una huella de los archivos.
+
+![Criterio, cambio, comprobación y tarea terminada con evidencia. Si los archivos cambian, la evidencia vence y se vuelve a comprobar.](assets/diagrams/chuli-odd.svg)
+
+<a name="probalo"></a>
 
 ### Probalo con un pedido real
 
@@ -117,7 +185,7 @@ Tres reglas sostienen el resto:
 
 > «Quiero agregar reservas de equipos. Primero definamos qué puede hacer cada persona y cómo se cancela una reserva».
 
-[Rutas de trabajo](docs/protocols/EWP.md) · [Unidades y evidencia](docs/protocols/ODD.md) · [Seguimiento en tableros](docs/protocols/TTP.md) · [Fuente del diagrama](assets/diagrams/chuli-workflow.html)
+[Rutas de trabajo](docs/protocols/EWP.md) · [Unidades y evidencia](docs/protocols/ODD.md) · [Seguimiento en tableros](docs/protocols/TTP.md)
 
 <a name="componentes"></a>
 

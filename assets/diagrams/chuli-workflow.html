@@ -3,70 +3,72 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Del pedido a la evidencia</title>
+  <title>Del pedido al resultado</title>
   <style>
-    body { margin: 0; padding: 24px; background: #f7f2e7; color: #202a24; font-family: "Segoe UI", Arial, sans-serif; }
+    body { margin: 0; padding: 24px; background: #0c110d; color: #e6eee4; font-family: "Segoe UI", Arial, sans-serif; }
     main { max-width: 960px; min-width: 0; margin: auto; }
-    h1 { font: 28px Georgia, serif; }
+    h1 { color: #e9d8b4; font: 600 26px ui-monospace, Consolas, monospace; }
     .diagram-container { width: 100%; overflow-x: auto; }
     svg { display: block; width: 100%; min-width: 960px; font-family: "Segoe UI", Arial, sans-serif; }
-    .name { font-size: 20px; font-weight: 600; fill: #202a24; }
-    .detail { font-size: 14px; fill: #4b5c50; }
-    .tag { font: 12px ui-monospace, monospace; fill: #22643a; letter-spacing: 1px; }
-    .edge { fill: none; stroke: #4b5c50; stroke-width: 2; marker-end: url(#arrow); }
-    .node { fill: #f7f2e7; stroke: #69806e; stroke-width: 2; }
+    .name { font-size: 19px; font-weight: 600; fill: #e6eee4; }
+    .detail { font-size: 15px; fill: #b3c2b1; }
+    .tag { font: 600 12px ui-monospace, Consolas, monospace; fill: #e9d8b4; letter-spacing: 1px; }
+    .code { font: 14px ui-monospace, Consolas, monospace; fill: #5fe07c; }
+    .head { font: 600 17px ui-monospace, Consolas, monospace; fill: #e9d8b4; }
+    .edge { fill: none; stroke: #9aab98; stroke-width: 2; marker-end: url(#arrow); }
+    .back { fill: none; stroke: #f2c14e; stroke-width: 2; stroke-dasharray: 6 5; marker-end: url(#arrow-back); }
+    .node { fill: #121913; stroke: #4d6352; stroke-width: 1.5; }
+    .focal { fill: #18301e; stroke: #5fe07c; stroke-width: 2; }
     @media print { .diagram-container { overflow: visible; } svg { min-width: 0; } }
   </style>
 </head>
 <body>
 <main>
-  <h1>Del pedido a la evidencia</h1>
-  <p>Flujograma · formato fit 960×696 · siete nodos; las excepciones y el detalle quedan en EWP.</p>
+  <h1>Del pedido al resultado</h1>
   <div class="diagram-container">
-    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 696" role="img" aria-labelledby="chuli-workflow-title chuli-workflow-desc">
-      <title id="chuli-workflow-title">Del pedido a la evidencia</title>
-      <desc id="chuli-workflow-desc">Una consulta se investiga, un cambio entendido y autorizado se implementa y prueba, y una funcionalidad requiere acordar alcance y diseño antes de construir; todas las rutas entregan evidencia y límites.</desc>
-      <defs><marker id="arrow" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0,8 3,0 6" fill="#4b5c50"/></marker></defs>
-      <rect width="960" height="696" fill="#f7f2e7"/>
-      <text x="48" y="48" class="tag">CHULI / ELEGIR EL TRABAJO NECESARIO</text>
-      <path class="edge" d="M480 136 V160"/>
-      <path class="edge" d="M368 216 H176 Q168 216 168 224 V328"/>
-      <path class="edge" d="M480 272 V328"/>
-      <path class="edge" d="M592 216 H784 Q792 216 792 224 V328"/>
-      <path class="edge" d="M168 400 V576 Q168 584 176 584 H320"/>
-      <path class="edge" d="M480 400 V552"/>
-      <path class="edge" d="M792 400 V440"/>
-      <path class="edge" d="M792 504 V576 Q792 584 784 584 H640"/>
-      <rect x="212" y="224" width="112" height="24" fill="#f7f2e7"/>
-      <text x="268" y="241" text-anchor="middle" class="tag">CONSULTA</text>
-      <rect x="488" y="284" width="104" height="24" fill="#f7f2e7"/>
-      <text x="540" y="301" text-anchor="middle" class="tag">CAMBIO</text>
-      <rect x="620" y="224" width="156" height="24" fill="#f7f2e7"/>
-      <text x="698" y="241" text-anchor="middle" class="tag">FUNCIONALIDAD</text>
-      <rect x="384" y="88" width="192" height="48" rx="24" class="node"/>
-      <text x="480" y="119" text-anchor="middle" class="name">Tu pedido</text>
-      <polygon points="480,160 592,216 480,272 368,216" fill="#e4eedf" stroke="#22643a" stroke-width="2"/>
-      <text x="480" y="211" text-anchor="middle" class="detail">¿Qué necesita</text>
-      <text x="480" y="231" text-anchor="middle" class="detail">el pedido?</text>
-      <rect x="48" y="328" width="240" height="72" rx="6" class="node"/>
-      <text x="168" y="359" text-anchor="middle" class="name">Leer y explicar</text>
-      <text x="168" y="384" text-anchor="middle" class="detail">Sin modificar el proyecto.</text>
-      <rect x="360" y="328" width="240" height="72" rx="6" class="node"/>
-      <text x="480" y="359" text-anchor="middle" class="name">Cambiar y probar</text>
-      <text x="480" y="384" text-anchor="middle" class="detail">Cambio entendido y autorizado.</text>
-      <rect x="672" y="328" width="240" height="72" rx="6" class="node"/>
-      <text x="792" y="359" text-anchor="middle" class="name">Acordar el diseño</text>
-      <text x="792" y="384" text-anchor="middle" class="detail">Alcance, criterios y aprobación.</text>
-      <rect x="672" y="440" width="240" height="64" rx="6" class="node"/>
-      <text x="792" y="467" text-anchor="middle" class="name">Construir y probar</text>
-      <text x="792" y="491" text-anchor="middle" class="detail">Con ejecución autorizada.</text>
-      <rect x="320" y="552" width="320" height="64" rx="24" class="node"/>
-      <text x="480" y="579" text-anchor="middle" class="name">Resultado + evidencia</text>
-      <text x="480" y="603" text-anchor="middle" class="detail">Qué se comprobó y qué falta.</text>
-      <text x="48" y="664" class="detail">El riesgo puede exigir controles extra en cualquier cambio. Publicar requiere autorización.</text>
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 592" role="img" aria-labelledby="chuli-workflow-title chuli-workflow-desc">
+      <title id="chuli-workflow-title">Del pedido al resultado</title>
+      <desc id="chuli-workflow-desc">Para entender, Chuli investiga y explica sin tocar nada. Para corregir, cambia lo autorizado y lo prueba. Para construir, primero acuerda el diseño con vos y después avanza tarea por tarea. Las tres rutas terminan en un resultado con evidencia.</desc>
+      <defs><marker id="arrow" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0,8 3,0 6" fill="#9aab98"/></marker></defs>
+      <rect x="1" y="1" width="958" height="590" rx="10" fill="#0c110d" stroke="#3a4b3e" stroke-width="2"/>
+      <rect x="48" y="24" width="32" height="24" fill="#e9d8b4"/><rect x="52" y="28" width="24" height="16" fill="#0c110d"/><rect x="56" y="32" width="4" height="4" fill="#5fe07c"/><rect x="60" y="36" width="4" height="4" fill="#5fe07c"/><rect x="66" y="38" width="6" height="2" fill="#5fe07c"/><rect x="60" y="48" width="8" height="4" fill="#b39f78"/><rect x="52" y="52" width="24" height="4" fill="#e9d8b4"/>
+      <text x="96" y="46" class="head">Del pedido al resultado</text>
+      <path d="M48 76 H912" stroke="#3a4b3e" stroke-width="1"/>
+      <path class="edge" d="M216 272 H256 Q264 272 264 264 V160 Q264 152 272 152 H320"/>
+      <path class="edge" d="M216 296 H320"/>
+      <path class="edge" d="M216 320 H256 Q264 320 264 328 V432 Q264 440 272 440 H320"/>
+      <path class="edge" d="M704 152 H724 Q732 152 732 160 V264 Q732 272 740 272 H760"/>
+      <path class="edge" d="M704 296 H760"/>
+      <path class="edge" d="M704 440 H724 Q732 440 732 432 V328 Q732 320 740 320 H760"/>
+      <path class="edge" d="M496 440 H528"/>
+      <rect x="48" y="248" width="168" height="96" rx="6" class="node"/>
+      <text x="64" y="289" class="name">Tu pedido</text>
+      <text x="64" y="313" class="detail">¿Qué necesita?</text>
+      <rect x="320" y="104" width="384" height="96" rx="6" class="node"/>
+      <text x="336" y="131" class="tag">ENTENDER</text>
+      <text x="336" y="157" class="name">Investiga y explica</text>
+      <text x="336" y="181" class="detail">Con referencias, sin tocar nada.</text>
+      <rect x="320" y="248" width="384" height="96" rx="6" class="node"/>
+      <text x="336" y="275" class="tag">CORREGIR</text>
+      <text x="336" y="301" class="name">Cambia y prueba</text>
+      <text x="336" y="325" class="detail">Lo autorizado, sin documentos de más.</text>
+      <rect x="320" y="392" width="176" height="96" rx="6" class="node"/>
+      <text x="336" y="419" class="tag">CONSTRUIR</text>
+      <text x="336" y="445" class="name">Acuerda</text>
+      <text x="336" y="469" class="detail">Vos aprobás.</text>
+      <rect x="528" y="392" width="176" height="96" rx="6" class="node"/>
+      <text x="544" y="419" class="tag">CON TABLERO</text>
+      <text x="544" y="445" class="name">Construye</text>
+      <text x="544" y="469" class="detail">Tarea por tarea.</text>
+      <rect x="760" y="240" width="152" height="112" rx="6" class="focal"/>
+      <text x="776" y="279" class="name">Resultado</text>
+      <text x="776" y="303" class="detail">Qué se probó</text>
+      <text x="776" y="325" class="detail">y qué falta.</text>
+      <text x="48" y="536" class="detail">Un cambio chico también puede ser riesgoso: si toca permisos o datos, suma controles.</text>
+      <text x="48" y="560" class="detail">Publicar, integrar o desplegar siempre requiere tu autorización.</text>
     </svg>
   </div>
-  <p>Fuente: docs/protocols/EWP.md y ODD.md. Una consulta no habilita cambios; aprobar diseño no equivale a autorizar ejecución.</p>
+  <p>Fuente: docs/protocols/EWP.md y ODD.md. Una consulta no habilita cambios; aprobar un diseño no equivale a autorizar su ejecución.</p>
 </main>
 </body>
 </html>
