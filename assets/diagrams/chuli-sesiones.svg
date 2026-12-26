@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 464" role="img" aria-labelledby="chuli-sesiones-title chuli-sesiones-desc" id="chuli-sesiones-root">
+      <title id="chuli-sesiones-title">Cada sesión trabaja en su copia</title>
+      <desc id="chuli-sesiones-desc">Desde tu proyecto, la app abre cada sesión en una copia de trabajo de Git con su propia rama. Codex, Claude Code o una shell avanzan por separado y vos decidís qué cambio se integra.</desc>
+      <defs>
+      <style>#chuli-sesiones-root { color: #e6eee4; font-family: "Segoe UI", Arial, sans-serif; }
+      #chuli-sesiones-root .diagram-container { width: 100%; overflow-x: auto; }
+      #chuli-sesiones-root .name { font-size: 19px; font-weight: 600; fill: #e6eee4; }
+      #chuli-sesiones-root .detail { font-size: 15px; fill: #b3c2b1; }
+      #chuli-sesiones-root .tag { font: 600 12px ui-monospace, Consolas, monospace; fill: #e9d8b4; letter-spacing: 1px; }
+      #chuli-sesiones-root .code { font: 14px ui-monospace, Consolas, monospace; fill: #5fe07c; }
+      #chuli-sesiones-root .head { font: 600 17px ui-monospace, Consolas, monospace; fill: #e9d8b4; }
+      #chuli-sesiones-root .edge { fill: none; stroke: #9aab98; stroke-width: 2; marker-end: url(#chuli-sesiones-arrow); }
+      #chuli-sesiones-root .back { fill: none; stroke: #f2c14e; stroke-width: 2; stroke-dasharray: 6 5; marker-end: url(#arrow-back); }
+      #chuli-sesiones-root .node { fill: #121913; stroke: #4d6352; stroke-width: 1.5; }
+      #chuli-sesiones-root .focal { fill: #18301e; stroke: #5fe07c; stroke-width: 2; }
+      @media print {
+#chuli-sesiones-root .diagram-container { overflow: visible; }
+}</style><marker id="chuli-sesiones-arrow" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0,8 3,0 6" fill="#9aab98"/></marker></defs>
+      <rect x="1" y="1" width="958" height="462" rx="10" fill="#0c110d" stroke="#3a4b3e" stroke-width="2"/>
+      <rect x="48" y="24" width="32" height="24" fill="#e9d8b4"/><rect x="52" y="28" width="24" height="16" fill="#0c110d"/><rect x="56" y="32" width="4" height="4" fill="#5fe07c"/><rect x="60" y="36" width="4" height="4" fill="#5fe07c"/><rect x="66" y="38" width="6" height="2" fill="#5fe07c"/><rect x="60" y="48" width="8" height="4" fill="#b39f78"/><rect x="52" y="52" width="24" height="4" fill="#e9d8b4"/>
+      <text x="96" y="46" class="head">Cada sesión trabaja en su copia</text>
+      <path d="M48 76 H912" stroke="#3a4b3e" stroke-width="1"/>
+      <path class="edge" d="M248 240 H288 Q296 240 296 232 V152 Q296 144 304 144 H352"/>
+      <path class="edge" d="M248 264 H352"/>
+      <path class="edge" d="M248 288 H288 Q296 288 296 296 V376 Q296 384 304 384 H352"/>
+      <path class="edge" d="M672 144 H700 Q708 144 708 152 V232 Q708 240 716 240 H744"/>
+      <path class="edge" d="M672 264 H744"/>
+      <path class="edge" d="M672 384 H700 Q708 384 708 376 V296 Q708 288 716 288 H744"/>
+      <rect x="48" y="208" width="200" height="112" rx="6" class="node"/>
+      <text x="64" y="247" class="name">Tu rama</text>
+      <text x="64" y="271" class="detail">Cada sesión parte</text>
+      <text x="64" y="293" class="detail">de ella, en copia.</text>
+      <rect x="352" y="96" width="320" height="96" rx="6" class="node"/>
+      <text x="368" y="123" class="tag">COPIA PROPIA</text>
+      <text x="368" y="149" class="name">Codex</text>
+      <text x="368" y="173" class="code">chuli/cobrar-senia</text>
+      <rect x="352" y="216" width="320" height="96" rx="6" class="node"/>
+      <text x="368" y="243" class="tag">COPIA PROPIA</text>
+      <text x="368" y="269" class="name">Claude Code</text>
+      <text x="368" y="293" class="code">chuli/cancelar-reserva</text>
+      <rect x="352" y="336" width="320" height="96" rx="6" class="node"/>
+      <text x="368" y="363" class="tag">COPIA PROPIA</text>
+      <text x="368" y="389" class="name">Shell</text>
+      <text x="368" y="413" class="code">chuli/revisar-avisos</text>
+      <rect x="744" y="208" width="168" height="112" rx="6" class="focal"/>
+      <text x="760" y="247" class="name">Vos decidís</text>
+      <text x="760" y="271" class="detail">Revisás el cambio</text>
+      <text x="760" y="293" class="detail">y si lo integrás.</text>
+    </svg>

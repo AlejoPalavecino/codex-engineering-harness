@@ -18,7 +18,7 @@
 ## Seguimiento Git
 
 - **Issue:** por crear.
-- **Estado:** rama local `feat/app-espacio-consola`, creada desde `main` (`37c08bf`). Sin subir.
+- **Estado:** rama `feat/app-espacio-consola`, creada desde `main` (`37c08bf`) y actualizada con #153. PR contra `main`.
 
 ## Tasks
 
@@ -41,5 +41,5 @@
 - **Verification:** recorrido de las nueve vistas en la ventana WebView2
 - **Acceptance:** Las listas desplegables, casillas, secciones plegables, campos y barras de desplazamiento usan la paleta de la app en todas las vistas, conservan foco visible y teclado, y ninguna vista desborda a lo ancho.
 - **Scope:** ["app/frontend/src/App.css", "docs/APP.md", "docs/specs/app-espacio-y-consola.md", "docs/specs/app-inicio-y-navegacion.md", "CHANGELOG.md"]
-- **Evidence:** {"command":"recorrido por CDP de las nueve vistas en la ventana WebView2 real, con capturas","result":"sin errores de consola ni desborde horizontal; lista de Perfil abierta con estilo propio y usada con teclado; despues se corrigio un corte de linea en la pestana Archivos, visto en navegador; en motores sin base-select la lista abierta es la del sistema","candidate":"sha256:e3493990cd633dd54d02fd398db09b8b49a0f5e7b86b57fa8adc09d69b917eba"}
+- **Evidence:** {"command":"recorrido por CDP de las nueve vistas en la ventana WebView2 real, con capturas","result":"sin errores de consola ni desborde horizontal; lista de Perfil abierta con estilo propio y usada con teclado; despues se corrigio un corte de linea en la pestana Archivos, visto en navegador; en motores sin base-select la lista abierta es la del sistema","candidate":"sha256:632f89b7752999e63aa0b3b4720243a8c6d62c0190073372526ed3d7508f8fb4"}
 - **Blocker:** none

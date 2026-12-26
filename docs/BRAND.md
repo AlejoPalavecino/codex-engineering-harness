@@ -1,6 +1,6 @@
 # Identidad del producto
 
-**Chuli** es un perfil personal de ingeniería para Codex. **Chuli Manager** es su instalador y gestor de versiones en terminal. La interfaz del usuario para programar es Codex CLI o el modo Codex local de la app de escritorio.
+**Chuli** es un perfil personal de ingeniería para Codex, Claude Code y AGY CLI. **Chuli Manager** lo instala y administra desde la terminal. **Chuli App** muestra los proyectos, abre sesiones de agente y también puede instalar el perfil.
 
 La comunicación del orquestador emplea español argentino claro. El idioma de cada entrega respeta al proyecto y a su audiencia. El nombre de cada skill importada conserva su identidad y atribución de origen. [Licencias y procedencia](../THIRD_PARTY_NOTICES.md).
 
@@ -14,9 +14,23 @@ Usar el logo completo con sus proporciones y margen. Mantener instrucciones, req
 
 ## Diagramas de documentación
 
-Las figuras derivan de la identidad retro aprobada: papel beige `#f7f2e7`, tinta `#202a24`, texto secundario `#4b5c50`, acento verde oscuro `#22643a` y fondo de énfasis `#e4eedf`. El verde del logo se oscurece para mantener legibilidad en texto. Se usan tipografías de sistema: Segoe UI/Arial para contenido, Georgia para título HTML y monospace solo para etiquetas técnicas. No se descargan fuentes.
+Las figuras usan la misma pantalla de fósforo que Chuli App, para que diagramas y capturas se lean como un solo producto. Reemplazan a la versión en papel beige.
 
-Las fuentes HTML en assets/diagrams y sus SVG exportados conservan título, descripción y explicación textual. Los tamaños de contenido se amplían para lectura en README; los diagramas HTML mantienen un scroll local para no reducir todo a texto diminuto en móvil. La marca de Chuli se aplica a estas figuras del proyecto, sin sobrescribir la guía upstream ni perfiles personales compartidos.
+| Uso | Color |
+| --- | --- |
+| Fondo · caja · borde | `#0c110d` · `#121913` · `#4d6352` |
+| Texto · texto secundario · conectores | `#e6eee4` · `#b3c2b1` · `#9aab98` |
+| Títulos y etiquetas | `#e9d8b4` |
+| Elemento principal, uno por figura | borde `#5fe07c`, fondo `#18301e` |
+| Vuelta atrás o evidencia vencida | `#f2c14e`, línea punteada |
+
+Cada figura lleva la PC pixelada en el encabezado y su propio fondo, así se ve igual en el tema claro y el oscuro de GitHub. Los nombres usan Segoe UI/Arial; la monoespaciada queda para títulos, etiquetas y ramas. No se descargan fuentes.
+
+La fuente es el HTML de `assets/diagrams`. El SVG se exporta con `skills/diagram-design/scripts/export_svg.py --system-fonts`, después de pasar `self_check.py --offline`. Ambos conservan título y descripción accesibles, y el README repite la idea en texto. El HTML mantiene un scroll local para no achicar la letra en el teléfono.
+
+## Capturas
+
+Son de la app y el Manager reales, con un proyecto de ejemplo y perfiles descartables. No deben mostrar nombres de usuario, rutas personales ni proyectos ajenos. La del Manager se dibuja con la salida real de la terminal. [Cómo abrir la app sin tocar tus datos](APP.md#probar-sin-tocar-tus-datos).
 
 ## Consola CRT del Manager
 
