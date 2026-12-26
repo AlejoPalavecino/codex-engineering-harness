@@ -34,10 +34,20 @@ La app no está firmada. Si el sistema muestra una advertencia, abrila sólo cua
 Un proyecto abre en **Inicio**: lo que espera tu respuesta o está bloqueado, los tableros activos, las sesiones, los pull requests abiertos y las etapas de cada cambio. Al volver a un proyecto que ya abriste, seguís en la última vista.
 
 - El selector de arriba cambia de proyecto o agrega otro. **Quitar proyecto** está en Inicio.
+- **Ctrl B** (Cmd B) contrae la barra lateral a íconos y la vuelve a abrir. Dentro de una terminal es **Ctrl Shift B**. Arrastrá su borde para cambiar el ancho. Con 1100 px o menos empieza contraída.
+- **Sesiones** se despliega en la barra para abrir una sesión o crear otra. Con la barra contraída, se eligen desde el selector sobre la consola.
 - **Ctrl K** (Cmd K en macOS) busca vistas, tareas, documentos y sesiones por nombre o ruta, no por contenido. Dentro de una terminal se abre con **Ctrl Shift K**.
 - **Tableros** separa activos y terminados. Los activos se comprueban al entrar; un terminado, al abrirlo.
 - **Ampliar** muestra un diagrama en toda la ventana. `+` y `-` cambian el zoom, `0` lo ajusta y Escape lo cierra.
 - Inicio reutiliza por dos minutos lo leído de GitHub y de los entornos. **Actualizar** vuelve a consultarlo.
+
+En una sesión podés repartir el espacio:
+
+- Arrastrá el borde entre la consola y el panel **Plan | Archivos**, o enfocalo y usá las flechas. Doble clic o Enter vuelve al tamaño inicial. **Plan | Archivos** oculta el panel.
+- `A−` y `A+`, o Ctrl y la rueda, cambian el tamaño de la letra.
+- **Ampliar** deja sólo la consola; el mismo botón deshace el cambio.
+
+La app recuerda los tamaños, no el modo ampliado. Ninguno de estos cambios reinicia la terminal.
 
 En **Tableros**, «Trabajar en una sesión» crea una sesión para esa tarea. «Escribir el pedido» lo deja en la terminal del agente sin enviarlo. La sesión parte de un commit: si el tablero todavía no tiene commit, el agente no lo va a encontrar. **Inicio** compara el responsable de cada tarea (`Owner`) con el `user.name` de Git para mostrar qué te toca.
 

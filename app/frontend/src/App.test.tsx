@@ -82,6 +82,8 @@ describe("App · proyectos", () => {
     render(<App api={api} />);
     await expectProject("alpha");
     await userEvent.tab();
+    expect(screen.getByRole("button", { name: "Contraer la barra lateral" })).toHaveFocus();
+    await userEvent.tab();
     await userEvent.keyboard("{Enter}");
     expect(screen.getByRole("button", { name: "Proyecto: alpha" })).toHaveAttribute("aria-expanded", "true");
     await userEvent.tab();

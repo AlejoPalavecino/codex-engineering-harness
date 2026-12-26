@@ -13,6 +13,12 @@ const shapes = {
   profile: "M10 3a3 3 0 1 1 0 6 3 3 0 0 1 0-6zM4 17c0-3.5 2.5-5.5 6-5.5s6 2 6 5.5",
   project: "M2.5 5h5l1.5 2h8.5v9h-15z",
   blocked: "M10 3 18 16.5H2zM10 8v4M10 14.2h.01",
+  sidebar: "M3 3.5h14v13H3zM7.5 3.5v13M13 7.5 10.5 10l2.5 2.5",
+  sidebarOpen: "M3 3.5h14v13H3zM7.5 3.5v13M11 7.5l2.5 2.5-2.5 2.5",
+  chevron: "M5.5 8l4.5 4.5L14.5 8",
+  plus: "M10 4.5v11M4.5 10h11",
+  panel: "M3 3.5h14v13H3zM12 3.5v13",
+  reduce: "M7.5 3v4.5H3M12.5 3v4.5H17M12.5 17v-4.5H17M7.5 17v-4.5H3",
   expand: "M3 7.5V3h4.5M12.5 3H17v4.5M17 12.5V17h-4.5M7.5 17H3v-4.5",
 } as const;
 

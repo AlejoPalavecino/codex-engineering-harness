@@ -54,7 +54,7 @@ describe("Navegación (REQ-001)", () => {
   it("abre en Inicio, agrupa las vistas y al volver a un proyecto conserva su última vista", async () => {
     setup();
     await expectView("Inicio");
-    expect(within(screen.getByRole("list", { name: "Trabajo" })).getAllByRole("button").map((b) => b.title)).toEqual(["Tableros", "Sesiones"]);
+    expect(within(screen.getByRole("list", { name: "Trabajo" })).getAllByRole("button").map((b) => b.title)).toEqual(["Tableros", "Sesiones", "Crear sesión", "Mostrar las sesiones"]);
     expect(within(screen.getByRole("list", { name: "Conocimiento" })).getAllByRole("button").map((b) => b.title)).toEqual(["Documentos"]);
     await openView("Documentos");
     await selectProject("dos");

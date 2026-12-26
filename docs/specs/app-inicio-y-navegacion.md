@@ -15,7 +15,7 @@ Fuera de alcance: asignar tareas a una persona, atar sesiones a tareas, aviso de
 
 | # | Decisión | Consecuencia |
 | --- | --- | --- |
-| `N1` | Barra lateral con texto y grupos | Reemplaza las pestañas; ocupa ancho fijo y se reduce a íconos en ventanas angostas |
+| `N1` | Barra lateral con texto y grupos | Reemplaza las pestañas; ocupa ancho fijo y se reduce a íconos en ventanas angostas. Desde [Espacio y consola](app-espacio-y-consola.md), el ancho es ajustable |
 | `N2` | **Inicio** es la primera pantalla de un proyecto | El README queda en Documentos. Al volver a un proyecto ya visitado en esa ejecución se conserva su última vista |
 | `N3` | Tableros abre en los activos | Los terminados quedan en otro filtro y se comprueban al abrirlos |
 | `N4` | El buscador compara nombres, títulos y rutas | No lee el contenido de los documentos. En una terminal se abre con Ctrl Shift K, porque Ctrl K le pertenece |

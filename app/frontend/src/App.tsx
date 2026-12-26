@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { errorMessage, type ArchitectureApi, type DocsApi, type EnvironmentsApi, type GitHubApi, type PendingDecision, type ProfileApi, type Project, type ProjectsApi, type SessionsApi, type TaskboardsApi, type TraceApi } from "./api";
 import { ArchitectureView } from "./Architecture";
 import { DecisionsInbox } from "./DecisionsInbox";
@@ -10,13 +10,18 @@ import { ProfileView } from "./Profile";
 import { SearchDialog, type SearchTarget } from "./Search";
 import { SessionsView } from "./Sessions";
 import type { TaskRef } from "./boardState";
+import { useNumberPref, useSidebarRail } from "./prefs";
 import { Sidebar } from "./Sidebar";
+import { Splitter } from "./Splitter";
 import { UpdatesPanel, useUpdates } from "./Updates";
 import { TaskboardsView, type BoardFocus } from "./Taskboards";
 import { requestTerminalFocus, type TerminalHandle } from "./TerminalPane";
 import { TraceView } from "./Trace";
+import { useSessions } from "./useSessions";
 import { allViews, type View } from "./views";
 import { Welcome } from "./Welcome";
+
+const sidebarWidth = { initial: 232, min: 190, max: 420 };
 
 interface Props {
   api: ProjectsApi;
@@ -44,6 +49,10 @@ export function App({ api, docsApi, boardsApi, githubApi, profileApi, traceApi, 
   // Last view of each project: a project starts in Inicio and is resumed where it was left.
   const [openViews, setOpenViews] = useState<Record<string, View>>({});
   const [searching, setSearching] = useState(false);
+  const [rail, toggleRail] = useSidebarRail();
+  const [navWidth, setNavWidth] = useNumberPref("chuli.sidebar.width", sidebarWidth.initial, sidebarWidth.min, sidebarWidth.max);
+  // Only the terminal on screen; it does not outlast the Sesiones view.
+  const [expanded, setExpanded] = useState(false);
   const [creatingSession, setCreatingSession] = useState<boolean | TaskRef>(false);
   // Bumped when a jump comes from outside the view, so the focus follows it.
   const [jumpSeq, setJumpSeq] = useState(0);
@@ -53,7 +62,6 @@ export function App({ api, docsApi, boardsApi, githubApi, profileApi, traceApi, 
   const [section, setSection] = useState<"project" | "decisions" | "profile" | "welcome">("project");
   const [pendingDecisions, setPendingDecisions] = useState<PendingDecision[]>([]);
   const [decisionsState, setDecisionsState] = useState<"loading" | "ok" | "error">("loading");
-  const [sessionJumpSeq, setSessionJumpSeq] = useState(0);
   const [docJumpSeq, setDocJumpSeq] = useState(0);
   // Once opened, the profile view stays mounted: leaving it while a change is
   // being applied must not lose that state or re-enable its actions.
@@ -106,7 +114,6 @@ export function App({ api, docsApi, boardsApi, githubApi, profileApi, traceApi, 
     (projectId: string, sessionId: string) => {
       requestTerminalFocus(sessionId);
       setOpenSessions((prev) => (prev[projectId] === sessionId ? prev : { ...prev, [projectId]: sessionId }));
-      setSessionJumpSeq((n) => n + 1);
       showView(projectId, "sessions");
     },
     [showView],
@@ -144,19 +151,21 @@ export function App({ api, docsApi, boardsApi, githubApi, profileApi, traceApi, 
     if (jumpSeq > 0 && !main.current?.contains(document.activeElement)) main.current?.focus();
   }, [jumpSeq]);
 
-  // Captured before xterm sees it. Inside a terminal Ctrl K belongs to the shell.
+  // Captured before xterm sees it. Inside a terminal Ctrl K and Ctrl B belong to the shell.
   useEffect(() => {
     const onKey = (e: globalThis.KeyboardEvent) => {
-      if (e.key.toLowerCase() !== "k" || e.altKey || !(e.ctrlKey || e.metaKey)) return;
+      const key = e.key.toLowerCase();
+      if ((key !== "k" && key !== "b") || e.altKey || !(e.ctrlKey || e.metaKey)) return;
       const inTerminal = e.target instanceof Element && e.target.closest(".terminal-host");
       if (inTerminal && !e.shiftKey && !e.metaKey) return;
       e.preventDefault();
       e.stopPropagation();
-      setSearching(true);
+      if (key === "k") setSearching(true);
+      else if (!e.repeat) toggleRail();
     };
     window.addEventListener("keydown", onKey, true);
     return () => window.removeEventListener("keydown", onKey, true);
-  }, []);
+  }, [toggleRail]);
 
   const refresh = useCallback(async () => {
     try {
@@ -289,10 +298,24 @@ export function App({ api, docsApi, boardsApi, githubApi, profileApi, traceApi, 
 
   const selected = projects.find((p) => p.id === selectedId) ?? null;
   const ownDecisions = pendingDecisions.filter((d) => d.projectID === selectedId);
+  const waiting = useMemo(() => new Set(pendingDecisions.filter((d) => d.projectID === selectedId).map((d) => d.sessionID)), [pendingDecisions, selectedId]);
+  const sessionList = useSessions(sessionsApi, selected?.available ? selected.id : null);
+  const inSessions = section === "project" && view === "sessions" && !!selected?.available;
+  const onlyTerminal = expanded && inSessions && sessionList.sessions.length > 0;
+  useEffect(() => {
+    if (!inSessions) setExpanded(false);
+  }, [inSessions]);
+  const openSession = selectedId ? openSessions[selectedId] : undefined;
+  const currentSession = inSessions ? (sessionList.sessions.find((s) => s.id === openSession) ?? sessionList.sessions[0])?.id ?? null : null;
+  const newSession = (projectId: string, task: true | TaskRef = true) =>
+    jump(() => {
+      showView(projectId, "sessions");
+      setCreatingSession(task);
+    });
   const viewLabel = views.find((v) => v.id === view)?.label;
 
   return (
-    <div className="shell">
+    <div className={`shell${rail ? " rail" : ""}${onlyTerminal ? " only-terminal" : ""}`} style={{ "--sidebar-width": `${navWidth}px` } as CSSProperties}>
       <Sidebar
         projects={projects}
         loading={loading}
@@ -300,7 +323,13 @@ export function App({ api, docsApi, boardsApi, githubApi, profileApi, traceApi, 
         views={views}
         view={section === "project" ? view : null}
         section={section}
-        waiting={new Set(ownDecisions.map((d) => d.sessionID)).size}
+        waiting={waiting}
+        sessions={sessionList}
+        currentSession={currentSession}
+        onOpenSession={(id) => selected && showSession(selected.id, id)}
+        onNewSession={() => selected && newSession(selected.id)}
+        rail={rail}
+        onToggleRail={toggleRail}
         decisions={sessionsApi ? pendingDecisions.length : undefined}
         hasProfile={!!profileApi}
         updateReady={updates.unseen}
@@ -316,6 +345,7 @@ export function App({ api, docsApi, boardsApi, githubApi, profileApi, traceApi, 
         onDecisions={() => setSection("decisions")}
         onProfile={openProfile}
       />
+      {!rail && !onlyTerminal && <Splitter label="Ancho de la barra lateral" orientation="vertical" value={navWidth} min={sidebarWidth.min} max={sidebarWidth.max} initial={sidebarWidth.initial} onChange={setNavWidth} />}
       {searching && (
         <SearchDialog
           project={selected}
@@ -429,26 +459,14 @@ export function App({ api, docsApi, boardsApi, githubApi, profileApi, traceApi, 
                     onOpenBoard={(path, task) => jump(() => showBoard(selected.id, path, task))}
                     onOpenSession={(id) => jump(() => showSession(selected.id, id))}
                     onDecision={(d) => jump(() => handleSelectDecision(d))}
-                    onNewSession={() =>
-                      jump(() => {
-                        showView(selected.id, "sessions");
-                        setCreatingSession(true);
-                      })
-                    }
+                    onNewSession={() => newSession(selected.id)}
                   />
                 ) : view === "boards" && boardsApi ? (
                   <TaskboardsView
                     api={boardsApi}
                     projectId={selected.id}
                     focus={boardFocus ?? undefined}
-                    onStartSession={
-                      sessionsApi &&
-                      ((task) =>
-                        jump(() => {
-                          showView(selected.id, "sessions");
-                          setCreatingSession(task);
-                        }))
-                    }
+                    onStartSession={sessionsApi && ((task) => newSession(selected.id, task))}
                   />
                 ) : view === "github" && githubApi ? (
                   <GitHubView api={githubApi} projectId={selected.id} />
@@ -465,9 +483,9 @@ export function App({ api, docsApi, boardsApi, githubApi, profileApi, traceApi, 
                   />
                 ) : view === "sessions" && sessionsApi ? (
                   <SessionsView
-                    key={`${selected.id}:${sessionJumpSeq}`}
                     api={sessionsApi}
                     projectId={selected.id}
+                    list={sessionList}
                     selectedSessionId={openSessions[selected.id]}
                     onSelectSession={(sid) =>
                       setOpenSessions((prev) => {
@@ -479,8 +497,11 @@ export function App({ api, docsApi, boardsApi, githubApi, profileApi, traceApi, 
                       })
                     }
                     createTerminal={createTerminal}
-                    startCreating={creatingSession !== false}
-                    task={typeof creatingSession === "object" ? creatingSession : undefined}
+                    creating={creatingSession}
+                    onCreating={setCreatingSession}
+                    navHidden={rail || onlyTerminal}
+                    expanded={onlyTerminal}
+                    onExpanded={setExpanded}
                     onOpenBoard={boardsApi ? (path, task) => jump(() => showBoard(selected.id, path, task)) : undefined}
                   />
                 ) : view === "trace" && traceApi ? (

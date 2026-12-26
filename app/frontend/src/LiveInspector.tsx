@@ -210,9 +210,11 @@ export function LiveInspector({ api, projectId, session }: LiveInspectorProps) {
           className="live-tabpanel"
         >
           <div className="live-meta-row">
-            <span className="live-source-pill">
-              Fuente: <strong>{snapshot?.planSource ?? "none"}</strong>
-            </span>
+            {snapshot?.planSource && snapshot.planSource !== "none" && (
+              <span className="live-source-pill">
+                Fuente: <strong>{snapshot.planSource}</strong>
+              </span>
+            )}
             {snapshot?.boardPath && <span className="muted path">{snapshot.boardPath}</span>}
           </div>
 

@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "./App";
 import { SessionsView } from "./Sessions";
+import { useSessions } from "./useSessions";
 import type {
   AgentClient,
   DocsApi,
@@ -126,6 +127,12 @@ const sessionProjB: SessionView = {
   worktree: { exists: true, dirty: false, changedFiles: 0, aheadCommits: 0 },
 };
 
+/** The view with the list App shares between it and the sidebar. */
+function Sessions({ api, projectId, createTerminal }: { api: SessionsApi; projectId: string; createTerminal: () => TerminalHandle }) {
+  const list = useSessions(api, projectId);
+  return <SessionsView api={api} projectId={projectId} list={list} onSelectSession={() => {}} creating={false} onCreating={() => {}} createTerminal={createTerminal} />;
+}
+
 describe("LiveInspector Plan | Archivos", () => {
   beforeEach(() => {
     window.localStorage.clear();
@@ -151,7 +158,7 @@ describe("LiveInspector Plan | Archivos", () => {
       updatedAt: "2026-12-11T18:01:00Z",
     });
 
-    render(<SessionsView api={mock.api} projectId="proj-a" createTerminal={makeTerminal} />);
+    render(<Sessions api={mock.api} projectId="proj-a" createTerminal={makeTerminal} />);
 
     const toggleBtn = await screen.findByRole("button", { name: /Plan \| Archivos/i });
     expect(toggleBtn).toHaveAttribute("aria-expanded", "true");
@@ -207,7 +214,7 @@ describe("LiveInspector Plan | Archivos", () => {
     });
 
     const { container } = render(
-      <SessionsView api={mock.api} projectId="proj-a" createTerminal={makeTerminal} />,
+      <Sessions api={mock.api} projectId="proj-a" createTerminal={makeTerminal} />,
     );
 
     expect(await screen.findByText(/Sin pasos de plan reportados todavía/i)).toBeInTheDocument();
@@ -251,7 +258,7 @@ describe("LiveInspector Plan | Archivos", () => {
     });
 
     const { rerender } = render(
-      <SessionsView api={mock.api} projectId="proj-a" createTerminal={makeTerminal} />,
+      <Sessions api={mock.api} projectId="proj-a" createTerminal={makeTerminal} />,
     );
 
     expect(await screen.findByText(/Foco inicial A/i)).toBeInTheDocument();
@@ -300,7 +307,7 @@ describe("LiveInspector Plan | Archivos", () => {
     expect(await screen.findByText(/Foco actualizado A/i)).toBeInTheDocument();
 
     // Switching project clears snapshot from A and loads B cleanly
-    rerender(<SessionsView api={mock.api} projectId="proj-b" createTerminal={makeTerminal} />);
+    rerender(<Sessions api={mock.api} projectId="proj-b" createTerminal={makeTerminal} />);
     await waitFor(() => {
       expect(screen.queryByText(/Foco actualizado A/i)).not.toBeInTheDocument();
       expect(screen.getByText(/Foco exclusivo B/i)).toBeInTheDocument();

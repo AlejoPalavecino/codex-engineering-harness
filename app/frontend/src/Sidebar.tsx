@@ -1,6 +1,9 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { Project } from "./api";
 import { Icon, type IconName } from "./Icon";
+import { readPref, savePref } from "./prefs";
+import { SessionNav } from "./SessionNav";
+import type { SessionList } from "./useSessions";
 import type { View, ViewEntry } from "./views";
 
 interface Props {
@@ -12,7 +15,15 @@ interface Props {
   view: View | null;
   section: string;
   /** Sessions of this project waiting for an answer. */
-  waiting: number;
+  waiting: Set<string>;
+  sessions: SessionList;
+  /** The session on screen, or null while another view is. */
+  currentSession: string | null;
+  onOpenSession(id: string): void;
+  onNewSession(): void;
+  /** Only icons. */
+  rail: boolean;
+  onToggleRail(): void;
   /** Decisions of every project; undefined without sessions. */
   decisions?: number;
   hasProfile: boolean;
@@ -26,7 +37,9 @@ interface Props {
   onProfile(): void;
 }
 
-export const searchKeys = /Mac/i.test(navigator.platform) ? "⌘ K" : "Ctrl K";
+const modifier = /Mac/i.test(navigator.platform) ? "⌘" : "Ctrl";
+export const searchKeys = `${modifier} K`;
+const sessionsOpenKey = "chuli.sidebar.sessions";
 
 function NavItem({ icon, label, current, badge, badgeLabel, onClick }: { icon: IconName; label: string; current: boolean; badge?: number | string; badgeLabel?: string; onClick(): void }) {
   return (
@@ -87,7 +100,7 @@ function ProjectPicker({ projects, selected, onSelectProject, onAddProject }: Pi
         <Icon name="project" />
         <span className="project-name">{selected?.name ?? "Elegí un proyecto"}</span>
         <span className="chevron" aria-hidden="true">
-          ▾
+          <Icon name="chevron" />
         </span>
       </button>
       {open && (
@@ -132,31 +145,72 @@ function AddProject({ onClick }: { onClick(): void }) {
   );
 }
 
+/** The Sesiones entry with the sessions of the project folded under it. */
+function SessionsEntry({ p, children }: { p: Props; children: ReactNode }) {
+  const [saved, setSaved] = useState(() => readPref(sessionsOpenKey));
+  // Without a choice, the list follows the view.
+  const open = saved === null ? p.view === "sessions" : saved === "true";
+  if (p.rail) return <>{children}</>;
+  return (
+    <>
+      <div className="nav-row">
+        {children}
+        <button type="button" className="icon-button" aria-label="Crear sesión" title="Crear sesión" onClick={p.onNewSession}>
+          <Icon name="plus" />
+        </button>
+        <button
+          type="button"
+          className="icon-button nav-fold"
+          aria-expanded={open}
+          aria-controls="sidebar-sessions"
+          aria-label="Lista de sesiones"
+          title={open ? "Ocultar las sesiones" : "Mostrar las sesiones"}
+          onClick={() => {
+            savePref(sessionsOpenKey, String(!open));
+            setSaved(String(!open));
+          }}
+        >
+          <Icon name="chevron" />
+        </button>
+      </div>
+      {open && <SessionNav id="sidebar-sessions" {...p.sessions} current={p.currentSession} waiting={p.waiting} onOpen={p.onOpenSession} />}
+    </>
+  );
+}
+
 export function Sidebar(p: Props) {
   const grouped = (group?: string) =>
     p.views
       .filter((v) => v.group === group)
-      .map((v) => (
-        <li key={v.id}>
+      .map((v) => {
+        const waiting = v.id === "sessions" ? p.waiting.size : 0;
+        const item = (
           <NavItem
             icon={v.id}
             label={v.label}
             current={p.view === v.id}
-            badge={v.id === "sessions" && p.waiting > 0 ? p.waiting : undefined}
-            badgeLabel={p.waiting === 1 ? "1 sesión te espera" : `${p.waiting} sesiones te esperan`}
+            badge={waiting > 0 ? waiting : undefined}
+            badgeLabel={waiting === 1 ? "1 sesión te espera" : `${waiting} sesiones te esperan`}
             onClick={() => p.onSelectView(v.id)}
           />
-        </li>
-      ));
+        );
+        return <li key={v.id}>{v.id === "sessions" ? <SessionsEntry p={p}>{item}</SessionsEntry> : item}</li>;
+      });
+  const railLabel = p.rail ? "Expandir la barra lateral" : "Contraer la barra lateral";
 
   return (
-    <div className="sidebar">
-      <span className="brand" aria-label="Chuli">
-        <span aria-hidden="true">
-          C<span className="nav-text">HULI</span>
+    <div className="sidebar" id="sidebar">
+      <div className="sidebar-head">
+        <span className="brand" aria-label="Chuli">
+          <span aria-hidden="true">
+            C<span className="nav-text">HULI</span>
+          </span>
+          <span className="cursor" aria-hidden="true" />
         </span>
-        <span className="cursor" aria-hidden="true" />
-      </span>
+        <button type="button" className="icon-button" aria-expanded={!p.rail} aria-controls="sidebar" aria-label={railLabel} title={`${railLabel} (${modifier} B)`} onClick={p.onToggleRail}>
+          <Icon name={p.rail ? "sidebarOpen" : "sidebar"} />
+        </button>
+      </div>
       {p.loading ? (
         <p className="muted nav-text">Cargando proyectos…</p>
       ) : p.projects.length === 0 ? (
