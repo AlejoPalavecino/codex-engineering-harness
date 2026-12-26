@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 592" role="img" aria-labelledby="chuli-workflow-title chuli-workflow-desc" id="chuli-workflow-root">
       <title id="chuli-workflow-title">Del pedido al resultado</title>
-      <desc id="chuli-workflow-desc">Para entender, Chuli investiga y explica sin tocar nada. Para corregir, cambia lo autorizado y lo prueba. Para construir, primero acuerda el diseño con vos y después avanza tarea por tarea. Las tres rutas terminan en un resultado con evidencia.</desc>
+      <desc id="chuli-workflow-desc">Para entender, Chuli investiga y explica sin tocar nada. Un cambio trivial, exacto y sin dudas, lo hace y lo prueba. Para todo lo demás, primero consulta sus supuestos y dudas, después actualiza requisitos y diagramas, y recién con tu OK construye tarea por tarea. Las tres rutas terminan en un resultado con evidencia.</desc>
       <defs>
       <style>#chuli-workflow-root { color: #e6eee4; font-family: "Segoe UI", Arial, sans-serif; }
       #chuli-workflow-root .diagram-container { width: 100%; overflow-x: auto; }
@@ -21,36 +21,44 @@
       <rect x="48" y="24" width="32" height="24" fill="#e9d8b4"/><rect x="52" y="28" width="24" height="16" fill="#0c110d"/><rect x="56" y="32" width="4" height="4" fill="#5fe07c"/><rect x="60" y="36" width="4" height="4" fill="#5fe07c"/><rect x="66" y="38" width="6" height="2" fill="#5fe07c"/><rect x="60" y="48" width="8" height="4" fill="#b39f78"/><rect x="52" y="52" width="24" height="4" fill="#e9d8b4"/>
       <text x="96" y="46" class="head">Del pedido al resultado</text>
       <path d="M48 76 H912" stroke="#3a4b3e" stroke-width="1"/>
-      <path class="edge" d="M216 272 H256 Q264 272 264 264 V160 Q264 152 272 152 H320"/>
-      <path class="edge" d="M216 296 H320"/>
-      <path class="edge" d="M216 320 H256 Q264 320 264 328 V432 Q264 440 272 440 H320"/>
+      <path class="edge" d="M184 272 H216 Q224 272 224 264 V160 Q224 152 232 152 H264"/>
+      <path class="edge" d="M184 296 H264"/>
+      <path class="edge" d="M184 320 H216 Q224 320 224 328 V440 Q224 448 232 448 H264"/>
       <path class="edge" d="M704 152 H724 Q732 152 732 160 V264 Q732 272 740 272 H760"/>
       <path class="edge" d="M704 296 H760"/>
-      <path class="edge" d="M704 440 H724 Q732 440 732 432 V328 Q732 320 740 320 H760"/>
-      <path class="edge" d="M496 440 H528"/>
-      <rect x="48" y="248" width="168" height="96" rx="6" class="node"/>
-      <text x="64" y="289" class="name">Tu pedido</text>
-      <text x="64" y="313" class="detail">¿Qué necesita?</text>
-      <rect x="320" y="104" width="384" height="96" rx="6" class="node"/>
-      <text x="336" y="131" class="tag">ENTENDER</text>
-      <text x="336" y="157" class="name">Investiga y explica</text>
-      <text x="336" y="181" class="detail">Con referencias, sin tocar nada.</text>
-      <rect x="320" y="248" width="384" height="96" rx="6" class="node"/>
-      <text x="336" y="275" class="tag">CORREGIR</text>
-      <text x="336" y="301" class="name">Cambia y prueba</text>
-      <text x="336" y="325" class="detail">Lo autorizado, sin documentos de más.</text>
-      <rect x="320" y="392" width="176" height="96" rx="6" class="node"/>
-      <text x="336" y="419" class="tag">CONSTRUIR</text>
-      <text x="336" y="445" class="name">Acuerda</text>
-      <text x="336" y="469" class="detail">Vos aprobás.</text>
-      <rect x="528" y="392" width="176" height="96" rx="6" class="node"/>
-      <text x="544" y="419" class="tag">CON TABLERO</text>
-      <text x="544" y="445" class="name">Construye</text>
-      <text x="544" y="469" class="detail">Tarea por tarea.</text>
+      <path class="edge" d="M704 448 H724 Q732 448 732 440 V328 Q732 320 740 320 H760"/>
+      <path class="edge" d="M392 448 H420"/>
+      <path class="edge" d="M548 448 H576"/>
+      <rect x="48" y="248" width="136" height="96" rx="6" class="node"/>
+      <text x="60" y="289" class="name">Tu pedido</text>
+      <text x="60" y="313" class="detail">¿Qué necesita?</text>
+      <rect x="264" y="104" width="440" height="96" rx="6" class="node"/>
+      <text x="276" y="131" class="tag">ENTENDER</text>
+      <text x="276" y="157" class="name">Investiga y explica</text>
+      <text x="276" y="181" class="detail">Con referencias, sin tocar nada.</text>
+      <rect x="264" y="248" width="440" height="96" rx="6" class="node"/>
+      <text x="276" y="275" class="tag">CAMBIO TRIVIAL</text>
+      <text x="276" y="301" class="name">Cambia y prueba</text>
+      <text x="276" y="325" class="detail">Pediste algo exacto y no quedan dudas.</text>
+      <rect x="264" y="392" width="128" height="112" rx="6" class="node"/>
+      <text x="276" y="419" class="tag">TODO LO DEMÁS</text>
+      <text x="276" y="445" class="name">Consulta</text>
+      <text x="276" y="469" class="detail">Supuestos y</text>
+      <text x="276" y="489" class="detail">todas las dudas.</text>
+      <rect x="420" y="392" width="128" height="112" rx="6" class="node"/>
+      <text x="432" y="419" class="tag">ANTES</text>
+      <text x="432" y="445" class="name">Documenta</text>
+      <text x="432" y="469" class="detail">Requisitos y</text>
+      <text x="432" y="489" class="detail">diagramas.</text>
+      <rect x="576" y="392" width="128" height="112" rx="6" class="node"/>
+      <text x="588" y="419" class="tag">CON TU OK</text>
+      <text x="588" y="445" class="name">Construye</text>
+      <text x="588" y="469" class="detail">Tarea por tarea,</text>
+      <text x="588" y="489" class="detail">con tablero.</text>
       <rect x="760" y="240" width="152" height="112" rx="6" class="focal"/>
       <text x="776" y="279" class="name">Resultado</text>
       <text x="776" y="303" class="detail">Qué se probó</text>
       <text x="776" y="325" class="detail">y qué falta.</text>
-      <text x="48" y="536" class="detail">Un cambio chico también puede ser riesgoso: si toca permisos o datos, suma controles.</text>
+      <text x="48" y="536" class="detail">Si toca reglas de negocio, permisos o datos, no es trivial: se consulta aunque sea una sola línea.</text>
       <text x="48" y="560" class="detail">Publicar, integrar o desplegar siempre requiere tu autorización.</text>
     </svg>

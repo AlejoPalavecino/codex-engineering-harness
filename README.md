@@ -156,18 +156,18 @@ Salvo **Sesiones**, las vistas de un proyecto son de sólo lectura. **Perfil de 
 
 Hablás con un **orquestador**. Revisa el contexto, elige cuánto proceso necesita el pedido y explica en español argentino, primero en palabras cotidianas.
 
-![Para entender, investiga y explica. Para corregir, cambia y prueba. Para construir, acuerda el diseño con vos y avanza tarea por tarea. Las tres rutas terminan en un resultado que dice qué se probó y qué falta.](assets/diagrams/chuli-workflow.svg)
+![Para entender, investiga y explica. Un cambio trivial lo hace y lo prueba. Para todo lo demás, consulta supuestos y dudas, documenta requisitos y diagramas, y con tu OK construye tarea por tarea. Las tres rutas terminan en un resultado que dice qué se probó y qué falta.](assets/diagrams/chuli-workflow.svg)
 
 | Vos necesitás… | Chuli trabaja así |
 | --- | --- |
 | Entender código o evaluar una idea | Investiga y explica con referencias, sin tocar nada |
-| Corregir algo puntual | Hace el cambio autorizado y lo comprueba, sin documentos de más |
-| Construir una funcionalidad | Aclara lo que falta decidir, propone el diseño y sigue el trabajo en un tablero |
+| Un cambio trivial: exacto, sin dudas y sin tocar negocio, datos ni permisos | Lo hace, lo comprueba y te cuenta qué eligió |
+| Construir o cambiar una funcionalidad | Te muestra supuestos y dudas, actualiza requisitos y diagramas, y espera tu OK antes de programar |
 | Diseñar una interfaz | Parte de la tarea de la persona, define estados y prueba la interacción |
 
 Tres reglas sostienen el resto:
 
-- **Pregunta sólo lo que cambia el resultado.** Los detalles técnicos reversibles los resuelve dentro de lo autorizado.
+- **No da nada por cierto.** Lo que no está escrito ni dijiste vos es un supuesto o una pregunta, y te lo muestra antes de programar. La [guía de requisitos](docs/protocols/REQUIREMENTS.md) trae un ejemplo.
 - **El riesgo no depende del tamaño.** Una línea que toca permisos puede necesitar una revisión independiente.
 - **Vos autorizás lo que sale de tu máquina.** Publicar, integrar o desplegar siempre requiere tu permiso.
 

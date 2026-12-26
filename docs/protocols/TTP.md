@@ -9,13 +9,13 @@ TTP conecta las decisiones y especificaciones aprobadas con **tareas pequeñas, 
 
 En Codex CLI 0.152.0+ se documenta `[tools.update_plan]\nenabled = true` como habilitación explícita. El instalador la configura con backup; es posible que tu versión de **Codex Desktop** no represente el checklist igual que CLI. Reiniciá la app, abrí una sesión nueva y comprobá una llamada real. Si la herramienta no está disponible, se sigue trabajando con el registro persistente y un resumen legible en el chat; **no se simula** un widget.
 
-Plan Mode sirve para discutir y aprobar el enfoque; TTP no escribe archivos ni fuerza `update_plan` durante Plan Mode si este es de solo lectura. El progreso se registra **después** de aprobar el plan y autorizar la implementación.
+Plan Mode sirve para discutir y aprobar el enfoque; TTP no escribe archivos ni fuerza `update_plan` durante Plan Mode si este es de solo lectura. El avance de las tareas se registra **después** del OK.
 
 ## En qué trabajos aplica
 
 - **R0:** análisis, propuesta o planificación sin autorización de escritura. No crear archivo persistente; mostrar borrador en el chat.
-- **R1:** cambio acotado y recuperable desde el diff. Sin tablero ni documento obligatorio.
-- **R2:** tras aprobación del alcance, arquitectura/diseño aplicables, criterios y autorización de ejecución, crear o actualizar el archivo de tareas **una sola vez por funcionalidad**.
+- **R1:** cambio trivial y recuperable desde el diff. Sin tablero ni documento obligatorio.
+- **R2:** crear o actualizar **un solo archivo por funcionalidad** al documentar los requisitos, con `Approval: pending`. Pasa a `approved` con el OK de la persona, y recién ahí empieza la primera tarea. Ver [Requisitos](REQUIREMENTS.md).
 - **C:** reforzar evidencias y validaciones necesarias; no declarar DONE porque un subagente dice que terminó.
 
 ## Recursos disponibles después de instalar
