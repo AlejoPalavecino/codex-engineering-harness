@@ -18,6 +18,7 @@ export interface TerminalHandle {
   focus(): void;
   dispose(): void;
   fit(): void;
+  setFontSize?(px: number): void;
   onData(cb: (data: string) => void): TerminalDisposable;
   onResize(cb: (size: { cols: number; rows: number }) => void): TerminalDisposable;
   attachCustomKeyEventHandler(handler: (ev: KeyboardEvent) => boolean): void;
@@ -26,7 +27,7 @@ export interface TerminalHandle {
 export function createXtermHandle(): TerminalHandle {
   const term = new Terminal({
     cursorBlink: true,
-    fontSize: 13,
+    fontSize: terminalFont.initial,
     lineHeight: 1.35,
     fontFamily: '"Cascadia Mono", "Cascadia Code", "JetBrains Mono", Consolas, ui-monospace, monospace',
     scrollback: 5000,
@@ -68,6 +69,9 @@ export function createXtermHandle(): TerminalHandle {
     focus: () => term.focus(),
     dispose: () => term.dispose(),
     fit: () => fitAddon.fit(),
+    setFontSize: (px) => {
+      term.options.fontSize = px;
+    },
     onData: (cb) => term.onData(cb),
     onResize: (cb) => term.onResize(cb),
     attachCustomKeyEventHandler: (fn) => term.attachCustomKeyEventHandler(fn),
@@ -79,8 +83,13 @@ interface TerminalPaneProps {
   sessionId: string;
   isRunning: boolean;
   onEscapeFocus?: () => void;
+  fontSize?: number;
+  /** Ctrl and the wheel over the terminal: 1 for bigger, -1 for smaller. */
+  onZoom?: (step: 1 | -1) => void;
   createTerminal?: () => TerminalHandle;
 }
+
+export const terminalFont = { initial: 13, min: 9, max: 24 };
 
 let pendingTerminalFocusSessionId: string | null = null;
 const terminalFocusListeners = new Set<(sessionId: string) => void>();
@@ -100,6 +109,8 @@ export function TerminalPane({
   sessionId,
   isRunning,
   onEscapeFocus,
+  fontSize = terminalFont.initial,
+  onZoom,
   createTerminal = createXtermHandle,
 }: TerminalPaneProps) {
   const hostRef = useRef<HTMLDivElement | null>(null);
@@ -196,21 +207,26 @@ export function TerminalPane({
       void api.resize(sessionId, cols, rows);
     });
 
+    // Dragging a panel fires on every frame: the program inside redraws once it settles.
     let observer: ResizeObserver | null = null;
+    let fitTimer: number | undefined;
     if (typeof ResizeObserver !== "undefined") {
       observer = new ResizeObserver(() => {
-        if (cancelled) return;
-        try {
-          term.fit();
-        } catch {
-          // Ignore transient resize errors.
-        }
+        window.clearTimeout(fitTimer);
+        fitTimer = window.setTimeout(() => {
+          try {
+            term.fit();
+          } catch {
+            // Ignore transient resize errors.
+          }
+        }, 40);
       });
       observer.observe(container);
     }
 
     return () => {
       cancelled = true;
+      window.clearTimeout(fitTimer);
       terminalFocusListeners.delete(consumeFocusRequest);
       observer?.disconnect();
       dataSub.dispose();
@@ -220,6 +236,34 @@ export function TerminalPane({
       term.dispose();
     };
   }, [api, sessionId, createTerminal]);
+
+  // Before the size is sent below, so the first one already counts this font.
+  useEffect(() => {
+    const term = termRef.current;
+    if (!term?.setFontSize) return;
+    term.setFontSize(fontSize);
+    try {
+      term.fit();
+    } catch {
+      // Ignore layout fit errors when the container has no size yet.
+    }
+  }, [api, sessionId, createTerminal, fontSize]);
+
+  const zoomRef = useRef(onZoom);
+  zoomRef.current = onZoom;
+  useEffect(() => {
+    const host = hostRef.current;
+    if (!host) return;
+    // Captured and not passive: neither xterm nor the page may use this wheel.
+    const onWheel = (e: WheelEvent) => {
+      if (!(e.ctrlKey || e.metaKey) || e.deltaY === 0 || !zoomRef.current) return;
+      e.preventDefault();
+      e.stopPropagation();
+      zoomRef.current(e.deltaY < 0 ? 1 : -1);
+    };
+    host.addEventListener("wheel", onWheel, { capture: true, passive: false });
+    return () => host.removeEventListener("wheel", onWheel, { capture: true });
+  }, []);
 
   // Every process starts at the default PTY size and the first fit runs before
   // onResize is registered, so the current size is sent once per started process.
