@@ -5,8 +5,8 @@ La unidad de trabajo es un cambio de comportamiento que se puede verificar y rev
 | Entrada | Trabajo mínimo | Evidencia para cerrar |
 | --- | --- | --- |
 | R0 · consulta | Formular la pregunta e inspeccionar sólo las fuentes que la resuelven | Ruta, símbolo o dato observado y límite de la respuesta |
-| R1 · corrección | Precisar comportamiento actual y esperado, reproducir y corregir | Prueba focalizada y regresión relevante |
-| R2 · funcionalidad | Acordar alcance y aceptación, localizar contratos y dividir por resultados | Tablero TTP con evidencia por tarea y comprobación de integración |
+| R1 · cambio trivial | Precisar comportamiento actual y esperado, reproducir y corregir | Prueba focalizada y regresión relevante |
+| R2 · funcionalidad | Acordar alcance y aceptación, localizar contratos y dividir por resultados | Requisitos y diagramas al día, tablero TTP con evidencia por tarea y comprobación de integración |
 | R1+C o R2+C | Identificar el dato, permiso, contrato o efecto irreversible expuesto | Camino válido, rechazo sin efectos no deseados y verificación independiente cuando corresponda |
 
 ## Del objetivo al candidato
@@ -14,9 +14,9 @@ La unidad de trabajo es un cambio de comportamiento que se puede verificar y rev
 Para decidir el corte, imaginá que mañana otra sesión abre el repositorio. Si el diff, los criterios y las pruebas le alcanzan para continuar el cambio autorizado, resolvelo en línea. Si necesita recuperar decisiones o coordinar entregas, dejá esa información en el tablero. Por ejemplo, «puedo seleccionar un modelo nuevo y verlo en el perfil instalado» recorre catálogo, selector e instalación. Es una unidad que se puede probar desde la entrada del usuario. Si otro comportamiento puede entregarse por separado, dale su propia tarea.
 
 1. Expresá el resultado como algo que otro pueda observar. Para «corregir devolución de préstamos», un criterio podría ser «la segunda devolución informa que el préstamo está cerrado y conserva el saldo anterior».
-2. Identificá el punto de entrada, el contrato consumido y la prueba más cercana. Buscá primero decisiones vigentes y datos técnicos recuperables. Si falta una decisión de producto, preguntá únicamente por esa decisión y explicá qué cambia con la respuesta. Conservá la autorización de ejecución para corregir y verificar dentro del alcance; continuá trabajo independiente autorizado mientras esperás. Los límites se detallan en [EWP](EWP.md). Si existe una definición aprobada, guardá su ruta.
+2. Identificá el punto de entrada, el contrato consumido y la prueba más cercana. Buscá primero decisiones vigentes y datos técnicos recuperables. Si el cambio no es trivial, presentá supuestos y preguntas, actualizá los requisitos y esperá el OK según [Requisitos](REQUIREMENTS.md). Después, ese OK alcanza para corregir y verificar dentro del alcance. Los límites se detallan en [EWP](EWP.md).
 3. Escribí primero el caso que falla por el motivo esperado cuando exista un runner. Implementá el mínimo para que pase y verificá el comportamiento anterior. Al refactorizar, mantené las pruebas verdes. Para texto pasivo, verificá lectura, estructura y enlaces. Declarar «RED» requiere haber observado el fallo.
-4. En trabajo sustancial, mantené la especificación estable y el progreso en un único tablero TTP. El autor de una unidad informa el comando, el resultado y el riesgo pendiente. El orquestador verifica y actualiza el estado. Si cambia el contrato, actualizá sólo la decisión y los criterios afectados.
+4. En trabajo sustancial, mantené la especificación estable y el progreso en un único tablero TTP. El autor de una unidad informa el comando, el resultado y el riesgo pendiente. El orquestador verifica y actualiza el estado. Si cambia el contrato, consultá y actualizá la decisión, los criterios y los diagramas afectados.
 5. Identificá el candidato por commit o por diff reproducible. Terminá los formateadores y generadores antes de verificar. Si luego cambia el candidato, repetí la comprobación afectada.
 
 ## Revisión y tamaño

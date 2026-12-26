@@ -5,35 +5,35 @@ La cantidad de código **no** determina cuánto proceso corresponde. Primero eva
 | Ruta | Entrada | Comportamiento |
 | --- | --- | --- |
 | R0 (consulta) | Investigación, análisis o diseño sin autorización de modificar | Solo lectura y diagnóstico |
-| R1 (directa) | Resultado claro, riesgo acotado y cambio autorizado | Explorar → implementar → comprobar |
-| R2 (guiada) | Idea nueva, decisiones importantes pendientes, trabajo sustancial | Relevamiento → diseño → especificación → desarrollo → verificación → entrega |
+| R1 (directa) | Cambio trivial: resultado exacto, sin dudas y sin tocar negocio, datos, permisos, contratos, flujos ni documentación de requisitos o diagramas | Explorar → implementar → comprobar |
+| R2 (guiada) | Todo lo demás que se vaya a desarrollar | Relevamiento → resumen y preguntas → requisitos y diseño documentados → OK → desarrollo → verificación → entrega |
 | C (criticidad) | Riesgo significativo de seguridad, datos, contratos o producción | Controles reforzados **sobre R1 o R2** |
 
 ## Relevamiento R2
 
-Comprobar problema, éxito esperado, actores, frontera dentro/fuera, procesos, datos, validación, permisos, reglas, integraciones, restricciones no funcionales, UX y operación. Preguntar por bloques que resuelvan dependencias; no repetir datos conocidos ni preguntar por detalles irrelevantes.
+Comprobar problema, éxito esperado, actores, frontera dentro/fuera, procesos, datos, validación, permisos, reglas, integraciones, restricciones no funcionales, UX y operación. Preguntar por bloques que resuelvan dependencias, sin repetir datos conocidos.
 
 Durante el diseño, revisar qué datos o acciones requieren protección y quién debería poder acceder. Si la respuesta cambia un requisito, permiso o frontera de confianza, acordar la decisión antes de implementar. Aplicar los [controles de diseño y verificación de ASEP](ASEP.md#seguridad-y-resiliencia-en-el-diseño) en proporción al riesgo, también en R1 crítico.
 
-## Decidir cuándo preguntar
+## Consultar antes de desarrollar
 
-Antes de consultar al usuario, revisar instrucciones aplicables, decisiones vigentes y código relevante. La lista de relevamiento identifica vacíos; no obliga a entrevistar sobre todos los temas.
+No dar nada por cierto. Lo que no figura en una fuente vigente ni lo dijo la persona es un supuesto o una pregunta. Antes de desarrollar algo no trivial, presentar un resumen y esperar el OK. El recorrido, la definición de trivial y un ejemplo están en [Requisitos](REQUIREMENTS.md).
 
 | Situación | Acción |
 | --- | --- |
-| Dato técnico obtenible inspeccionando o probando | Investigar. |
-| Detalle técnico reversible dentro del alcance autorizado | Resolver siguiendo convenciones del proyecto. |
-| Decisión pendiente de alcance, comportamiento, datos, permisos, UX o acción irreversible | Preguntar antes del trabajo dependiente. |
-| Contradicción relevante no resuelta por precedencia de fuentes | Mostrar las fuentes y pedir resolver la decisión afectada. |
-| Preferencia opcional que mejoraría el resultado | Puede consultarse sin bloquear trabajo independiente. |
+| Dato que se puede comprobar inspeccionando o probando | Investigar. |
+| Detalle técnico reversible | Declararlo como supuesto en el resumen. En R1, informarlo al cerrar. |
+| Decisión de alcance, comportamiento, datos, permisos, UX o acción irreversible | Preguntar antes de desarrollar. |
+| Dos fuentes que se contradicen | Mostrarlas y pedir resolver. |
+| Ambigüedad que aparece durante el desarrollo | Frenar lo que depende de ella y preguntar. |
 
-Cada pregunta explica qué decisión falta y qué cambia con la respuesta. Agrupar decisiones relacionadas, recomendar una opción fundamentada cuando corresponda y evitar preguntas ya respondidas. Un cambio observable de producto no se convierte en detalle técnico por ser fácil de implementar.
+Cada pregunta explica qué decisión falta y qué cambia con la respuesta. Agrupar las relacionadas, recomendar una opción fundamentada y evitar preguntas ya respondidas. La lista de relevamiento sirve para detectar vacíos; no es un cuestionario obligatorio.
 
 ## Puertas humanas
 
 Requieren aprobación: alcance, stack principal, arquitectura importante, modelo de datos relevante, flujos y dirección UI, ampliación de alcance y despliegue. No confundir aprobación de diseño con permiso para implementarlo. Agrupar aprobaciones relacionadas cuando sea claro.
 
-La autorización de ejecución vigente cubre implementación, pruebas, correcciones y verificación necesarias para alcanzar el resultado acordado. No pedir reconfirmación por avanzar de etapa o corregir un fallo propio dentro de ese alcance. Reabrir únicamente decisiones afectadas por cambios relevantes de alcance, decisiones pendientes o acciones que requieren autorización específica. No extender una autorización a un contrato compartido no autorizado.
+El OK cubre implementación, pruebas, correcciones y verificación necesarias para alcanzar el resultado acordado. No pedir reconfirmación por avanzar de etapa o corregir un fallo propio dentro de ese alcance. Reabrir únicamente decisiones afectadas por una ambigüedad nueva, un cambio de alcance o acciones que requieren autorización específica. No extender una autorización a un contrato compartido no autorizado.
 
 Una respuesta parcial habilita solo lo resuelto. El silencio no es aprobación. Mientras se espera, continuar únicamente con trabajo independiente y autorizado; mantener pendiente lo que depende de la respuesta.
 
@@ -46,7 +46,7 @@ Una respuesta parcial habilita solo lo resuelto. El silencio no es aprobación. 
 5. **Verification & Validation:** evidencia técnica y validación de utilidad/UX.
 6. **Delivery:** vincular evidencia al candidato y documentar cambios, compatibilidad, configuración, migración y reversión cuando correspondan. Para publicar o desplegar, obtener autorización humana sobre el destino y el candidato.
 
-No imponer documentos en R1. La etapa R2 se documenta cuando no pueda recuperarse desde el diff y las decisiones. La prueba crítica fallida impide declarar `VERIFIED`. La autorización pendiente impide avanzar sobre el trabajo dependiente; un modelo no puede aprobar en nombre del usuario.
+R1 no necesita documentos. En R2, los requisitos y diagramas afectados se actualizan antes del código y se comprueban al cerrar; una tarea no termina si quedaron desactualizados. La prueba crítica fallida impide declarar `VERIFIED`. La autorización pendiente impide avanzar sobre el trabajo dependiente; un modelo no puede aprobar en nombre del usuario.
 
 La selección de pruebas, unidades y cortes de revisión se detalla en [ODD](ODD.md).
 
