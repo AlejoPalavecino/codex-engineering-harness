@@ -199,6 +199,8 @@ func TestAGYTeamsCarryTheirExactName(t *testing.T) {
 	for preset, want := range map[string]RoleModel{
 		"agy-balanced":      {Model: "gemini-pro-orchestrator-neon", Effort: "medium", Label: "Orchestrator (Neon)"},
 		"agy-hydrogen-fast": {Model: "gemini-4-hydrogen-xhigh", Effort: "xhigh", Label: "Gemini Hydrogen (XHigh)"},
+		"agy-neon":          {Model: "gemini-4-neon-high", Effort: "high", Label: "Gemini Neon (High)"},
+		"agy-carbon-max":    {Model: "gemini-pro-orchestrator", Effort: "high", Label: "Orchestrator (Carbon)"},
 	} {
 		_, roles, err := DefaultRolesForPreset("agy", preset)
 		if err != nil {

@@ -19,11 +19,14 @@ const (
 // ModelCatalog lists what a client accepts for each kind of role. Source says
 // where the list came from; it never claims which model a session runs.
 type ModelCatalog struct {
-	Source       string   `json:"source"`
-	Orchestrator []string `json:"orchestrator"`
-	Specialists  []string `json:"specialists"`
-	Efforts      []string `json:"efforts"`
-	// ExactOrchestrator: each listed orchestrator model already fixes its effort.
+	Source       string                `json:"source"`
+	Orchestrator []manager.ModelOption `json:"orchestrator"`
+	Specialists  []manager.ModelOption `json:"specialists"`
+	Efforts      []string              `json:"efforts"`
+	// Names has the readable name of models a team uses, listed or not.
+	Names map[string]string `json:"names"`
+	// ExactOrchestrator: a listed orchestrator model without variants already
+	// fixes its effort.
 	ExactOrchestrator bool `json:"exactOrchestrator"`
 }
 
@@ -59,14 +62,29 @@ func (s *Profiles) Models(ctx context.Context, client string) (ModelCatalog, err
 	spec, _ := manager.FindClient(client)
 	ctx, cancel := s.readOnly(ctx, catalogTimeout)
 	defer cancel()
-	ids, source := m.AvailableModels(ctx, spec)
+	ids, source, labels := m.AvailableModelCatalog(ctx, spec)
+	names := map[string]string{}
+	addNames := func(team map[string]manager.RoleModel) {
+		for _, rm := range team {
+			label := rm.Label
+			if label == "" {
+				label = labels[rm.Model]
+			}
+			names[rm.Model] = manager.ModelName(client, rm.Model, label)
+		}
+	}
+	for _, p := range spec.Presets {
+		addNames(p.Roles)
+	}
+	addNames(s.recordedRoles(client))
 	return ModelCatalog{
+		Names:        names,
 		Source:       source,
-		Orchestrator: manager.RoleModelChoices(client, "orchestrator", ids),
-		Specialists:  manager.RoleModelChoices(client, "chuli_worker", ids),
+		Orchestrator: manager.ModelOptions(client, "orchestrator", ids, labels),
+		Specialists:  manager.ModelOptions(client, "chuli_worker", ids, labels),
 		Efforts:      spec.Efforts,
 
-		ExactOrchestrator: client == "agy" && source == manager.AGYCatalogSource,
+		ExactOrchestrator: client == "agy",
 	}, nil
 }
 
