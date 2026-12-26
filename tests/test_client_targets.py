@@ -168,6 +168,14 @@ class ClientTargetsTests(unittest.TestCase):
         self.assertEqual(data2["env"]["OTHER"], "keep")
         self.assertEqual(report2["preserved"], [])
 
+        labels = ct.load_catalog()["clients"]["agy"]["labels"]
+        for preset in ct.load_catalog()["clients"]["agy"]["presets"]:
+            _, team = ct.resolve_role_models("agy", preset)
+            self.assertEqual(ct.agy_orchestrator_label(team["orchestrator"]), labels[team["orchestrator"]["model"]])
+            for role, spec in team.items():
+                if role != "orchestrator":
+                    self.assertIn(spec["model"], ct.AGY_VALID_AGENT_TIERS, f"{preset}/{role}")
+
         _, fast = ct.resolve_role_models("agy", "agy-hydrogen-fast")
         self.assertEqual(ct.agy_orchestrator_label(fast["orchestrator"]), "Gemini Hydrogen (XHigh)")
         self.assertEqual(ct.format_agy_model("gemini-4-hydrogen-xhigh", "xhigh"), "Gemini Hydrogen (XHigh)")

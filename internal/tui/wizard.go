@@ -1012,7 +1012,7 @@ func (m model) crtWizard(width int, page string) (string, string) {
 			}
 			if len(previewRoles) > 0 {
 				b.WriteString("\n" + crtBeige.Render(fmt.Sprintf("%s: Orquestador %s · Worker %s · Arquitecto %s",
-					prefix, previewRoles["orchestrator"].Model, previewRoles["chuli_worker"].Model, previewRoles["solution_architect"].Model)))
+					prefix, roleModelName(spec.ID, previewRoles["orchestrator"]), roleModelName(spec.ID, previewRoles["chuli_worker"]), roleModelName(spec.ID, previewRoles["solution_architect"]))))
 			}
 		}
 		keys := "↑↓ navegar · Espacio marcar · Enter continuar · Tab proveedor · Esc atrás"

@@ -1,5 +1,5 @@
 import type { ModelCatalog, RoleSpec, TeamRoles } from "./api";
-import { choices, effortFixed, sameRole, withModel, withRole } from "./teamRoles";
+import { byGroup, choices, effortFixed, effortsFor, sameRole, withEffort, withModel, type Choice } from "./teamRoles";
 
 interface GridProps {
   roles: RoleSpec[];
@@ -9,6 +9,11 @@ interface GridProps {
   catalog?: ModelCatalog;
   disabled?: boolean;
   onChange: (team: TeamRoles) => void;
+}
+
+function ModelOptionItem({ choice: c }: { choice: Choice }) {
+  const note = c.older ? " (versión anterior)" : c.listed ? "" : " (no figura en la lista)";
+  return <option value={c.id}>{c.name + note}</option>;
 }
 
 /** One row per role, with its model and effort. */
@@ -26,7 +31,7 @@ export function TeamGrid({ roles, team, base, catalog, disabled, onChange }: Gri
         {roles.map((r) => {
           const now = team[r.id] ?? { model: "", effort: "" };
           const changed = base !== undefined && !sameRole(base[r.id], now);
-          const efforts = catalog?.efforts ?? [];
+          const efforts = effortsFor(catalog, r.id, now.model);
           const fixed = effortFixed(catalog, r.id, now);
           return (
             <tr key={r.id} className={changed ? "changed" : undefined}>
@@ -38,16 +43,21 @@ export function TeamGrid({ roles, team, base, catalog, disabled, onChange }: Gri
                 <span className="team-role-summary">{r.summary}</span>
               </th>
               <td>
-                <select aria-label={`Modelo de ${r.name}`} value={now.model} disabled={disabled || !catalog} onChange={(e) => onChange(withModel(catalog, team, r.id, e.target.value))}>
-                  {choices(catalog, r.id, now.model).map((m) => (
-                    <option key={m.id} value={m.id}>
-                      {m.listed ? m.id : `${m.id} (no figura en la lista)`}
-                    </option>
-                  ))}
+                <select aria-label={`Modelo de ${r.name}`} value={now.model} title={now.model} disabled={disabled || !catalog} onChange={(e) => onChange(withModel(catalog, team, r.id, e.target.value))}>
+                  {byGroup(choices(catalog, r.id, now.model)).map(({ group, items }) => {
+                    const options = items.map((c) => <ModelOptionItem key={c.id} choice={c} />);
+                    return group ? (
+                      <optgroup key={group} label={group}>
+                        {options}
+                      </optgroup>
+                    ) : (
+                      options
+                    );
+                  })}
                 </select>
               </td>
               <td>
-                <select aria-label={`Esfuerzo de ${r.name}`} value={now.effort} title={fixed ? "El modelo ya define el esfuerzo" : undefined} disabled={disabled || !catalog || fixed} onChange={(e) => onChange(withRole(team, r.id, { effort: e.target.value }))}>
+                <select aria-label={`Esfuerzo de ${r.name}`} value={now.effort} title={fixed ? "El modelo ya define el esfuerzo" : undefined} disabled={disabled || !catalog || fixed} onChange={(e) => onChange(withEffort(catalog, team, r.id, e.target.value))}>
                   {(efforts.includes(now.effort) ? efforts : [now.effort, ...efforts]).map((v) => (
                     <option key={v} value={v}>
                       {v}

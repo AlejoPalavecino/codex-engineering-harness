@@ -92,7 +92,7 @@ func TestFastPathThreeEntersAndEscReturnsToStep1(t *testing.T) {
 		t.Fatalf("expected fast path to Paso 3 with preflight cmd, got screen=%s fast=%v cmd=%v", m.screen, m.wizardCameFromFastPath, preflightCmd)
 	}
 	view := ansi.Strip(m.renderCRT().Content)
-	if !strings.Contains(view, "Equilibrado (Astra 6.2 + Sol 6.2)") || !strings.Contains(view, "Paso 3/4: Confirmar") {
+	if !strings.Contains(view, "Equilibrado (Astra 6.3 + Sol 6.2)") || !strings.Contains(view, "Paso 3/4: Confirmar") {
 		t.Fatalf("expected friendly preset name and breadcrumb in Paso 3:\n%s", view)
 	}
 	// Esc from fast-path Paso 3 returns to Paso 1 (not skipped Paso 2)

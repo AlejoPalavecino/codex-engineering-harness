@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { errorMessage, type ModelCatalog, type ProfileApi, type ProfileClient, type ProfilePlan, type ProfilePreflight, type RoleSpec, type SavedTeam, type TeamRoles } from "./api";
 import { TeamGrid } from "./Team";
-import { baseTeam, teamByKey, teamKey, teamLabel, teamRequest } from "./teamRoles";
+import { baseTeam, modelName, teamByKey, teamKey, teamLabel, teamRequest } from "./teamRoles";
 
 interface Props {
   api: ProfileApi;
@@ -461,7 +461,7 @@ function TeamStep({ client: c, roles, saved, catalog, team, onChange }: TeamStep
             <span className="team-card-roles">
               {roles.map((r) => (
                 <span key={r.id}>
-                  <span>{r.name.split(" · ")[0]}</span> <span>{o.roles[r.id]?.model}</span>
+                  <span>{r.name.split(" · ")[0]}</span> <span title={o.roles[r.id]?.model}>{modelName(catalog, r.id, o.roles[r.id]?.model ?? "")}</span>
                 </span>
               ))}
             </span>

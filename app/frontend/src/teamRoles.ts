@@ -1,4 +1,4 @@
-import type { ModelCatalog, ProfileClient, ProfileRequest, RoleModel, RoleSpec, SavedTeam, TeamRoles } from "./api";
+import type { ModelCatalog, ModelOption, ProfileClient, ProfileRequest, RoleModel, RoleSpec, SavedTeam, TeamRoles } from "./api";
 
 export function sameRole(a?: RoleModel, b?: RoleModel): boolean {
   return a?.model === b?.model && a?.effort === b?.effort;
@@ -46,22 +46,76 @@ export function withRole(team: TeamRoles, role: string, change: Partial<Pick<Rol
   return { ...team, [role]: next };
 }
 
-/** AGY's exact models carry their effort: changing it alone would do nothing. */
+function optionsFor(catalog: ModelCatalog | undefined, role: string): ModelOption[] {
+  return (role === "orchestrator" ? catalog?.orchestrator : catalog?.specialists) ?? [];
+}
+
+/** The selector line a model belongs to: its own, or the one that groups its efforts. */
+export function optionOf(catalog: ModelCatalog | undefined, role: string, model: string): ModelOption | undefined {
+  return optionsFor(catalog, role).find((o) => o.id === model || Object.values(o.variants ?? {}).includes(model));
+}
+
+/** The readable name of a model, or its ID when the catalog does not know it. */
+export function modelName(catalog: ModelCatalog | undefined, role: string, model: string): string {
+  return optionOf(catalog, role, model)?.name ?? catalog?.names?.[model] ?? model;
+}
+
+/** The efforts a role can take with its current model. */
+export function effortsFor(catalog: ModelCatalog | undefined, role: string, model: string): string[] {
+  const variants = optionOf(catalog, role, model)?.variants;
+  const all = catalog?.efforts ?? [];
+  return variants ? all.filter((e) => variants[e]) : all;
+}
+
+/** AGY's exact models without variants carry their effort: changing it alone would do nothing. */
 export function effortFixed(catalog: ModelCatalog | undefined, role: string, now: RoleModel): boolean {
-  return role === "orchestrator" && (!!now.label || (!!catalog?.exactOrchestrator && catalog.orchestrator.includes(now.model)));
+  if (role !== "orchestrator") return false;
+  const option = optionOf(catalog, role, now.model);
+  return !option?.variants && (!!now.label || (!!catalog?.exactOrchestrator && !!option));
 }
 
+/** Picks a selector line. If its efforts are separate models, it keeps the current effort when there is one for it. */
 export function withModel(catalog: ModelCatalog | undefined, team: TeamRoles, role: string, model: string): TeamRoles {
-  const own = catalog?.exactOrchestrator && role === "orchestrator" ? catalog.efforts.find((e) => model.endsWith(`-${e}`)) : undefined;
-  return withRole(team, role, own ? { model, effort: own } : { model });
+  const variants = optionOf(catalog, role, model)?.variants;
+  if (!variants) return withRole(team, role, { model });
+  const exact = variants[team[role]?.effort] ?? model;
+  const effort = Object.keys(variants).find((e) => variants[e] === exact);
+  return withRole(team, role, effort ? { model: exact, effort } : { model: exact });
 }
 
-/** The values a role accepts. The current one stays even when it is not listed. */
-export function choices(catalog: ModelCatalog | undefined, role: string, current: string): { id: string; listed: boolean }[] {
-  const ids = (role === "orchestrator" ? catalog?.orchestrator : catalog?.specialists) ?? [];
-  const list = ids.map((id) => ({ id, listed: true }));
+/** Changes the effort, and with it the exact model where each effort is another one. */
+export function withEffort(catalog: ModelCatalog | undefined, team: TeamRoles, role: string, effort: string): TeamRoles {
+  const exact = optionOf(catalog, role, team[role]?.model ?? "")?.variants?.[effort];
+  return withRole(team, role, exact ? { model: exact, effort } : { effort });
+}
+
+export interface Choice {
+  id: string;
+  name: string;
+  group: string;
+  listed: boolean;
+  older: boolean;
+}
+
+/** The lines a role's selector shows, without older versions. The current value always stays. */
+export function choices(catalog: ModelCatalog | undefined, role: string, current: string): Choice[] {
+  const now = optionOf(catalog, role, current);
+  const list = optionsFor(catalog, role)
+    .filter((o) => !o.older || o === now)
+    .map((o) => ({ id: o === now ? current : o.id, name: o.name, group: o.group, listed: true, older: o.older }));
   // Without a catalog yet there is nothing to compare the value with.
-  return !current || ids.includes(current) ? list : [{ id: current, listed: !catalog }, ...list];
+  return !current || now ? list : [{ id: current, name: modelName(catalog, role, current), group: "", listed: !catalog, older: false }, ...list];
+}
+
+/** Consecutive choices of the same family together, for the selector's headings. */
+export function byGroup(list: Choice[]): { group: string; items: Choice[] }[] {
+  const out: { group: string; items: Choice[] }[] = [];
+  for (const c of list) {
+    const last = out[out.length - 1];
+    if (last && last.group === c.group) last.items.push(c);
+    else out.push({ group: c.group, items: [c] });
+  }
+  return out;
 }
 
 /**

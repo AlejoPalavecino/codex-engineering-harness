@@ -8,6 +8,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/AlejoPalavecino/codex-engineering-harness/v3/internal/manager"
+	"github.com/charmbracelet/x/ansi"
 )
 
 type modelsLoadedMsg struct {
@@ -26,15 +27,85 @@ func loadModelsCmd(mgr manager.Manager, request int) tea.Cmd {
 }
 
 func (m model) choicesForRole(spec manager.ClientSpec, role string) []string {
+	ids, labels := m.modelChoices, m.modelLabels
+	if len(ids) == 0 {
+		ids, labels = spec.Models, spec.Labels
+	}
+	current := m.mgr.RoleModels[role]
+	var out []string
+	for _, o := range manager.ModelOptions(spec.ID, role, ids, labels) {
+		switch {
+		case o.Has(current.Model):
+			out = append(out, current.Model)
+		case o.Older:
+		case o.Variants[current.Effort] != "":
+			out = append(out, o.Variants[current.Effort])
+		default:
+			out = append(out, o.ID)
+		}
+	}
+	if current.Model != "" && !slices.Contains(out, current.Model) {
+		out = append(out, current.Model)
+	}
+	return out
+}
+
+func (m model) modelLabel(spec manager.ClientSpec, id string) string {
+	if label := m.modelLabels[id]; label != "" {
+		return label
+	}
+	return spec.Labels[id]
+}
+
+// modelName is what people read; the exact ID stays in the picker.
+func (m model) modelName(spec manager.ClientSpec, role string, rm manager.RoleModel) string {
+	label := rm.Label
+	if label == "" && spec.ID == "agy" && role == "orchestrator" {
+		label = m.modelLabel(spec, rm.Model)
+	}
+	return manager.ModelName(spec.ID, rm.Model, label)
+}
+
+// effortFixed: AGY decides the effort, and the model has no variants to pick.
+func (m model) effortFixed(role string, rm manager.RoleModel) bool {
+	return m.mgr.Target == "agy" && role == "orchestrator" && rm.Label != "" && manager.AGYVariantEffort(rm.Model) == ""
+}
+
+func (m *model) setRoleModel(spec manager.ClientSpec, role, id string) {
+	cur := m.mgr.RoleModels[role]
+	agyOrchestrator := spec.ID == "agy" && role == "orchestrator"
+	if cur.Model != id || cur.Label == "" {
+		cur.Label = ""
+		if agyOrchestrator {
+			cur.Label = m.modelLabel(spec, id)
+		}
+	}
+	cur.Model = id
+	if agyOrchestrator {
+		if effort := manager.AGYVariantEffort(id); slices.Contains(spec.Efforts, effort) {
+			cur.Effort = effort
+		}
+	}
+	if cur.Effort == "" && len(spec.Efforts) > 0 {
+		cur.Effort = "medium"
+	}
+	m.mgr.RoleModels[role] = cur
+	m.mgr.Preset = "custom"
+	m.savedProfileIdx = -1
+}
+
+// variantsOf lists the exact AGY IDs of a model by effort.
+func (m model) variantsOf(spec manager.ClientSpec, role, id string) map[string]string {
 	ids := m.modelChoices
 	if len(ids) == 0 {
 		ids = spec.Models
 	}
-	ids = manager.RoleModelChoices(spec.ID, role, ids)
-	if current := m.mgr.RoleModels[role].Model; current != "" && !slices.Contains(ids, current) {
-		return append(slices.Clone(ids), current)
+	for _, o := range manager.ModelOptions(spec.ID, role, ids, nil) {
+		if o.Has(id) {
+			return o.Variants
+		}
 	}
-	return ids
+	return nil
 }
 
 const (
@@ -189,16 +260,7 @@ func (m *model) cycleRoleModel(delta int) {
 			break
 		}
 	}
-	if current.Model != spec.Models[idx] || current.Label == "" {
-		current.Label = m.modelLabels[spec.Models[idx]]
-	}
-	current.Model = spec.Models[idx]
-	if current.Effort == "" && len(spec.Efforts) > 0 {
-		current.Effort = "medium"
-	}
-	m.mgr.RoleModels[roleID] = current
-	m.mgr.Preset = "custom"
-	m.savedProfileIdx = -1
+	m.setRoleModel(spec, roleID, spec.Models[idx])
 }
 
 func (m *model) cycleRoleEffort() {
@@ -213,8 +275,23 @@ func (m *model) cycleRoleEffort() {
 	}
 	roleID := roles[m.roleCursor].ID
 	current := m.mgr.RoleModels[roleID]
-	if m.mgr.Target == "agy" && roleID == "orchestrator" && current.Label != "" {
-		return // The exact variant already encodes effort in its ID/label.
+	if m.effortFixed(roleID, current) {
+		return
+	}
+	if m.mgr.Target == "agy" && roleID == "orchestrator" && manager.AGYVariantEffort(current.Model) != "" {
+		// Each effort is another exact ID: move to the next one AGY offers.
+		variants := m.variantsOf(spec, roleID, current.Model)
+		at := slices.Index(spec.Efforts, manager.AGYVariantEffort(current.Model))
+		for i := 1; i < len(spec.Efforts); i++ {
+			if id := variants[spec.Efforts[(at+i+len(spec.Efforts))%len(spec.Efforts)]]; id != "" {
+				m.setRoleModel(spec, roleID, id)
+				break
+			}
+		}
+		if m.screen == rolePickerScreen {
+			m.openRolePicker()
+		}
+		return
 	}
 	idx := 0
 	for i, eff := range spec.Efforts {
@@ -315,17 +392,7 @@ func (m model) updateModels(message tea.Msg) (model, tea.Cmd, bool) {
 			if idx < 0 || idx >= len(spec.Models) {
 				return
 			}
-			cur := m.mgr.RoleModels[roleID]
-			if cur.Model != spec.Models[idx] || cur.Label == "" {
-				cur.Label = m.modelLabels[spec.Models[idx]]
-			}
-			cur.Model = spec.Models[idx]
-			if cur.Effort == "" && len(spec.Efforts) > 0 {
-				cur.Effort = "medium"
-			}
-			m.mgr.RoleModels[roleID] = cur
-			m.mgr.Preset = "custom"
-			m.savedProfileIdx = -1
+			m.setRoleModel(spec, roleID, spec.Models[idx])
 		}
 		switch key {
 		case "ctrl+c":
@@ -525,7 +592,7 @@ func (m model) crtModels(width int) (string, string) {
 		} else if m.modelSource != "" {
 			b.WriteString("Fuente: " + m.modelSource + "\n")
 		}
-		if spec.ID == "agy" && roleSpec.ID == "orchestrator" && cur.Label != "" {
+		if m.effortFixed(roleSpec.ID, cur) {
 			b.WriteString("Variante: " + cur.Label + " · esfuerzo definido por AGY\n\n")
 		} else {
 			b.WriteString("Esfuerzo actual: " + effortTag(cur.Effort) + " (←→ o E para cambiar)\n\n")
@@ -538,7 +605,15 @@ func (m model) crtModels(width int) (string, string) {
 			if mod == cur.Model {
 				mark = "(●)"
 			}
-			line := mark + " " + mod
+			row := manager.RoleModel{Model: mod}
+			if mod == cur.Model {
+				row.Label = cur.Label
+			}
+			name := m.modelName(spec, roleSpec.ID, row)
+			line := mark + " " + name
+			if width >= 60 && name != mod {
+				line = fmt.Sprintf("%s %-22s  %s", mark, name, mod)
+			}
 			if i == m.rolePickerModelIdx {
 				b.WriteString(crtNeon.Render("› "+line) + "\n")
 			} else {
@@ -546,7 +621,7 @@ func (m model) crtModels(width int) (string, string) {
 			}
 		}
 		help := "↑↓ elegir modelo · E / ←→ esfuerzo · Enter aceptar · Esc volver"
-		if spec.ID == "agy" && roleSpec.ID == "orchestrator" && cur.Label != "" {
+		if m.effortFixed(roleSpec.ID, cur) {
 			help = "↑↓ elegir variante · Enter aceptar · Esc volver"
 		}
 		return strings.TrimRight(b.String(), "\n"), help
@@ -590,7 +665,8 @@ func (m model) crtModels(width int) (string, string) {
 	for i, r := range roles {
 		rm := m.mgr.RoleModels[r.ID]
 		effort := rm.Effort
-		if spec.ID == "agy" && r.ID == "orchestrator" && rm.Label != "" {
+		name := ansi.Truncate(m.modelName(spec, r.ID, rm), 19, "…")
+		if m.effortFixed(r.ID, rm) {
 			effort = "variante AGY"
 		}
 		if width < 60 {
@@ -598,7 +674,7 @@ func (m model) crtModels(width int) (string, string) {
 			if len(roleLabel) > 9 {
 				roleLabel = roleLabel[:9]
 			}
-			line := fmt.Sprintf("%-9s %s (%s)", roleLabel, rm.Model, effort)
+			line := fmt.Sprintf("%-9s %s (%s)", roleLabel, name, effort)
 			if i == m.roleCursor {
 				b.WriteString(crtNeon.Render("› "+line) + "\n")
 			} else {
@@ -610,11 +686,11 @@ func (m model) crtModels(width int) (string, string) {
 		tag := effortTag(effort)
 		if i == m.roleCursor {
 			row := crtNeon.Render(fmt.Sprintf("▎› %-17s", r.ID)) + sep +
-				crtAmber.Render("◀ ") + crtNeon.Render(fmt.Sprintf("%-19s", rm.Model)) + crtAmber.Render(" ▶") +
+				crtAmber.Render("◀ ") + crtNeon.Render(fmt.Sprintf("%-19s", name)) + crtAmber.Render(" ▶") +
 				sep + tag
 			b.WriteString(row + "\n")
 		} else {
-			row := fmt.Sprintf("   %-17s", r.ID) + sep + fmt.Sprintf("  %-19s  ", rm.Model) + sep + tag
+			row := fmt.Sprintf("   %-17s", r.ID) + sep + fmt.Sprintf("  %-19s  ", name) + sep + tag
 			b.WriteString(row + "\n")
 		}
 	}
