@@ -2,6 +2,8 @@
 
 ## [Sin publicar]
 
+- README renovado: capturas de la app y del Manager, instalación por la app o por la terminal, y diagramas con el estilo de la app. Suma uno sobre las copias de trabajo de cada sesión y otro sobre la evidencia de una tarea.
+
 ## [3.1.0] — 2026-12-23
 
 - **Chuli App** muestra las conexiones MCP y las skills de cada herramienta. Conecta las del catálogo y agrega skills propias, con plan y confirmación.
