@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -41,8 +42,10 @@ type ClientSpec struct {
 	EnvHome       string
 	DefaultPreset string
 	Models        []string
-	Efforts       []string
-	Presets       []PresetSpec
+	// Labels are the exact names AGY gives its models.
+	Labels  map[string]string
+	Efforts []string
+	Presets []PresetSpec
 }
 
 type orderedEntry struct {
@@ -131,15 +134,16 @@ func parseCatalog(raw []byte) ([]RoleSpec, []ClientSpec, error) {
 	clients := make([]ClientSpec, 0, len(clientEntries))
 	for _, ce := range clientEntries {
 		var rawClient struct {
-			ID            string          `json:"id"`
-			Name          string          `json:"name"`
-			Short         string          `json:"short"`
-			DefaultHome   string          `json:"default_home"`
-			EnvHome       string          `json:"env_home"`
-			DefaultPreset string          `json:"default_preset"`
-			Models        []string        `json:"models"`
-			Efforts       []string        `json:"efforts"`
-			Presets       json.RawMessage `json:"presets"`
+			ID            string            `json:"id"`
+			Name          string            `json:"name"`
+			Short         string            `json:"short"`
+			DefaultHome   string            `json:"default_home"`
+			EnvHome       string            `json:"env_home"`
+			DefaultPreset string            `json:"default_preset"`
+			Models        []string          `json:"models"`
+			Labels        map[string]string `json:"labels"`
+			Efforts       []string          `json:"efforts"`
+			Presets       json.RawMessage   `json:"presets"`
 		}
 		cdec := json.NewDecoder(bytes.NewReader(ce.Value))
 		cdec.DisallowUnknownFields()
@@ -187,6 +191,7 @@ func parseCatalog(raw []byte) ([]RoleSpec, []ClientSpec, error) {
 			EnvHome:       rawClient.EnvHome,
 			DefaultPreset: rawClient.DefaultPreset,
 			Models:        rawClient.Models,
+			Labels:        rawClient.Labels,
 			Efforts:       rawClient.Efforts,
 			Presets:       presets,
 		})
@@ -211,6 +216,7 @@ func init() {
 func cloneClientSpec(c ClientSpec) ClientSpec {
 	out := c
 	out.Models = append([]string(nil), c.Models...)
+	out.Labels = maps.Clone(c.Labels)
 	out.Efforts = append([]string(nil), c.Efforts...)
 	out.Presets = make([]PresetSpec, len(c.Presets))
 	for i, p := range c.Presets {

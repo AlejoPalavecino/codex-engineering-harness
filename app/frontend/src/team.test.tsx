@@ -3,8 +3,9 @@ import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import type { SavedTeam, TeamRoles } from "./api";
 import { ProfileView } from "./Profile";
-import { catalog, clients, plan, profileApi, team } from "./profileFixtures";
-import { choices, effortFixed, teamRequest, withModel, withRole } from "./teamRoles";
+import { TeamGrid } from "./Team";
+import { catalog, clients, option, plan, profileApi, team } from "./profileFixtures";
+import { choices, effortFixed, effortsFor, teamRequest, withEffort, withModel, withRole } from "./teamRoles";
 
 async function codexPanel() {
   const panel = await screen.findByRole("region", { name: "OpenAI Codex" });
@@ -15,9 +16,19 @@ const model = (role: string) => screen.getByLabelText(`Modelo de ${role}`) as HT
 
 describe("equipo por rol", () => {
   it("conserva y señala un modelo que la herramienta ya no lista", () => {
-    expect(choices(catalog, "chuli_worker", "gpt-viejo")[0]).toEqual({ id: "gpt-viejo", listed: false });
+    expect(choices(catalog, "chuli_worker", "gpt-viejo")[0]).toMatchObject({ id: "gpt-viejo", listed: false });
+    expect(choices({ ...catalog, names: { "gpt-viejo": "GPT Viejo" } }, "chuli_worker", "gpt-viejo")[0]).toMatchObject({ name: "GPT Viejo", listed: false });
     expect(choices(catalog, "chuli_worker", "gpt-a").every((c) => c.listed)).toBe(true);
-    expect(choices(undefined, "chuli_worker", "gpt-a")).toEqual([{ id: "gpt-a", listed: true }]);
+    expect(choices(undefined, "chuli_worker", "gpt-a")).toMatchObject([{ id: "gpt-a", listed: true }]);
+  });
+
+  it("oculta las versiones anteriores, salvo la que está en uso", () => {
+    const opus = (id: string, name: string, older = false) => option(id, { name, group: "Opus", older });
+    const claude = { ...catalog, specialists: [opus("claude-opus-5-6", "Opus 5.6"), opus("claude-opus-5-5", "Opus 5.5"), opus("claude-opus-5", "Opus 5", true)] };
+    expect(choices(claude, "chuli_worker", "claude-opus-5-6").map((c) => c.name)).toEqual(["Opus 5.6", "Opus 5.5"]);
+    render(<TeamGrid roles={[{ id: "chuli_worker", name: "Implementación", summary: "" }]} team={{ chuli_worker: { model: "claude-opus-5", effort: "high" } }} catalog={claude} onChange={() => {}} />);
+    expect(within(model("Implementación")).getByRole("group", { name: "Opus" })).toBeInTheDocument();
+    expect(model("Implementación").selectedOptions[0]).toHaveTextContent("Opus 5 (versión anterior)");
   });
 
   it("al cambiar el modelo descarta la etiqueta de AGY del anterior", () => {
@@ -26,11 +37,17 @@ describe("equipo por rol", () => {
     expect(withRole(agy, "orchestrator", { effort: "low" }).orchestrator.label).toBe("Uno (High)");
   });
 
-  it("en AGY el modelo exacto fija el esfuerzo del orquestador", () => {
-    const agy = { source: "AGY CLI", orchestrator: ["neon-high", "neon-low"], specialists: ["pro"], efforts: ["low", "medium", "high", "xhigh"], exactOrchestrator: true };
+  it("en AGY muestra un modelo por línea y el esfuerzo elige la variante exacta", () => {
+    const neon = option("neon-high", { name: "Gemini Neon", variants: { high: "neon-high", low: "neon-low" } });
+    const agy = { source: "AGY CLI", orchestrator: [option("orquestador"), neon], specialists: [option("pro")], efforts: ["low", "medium", "high", "xhigh"], exactOrchestrator: true };
     const next = withModel(agy, team("viejo", "pro"), "orchestrator", "neon-high");
     expect(next.orchestrator).toEqual({ model: "neon-high", effort: "high" });
-    expect(effortFixed(agy, "orchestrator", next.orchestrator)).toBe(true);
+    expect(effortFixed(agy, "orchestrator", next.orchestrator)).toBe(false);
+    expect(effortsFor(agy, "orchestrator", "neon-high")).toEqual(["low", "high"]);
+    const low = withEffort(agy, { orchestrator: { ...next.orchestrator, label: "Gemini Neon (High)" } }, "orchestrator", "low");
+    expect(low.orchestrator).toEqual({ model: "neon-low", effort: "low" });
+    expect(choices(agy, "orchestrator", "neon-low").map((c) => c.id)).toEqual(["orquestador", "neon-low"]);
+    expect(effortFixed(agy, "orchestrator", { model: "orquestador", effort: "low" })).toBe(true);
     expect(effortFixed(agy, "orchestrator", { model: "viejo", effort: "low" })).toBe(false);
     expect(effortFixed(agy, "chuli_worker", { model: "pro", effort: "low" })).toBe(false);
   });

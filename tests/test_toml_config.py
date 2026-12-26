@@ -54,12 +54,12 @@ class SafeTomlTests(unittest.TestCase):
         self.assertEqual(set(parsed["agents"]) - {"default_subagent_model"},
                          {p.stem for p in (ROOT / "agents").glob("*.toml")})
         new, _ = mod.prepare("")
-        self.assertEqual(tomllib.loads(new)["model"], "gpt-6.2-astra")
+        self.assertEqual(tomllib.loads(new)["model"], "gpt-6.3-astra")
 
     def test_models_only_on_explicit_flag(self):
         source = 'model = "another-model"\n'
         updated, report = mod.prepare(source, configure_models=True)
-        self.assertEqual(tomllib.loads(updated)["model"], "gpt-6.2-astra")
+        self.assertEqual(tomllib.loads(updated)["model"], "gpt-6.3-astra")
         self.assertIn("model", report["changed"])
 
     def test_reject_inline_table_without_writing(self):

@@ -46,8 +46,9 @@
       "env_home": "CODEX_HOME",
       "default_preset": "codex-balanced",
       "models": [
-        "gpt-6.2-sol",
+        "gpt-6.3-astra",
         "gpt-6.2-astra",
+        "gpt-6.2-sol",
         "gpt-6.1-sol",
         "gpt-6.1-terra",
         "gpt-6-luna",
@@ -60,42 +61,42 @@
       ],
       "presets": {
         "codex-balanced": {
-          "name": "Equilibrado (Astra 6.2 + Sol 6.2)",
+          "name": "Equilibrado (Astra 6.3 + Sol 6.2)",
           "description": "Astra coordina y diseña la arquitectura. Sol explora, implementa, diseña la UX, prueba y revisa.",
           "roles": {
-            "orchestrator": { "model": "gpt-6.2-astra", "effort": "medium" },
+            "orchestrator": { "model": "gpt-6.3-astra", "effort": "medium" },
             "chuli_explorer": { "model": "gpt-6.2-sol", "effort": "medium" },
             "chuli_worker": { "model": "gpt-6.2-sol", "effort": "medium" },
-            "solution_architect": { "model": "gpt-6.2-astra", "effort": "high" },
+            "solution_architect": { "model": "gpt-6.3-astra", "effort": "high" },
             "product_designer": { "model": "gpt-6.2-sol", "effort": "medium" },
             "test_engineer": { "model": "gpt-6.2-sol", "effort": "medium" },
             "quality_reviewer": { "model": "gpt-6.2-sol", "effort": "high" }
           }
         },
         "codex-astra-max": {
-          "name": "Máxima Capacidad (Astra + Sol High)",
-          "description": "Prioriza GPT-6 Astra en decisiones críticas, arquitectura y revisión.",
+          "name": "Máxima Capacidad (Astra 6.3 + Sol 6.2)",
+          "description": "Prioriza GPT-6.3 Astra en decisiones críticas, arquitectura y revisión.",
           "roles": {
-            "orchestrator": { "model": "gpt-6-astra", "effort": "high" },
-            "chuli_explorer": { "model": "gpt-6.1-sol", "effort": "medium" },
-            "chuli_worker": { "model": "gpt-6.1-sol", "effort": "high" },
-            "solution_architect": { "model": "gpt-6-astra", "effort": "high" },
+            "orchestrator": { "model": "gpt-6.3-astra", "effort": "high" },
+            "chuli_explorer": { "model": "gpt-6.2-sol", "effort": "medium" },
+            "chuli_worker": { "model": "gpt-6.2-sol", "effort": "high" },
+            "solution_architect": { "model": "gpt-6.3-astra", "effort": "high" },
             "product_designer": { "model": "gpt-6.1-terra", "effort": "high" },
-            "test_engineer": { "model": "gpt-6.1-sol", "effort": "high" },
-            "quality_reviewer": { "model": "gpt-6-astra", "effort": "high" }
+            "test_engineer": { "model": "gpt-6.2-sol", "effort": "high" },
+            "quality_reviewer": { "model": "gpt-6.3-astra", "effort": "high" }
           }
         },
         "codex-fast": {
-          "name": "Rápido y Económico (Sol + Luna)",
+          "name": "Rápido y Económico (Sol 6.2 + Luna 6)",
           "description": "Menor latencia y consumo de cuota para cambios acotados.",
           "roles": {
-            "orchestrator": { "model": "gpt-6.1-sol", "effort": "low" },
+            "orchestrator": { "model": "gpt-6.2-sol", "effort": "low" },
             "chuli_explorer": { "model": "gpt-6-luna", "effort": "low" },
             "chuli_worker": { "model": "gpt-6-luna", "effort": "medium" },
-            "solution_architect": { "model": "gpt-6.1-sol", "effort": "medium" },
+            "solution_architect": { "model": "gpt-6.2-sol", "effort": "medium" },
             "product_designer": { "model": "gpt-6.1-terra", "effort": "low" },
             "test_engineer": { "model": "gpt-6-luna", "effort": "medium" },
-            "quality_reviewer": { "model": "gpt-6.1-sol", "effort": "medium" }
+            "quality_reviewer": { "model": "gpt-6.2-sol", "effort": "medium" }
           }
         }
       }
@@ -111,6 +112,7 @@
         "claude-fable-5-2",
         "claude-opus-5-6",
         "claude-sonnet-5-6",
+        "claude-fable-5-1",
         "claude-opus-5-5",
         "claude-sonnet-5-5",
         "claude-haiku-5-5",
@@ -175,14 +177,43 @@
       "default_preset": "agy-balanced",
       "models": [
         "gemini-pro-orchestrator-neon",
-        "orchestrator-argon",
-        "orchestrator-carbon",
-        "gemini-4-carbon",
-        "gemini-4-argon",
+        "gemini-pro-orchestrator",
+        "gemini-4-neon-high",
+        "gemini-4-neon-xhigh",
+        "gemini-4-neon-medium",
+        "gemini-4-neon-low",
+        "gemini-4-carbon-medium",
+        "gemini-4-carbon-high",
+        "gemini-4-carbon-low",
+        "gemini-helium-high",
+        "gemini-helium-xhigh",
+        "gemini-helium-medium",
+        "gemini-helium-low",
+        "gemini-4-hydrogen-high",
         "gemini-4-hydrogen-xhigh",
-        "gemini-4-hydrogen",
+        "gemini-4-hydrogen-medium",
+        "gemini-4-hydrogen-low",
         "inherit"
       ],
+      "labels": {
+        "gemini-pro-orchestrator-neon": "Orchestrator (Neon)",
+        "gemini-pro-orchestrator": "Orchestrator (Carbon)",
+        "gemini-4-neon-high": "Gemini Neon (High)",
+        "gemini-4-neon-xhigh": "Gemini Neon (XHigh)",
+        "gemini-4-neon-medium": "Gemini Neon (Medium)",
+        "gemini-4-neon-low": "Gemini Neon (Low)",
+        "gemini-4-carbon-medium": "Gemini Carbon (Medium)",
+        "gemini-4-carbon-high": "Gemini Carbon (High)",
+        "gemini-4-carbon-low": "Gemini Carbon (Low)",
+        "gemini-helium-high": "Gemini Helium (High)",
+        "gemini-helium-xhigh": "Gemini Helium (XHigh)",
+        "gemini-helium-medium": "Gemini Helium (Medium)",
+        "gemini-helium-low": "Gemini Helium (Low)",
+        "gemini-4-hydrogen-high": "Gemini Hydrogen (High)",
+        "gemini-4-hydrogen-xhigh": "Gemini Hydrogen (XHigh)",
+        "gemini-4-hydrogen-medium": "Gemini Hydrogen (Medium)",
+        "gemini-4-hydrogen-low": "Gemini Hydrogen (Low)"
+      },
       "efforts": [
         "low",
         "medium",
@@ -203,30 +234,43 @@
             "quality_reviewer": { "model": "pro", "effort": "high" }
           }
         },
-        "agy-carbon-max": {
-          "name": "Máxima Capacidad (Orchestrator Carbon + Carbon High)",
-          "description": "Frontera Gemini 4 Carbon en orquestación, arquitectura y revisión crítica.",
+        "agy-neon": {
+          "name": "Gemini Neon (Neon High + Pro + Flash)",
+          "description": "Gemini Neon coordina en esfuerzo alto, sin repartir el trabajo entre dos modelos. Pro implementa, diseña y revisa. Flash prueba y Flash Lite explora.",
           "roles": {
-            "orchestrator": { "model": "orchestrator-carbon", "effort": "high" },
-            "chuli_explorer": { "model": "gemini-4-argon", "effort": "medium" },
-            "chuli_worker": { "model": "gemini-4-argon", "effort": "high" },
-            "solution_architect": { "model": "gemini-4-carbon", "effort": "high" },
-            "product_designer": { "model": "gemini-4-carbon", "effort": "medium" },
-            "test_engineer": { "model": "gemini-4-argon", "effort": "high" },
-            "quality_reviewer": { "model": "gemini-4-carbon", "effort": "high" }
+            "orchestrator": { "model": "gemini-4-neon-high", "effort": "high", "label": "Gemini Neon (High)" },
+            "chuli_explorer": { "model": "flash_lite", "effort": "low" },
+            "chuli_worker": { "model": "pro", "effort": "high" },
+            "solution_architect": { "model": "pro", "effort": "high" },
+            "product_designer": { "model": "pro", "effort": "medium" },
+            "test_engineer": { "model": "flash", "effort": "high" },
+            "quality_reviewer": { "model": "pro", "effort": "high" }
+          }
+        },
+        "agy-carbon-max": {
+          "name": "Máxima Capacidad (Orchestrator Carbon + Pro)",
+          "description": "Orchestrator (Carbon) coordina. El nivel Pro cubre a todos los especialistas.",
+          "roles": {
+            "orchestrator": { "model": "gemini-pro-orchestrator", "effort": "high", "label": "Orchestrator (Carbon)" },
+            "chuli_explorer": { "model": "pro", "effort": "medium" },
+            "chuli_worker": { "model": "pro", "effort": "high" },
+            "solution_architect": { "model": "pro", "effort": "high" },
+            "product_designer": { "model": "pro", "effort": "medium" },
+            "test_engineer": { "model": "pro", "effort": "high" },
+            "quality_reviewer": { "model": "pro", "effort": "high" }
           }
         },
         "agy-hydrogen-fast": {
-          "name": "Alta Velocidad (Hydrogen High/XHigh + Argon)",
-          "description": "Ejecución rápida en Gemini 4 Hydrogen con soporte de Argon en decisiones.",
+          "name": "Alta Velocidad (Hydrogen + Flash)",
+          "description": "Gemini Hydrogen coordina. Flash ejecuta y Pro queda para arquitectura y revisión.",
           "roles": {
             "orchestrator": { "model": "gemini-4-hydrogen-xhigh", "effort": "xhigh", "label": "Gemini Hydrogen (XHigh)" },
-            "chuli_explorer": { "model": "gemini-4-hydrogen", "effort": "low" },
-            "chuli_worker": { "model": "gemini-4-hydrogen", "effort": "high" },
-            "solution_architect": { "model": "gemini-4-argon", "effort": "high" },
-            "product_designer": { "model": "gemini-4-hydrogen", "effort": "high" },
-            "test_engineer": { "model": "gemini-4-hydrogen", "effort": "medium" },
-            "quality_reviewer": { "model": "gemini-4-argon", "effort": "high" }
+            "chuli_explorer": { "model": "flash_lite", "effort": "low" },
+            "chuli_worker": { "model": "flash", "effort": "high" },
+            "solution_architect": { "model": "pro", "effort": "high" },
+            "product_designer": { "model": "flash", "effort": "high" },
+            "test_engineer": { "model": "flash", "effort": "medium" },
+            "quality_reviewer": { "model": "pro", "effort": "high" }
           }
         }
       }

@@ -95,9 +95,9 @@ try {
     New-Item -ItemType Directory -Path $codexHome -Force | Out-Null
     & $install -CodexHome $codexHome -Client 'codex' -Preset 'codex-astra-max' -Apply | Out-Null
     $codexConfig = [IO.File]::ReadAllText((Join-Path $codexHome 'config.toml'))
-    Assert-That ($codexConfig.Contains('model = "gpt-6-astra"')) 'Codex preset model not applied to config.toml.'
+    Assert-That ($codexConfig.Contains('model = "gpt-6.3-astra"')) 'Codex preset model not applied to config.toml.'
     $explorerToml = [IO.File]::ReadAllText((Join-Path $codexHome 'agents/chuli_explorer.toml'))
-    Assert-That ($explorerToml.Contains('model = "gpt-6.1-sol"')) 'Codex preset model not applied to chuli_explorer.toml.'
+    Assert-That ($explorerToml.Contains('model = "gpt-6.2-sol"')) 'Codex preset model not applied to chuli_explorer.toml.'
     & $verify -CodexHome $codexHome -Client 'codex' | Out-Null
     & $rollback -CodexHome $codexHome -Client 'codex' -Apply | Out-Null
     Assert-That (-not (Test-Path (Join-Path $codexHome 'agents/chuli_explorer.toml'))) 'Codex rollback did not remove agent.'

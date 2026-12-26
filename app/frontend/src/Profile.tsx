@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState, type FormEvent, type Keyboard
 import { errorMessage, type DoctorReport, type ModelCatalog, type ProfileApi, type ProfileClient, type ProfilePlan, type ProfileRequest, type RoleSpec, type SavedTeam, type TeamRoles } from "./api";
 import { TeamGrid } from "./Team";
 import { ToolsPanel } from "./Tools";
-import { baseTeam, changedRoles, teamByKey, teamFromText, teamKey, teamLabel, teamRequest, teamToText } from "./teamRoles";
+import { baseTeam, changedRoles, modelName, teamByKey, teamFromText, teamKey, teamLabel, teamRequest, teamToText } from "./teamRoles";
 
 interface Props {
   api: ProfileApi;
@@ -321,7 +321,7 @@ function ClientPanel({ client: c, clients, roles, catalog, saved, draft, onDraft
   const locked = busy || review !== null;
 
   function apply() {
-    const lines = changed.map((r) => `${r.name}: ${team[r.id].model} · ${team[r.id].effort}`);
+    const lines = changed.map((r) => `${r.name}: ${modelName(catalog, r.id, team[r.id].model)} · ${team[r.id].effort}`);
     onStart(teamRequest(c, c.installed ? "models" : "install", team), lines);
   }
 

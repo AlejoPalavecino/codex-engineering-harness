@@ -174,3 +174,47 @@ func TestManageDefaultCodexUpdateKeepsCanonicalAgents(t *testing.T) {
 		t.Fatal("repeat update rewrote canonical agent")
 	}
 }
+
+// A preset may move to newer models; a profile installed with the previous
+// ones keeps them until the person picks the preset again.
+func TestManageCodexUpdateKeepsModelsOfAnEarlierPreset(t *testing.T) {
+	if testing.Short() {
+		t.Skip("runs installer against a temporary Codex profile")
+	}
+	home, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("CODEX_HOME", home)
+	m, err := manager.New("../..")
+	if err != nil {
+		t.Fatal(err)
+	}
+	const earlier = `model = "gpt-6.2-astra"`
+	files := []string{"config.toml", "agents/solution_architect.toml"}
+	check := func(step string, want bool) {
+		t.Helper()
+		for _, name := range files {
+			raw, err := os.ReadFile(filepath.Join(home, filepath.FromSlash(name)))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if strings.Contains(string(raw), earlier) != want {
+				t.Fatalf("%s: %s, modelo anterior presente = %v", step, name, !want)
+			}
+		}
+	}
+	var output bytes.Buffer
+	if err := manage(m, []string{"install", "--apply", "--preset", "codex-balanced", "--role", "orchestrator=gpt-6.2-astra:medium", "--role", "solution_architect=gpt-6.2-astra:high"}, &output); err != nil {
+		t.Fatal(err)
+	}
+	check("install", true)
+	if err := manage(m, []string{"update", "--apply"}, &output); err != nil {
+		t.Fatal(err)
+	}
+	check("update", true)
+	if err := manage(m, []string{"update", "--apply", "--preset", "codex-balanced"}, &output); err != nil {
+		t.Fatal(err)
+	}
+	check("elegir el equipo de nuevo", false)
+}
