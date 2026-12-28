@@ -108,9 +108,9 @@ Cada tablero dice qué está hecho, qué falta, quién lo tiene y qué lo frena.
 
 ### Abrí una sesión desde una tarea
 
-La app abre Codex, Claude Code, AGY CLI o una shell en una terminal integrada, y muestra debajo los archivos que cambian.
+La app abre Codex, Claude Code, AGY CLI o una shell en una terminal integrada, y muestra al lado los archivos que cambian. Las sesiones se abren desde la barra lateral, y podés ampliar la terminal o cambiar el tamaño de la letra.
 
-![Vista Sesiones: una shell abierta para la tarea «Cancelar una reserva», con sus tres pruebas aprobadas y los dos archivos modificados.](assets/screenshots/chuli-app-sesiones.png)
+![Vista Sesiones: una shell abierta para la tarea «Cancelar una reserva», con sus tres pruebas aprobadas, los dos archivos modificados al lado y las sesiones en la barra lateral.](assets/screenshots/chuli-app-sesiones.png)
 
 Cada sesión usa su propia copia de trabajo de Git, así podés tener varias a la vez sin mezclar cambios. La app no desactiva las confirmaciones ni el sandbox del cliente.
 
