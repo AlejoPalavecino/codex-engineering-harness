@@ -234,6 +234,34 @@ describe("LiveInspector Plan | Archivos", () => {
     expect(await screen.findByText(/Archivo binario/i)).toBeInTheDocument();
   });
 
+  it("distingue un fallo al leer los archivos de un worktree sin cambios", async () => {
+    const user = userEvent.setup();
+    const mock = createLiveSessionsMock([sessionProjA]);
+    const base: LiveSnapshot = {
+      sessionID: "sess-a1",
+      projectID: "proj-a",
+      planSource: "none",
+      sourceStatus: "unavailable",
+      steps: [],
+      files: [],
+      updatedAt: "2026-12-26T18:00:00Z",
+    };
+    mock.setSnapshot({ ...base, filesError: "la carpeta del worktree no existe" });
+    render(<Sessions api={mock.api} projectId="proj-a" createTerminal={makeTerminal} />);
+
+    // The tab itself says it, since the panel opens on Plan.
+    await user.click(await screen.findByRole("tab", { name: "Archivos (!), error de lectura" }));
+    const alert = screen.getByRole("alert");
+    expect(alert).toHaveTextContent(/No se pudieron leer los archivos modificados/i);
+    expect(alert).toHaveTextContent(/la carpeta del worktree no existe/i);
+    expect(screen.queryByText(/Sin cambios locales/i)).not.toBeInTheDocument();
+
+    act(() => mock.emitLive({ snapshots: [base], pendingDecisions: [] }));
+    expect(await screen.findByRole("tab", { name: "Archivos (0)" })).toBeInTheDocument();
+    expect(screen.getByText(/Sin cambios locales/i)).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
   it("aisla eventos onLive por proyecto y sesión y limpia el inspector al cambiar de proyecto", async () => {
     const mock = createLiveSessionsMock([sessionProjA, sessionProjB]);
     mock.setSnapshot({

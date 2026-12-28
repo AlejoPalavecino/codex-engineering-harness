@@ -7,6 +7,7 @@
 - Los seis especialistas devuelven sus dudas y supuestos en lugar de resolverlos.
 - **Chuli App** da más lugar a la consola: ocupa casi la mitad de la ventana inicial, antes un cuarto. El panel **Plan | Archivos** y la letra cambian de tamaño, y **Ampliar** deja sólo la consola.
 - **Chuli App:** la barra lateral se contrae a íconos (Ctrl B) y cambia de ancho. Las sesiones pasan a la barra, en una sección plegable.
+- **Chuli App:** si no puede leer los archivos modificados de una sesión, el panel **Archivos** lo avisa con la causa. Antes decía que no había cambios.
 - **Chuli App:** listas desplegables, casillas, secciones plegables y barras de desplazamiento tienen estilo propio en todas las pantallas.
 - README renovado: capturas de la app y del Manager, instalación por la app o por la terminal, y diagramas con el estilo de la app. Suma uno sobre las copias de trabajo de cada sesión y otro sobre la evidencia de una tarea.
 - **Selector de modelos** más corto en la app y en el Manager: nombres legibles, agrupados por familia, con las dos versiones más recientes de cada una. Una versión anterior sigue visible si un rol la usa, y `chuli models list` conserva la lista completa.

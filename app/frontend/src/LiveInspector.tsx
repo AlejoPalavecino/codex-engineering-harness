@@ -148,6 +148,7 @@ export function LiveInspector({ api, projectId, session }: LiveInspectorProps) {
 
   const steps = snapshot?.steps ?? [];
   const files = snapshot?.files ?? [];
+  const filesError = snapshot?.filesError;
 
   return (
     <aside
@@ -178,12 +179,13 @@ export function LiveInspector({ api, projectId, session }: LiveInspectorProps) {
             role="tab"
             aria-selected={tab === "files"}
             aria-controls="live-panel-files"
+            aria-label={filesError ? "Archivos (!), error de lectura" : undefined}
             tabIndex={tab === "files" ? 0 : -1}
             className={tab === "files" ? "live-tab active" : "live-tab"}
             onClick={() => setTab("files")}
             onKeyDown={handleTabKeyDown}
           >
-            Archivos ({files.length})
+            Archivos ({filesError ? "!" : files.length})
           </button>
         </div>
         <button
@@ -259,7 +261,12 @@ export function LiveInspector({ api, projectId, session }: LiveInspectorProps) {
           aria-labelledby="live-tab-files"
           className="live-tabpanel"
         >
-          {files.length === 0 ? (
+          {filesError ? (
+            <div role="alert" className="alert">
+              No se pudieron leer los archivos modificados. Puede haber cambios que no ves acá.
+              Causa: {filesError}
+            </div>
+          ) : files.length === 0 ? (
             <p className="muted">Sin cambios locales en el worktree.</p>
           ) : (
             <ul className="live-files" aria-label="Archivos modificados en el worktree">

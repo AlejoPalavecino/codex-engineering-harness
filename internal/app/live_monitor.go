@@ -43,6 +43,7 @@ type LiveSnapshot struct {
 	BoardPath       string               `json:"boardPath,omitempty"`
 	Steps           []LivePlanStep       `json:"steps"`
 	Files           []WorktreeFileChange `json:"files"`
+	FilesError      string               `json:"filesError,omitempty"`
 	PendingDecision *PendingDecision     `json:"pendingDecision,omitempty"`
 	UpdatedAt       time.Time            `json:"updatedAt"`
 }
@@ -505,10 +506,24 @@ func (m *LiveMonitor) evaluateAndStore(ctx context.Context, rec SessionRecord, r
 	m.mu.Unlock()
 
 	files, err := ListWorktreeChanges(ctx, m.manager.worktreesRoot, rec.WorktreePath)
+	filesError := ""
+	if err != nil {
+		// An empty list alone would claim there is nothing to review.
+		filesError = sanitizeLiveSummary(err.Error(), maxSummaryRunes)
+	}
 	if err != nil || files == nil {
 		files = []WorktreeFileChange{}
 	}
 	ttpPlan, _ := ReadWorktreeTTPPlan(ctx, m.manager.worktreesRoot, rec.WorktreePath)
+	if ctx.Err() != nil {
+		// The app stopped the read, so it says nothing about the worktree.
+		m.mu.Lock()
+		prev := m.ensureStateLocked(rec.ID).snapshot
+		m.mu.Unlock()
+		if prev != nil {
+			return cloneLiveSnapshot(*prev), false
+		}
+	}
 
 	var adapterUp LiveAdapterUpdate
 	if adapter != nil {
@@ -611,6 +626,7 @@ func (m *LiveMonitor) evaluateAndStore(ctx context.Context, rec SessionRecord, r
 		BoardPath:       boardPath,
 		Steps:           steps,
 		Files:           files,
+		FilesError:      filesError,
 		PendingDecision: cloneSessionPendingDecision(nextPending),
 		UpdatedAt:       now,
 	}
@@ -841,6 +857,7 @@ func computeSnapshotHash(snap LiveSnapshot) string {
 		BoardPath       string
 		Steps           []LivePlanStep
 		Files           []WorktreeFileChange
+		FilesError      string
 		PendingDecision *hashPending
 	}{
 		SessionID:       snap.SessionID,
@@ -852,6 +869,7 @@ func computeSnapshotHash(snap LiveSnapshot) string {
 		BoardPath:       snap.BoardPath,
 		Steps:           snap.Steps,
 		Files:           snap.Files,
+		FilesError:      snap.FilesError,
 		PendingDecision: hp,
 	}
 	b, err := json.Marshal(payload)
