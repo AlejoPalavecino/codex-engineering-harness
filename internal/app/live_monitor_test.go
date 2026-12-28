@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"os"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -456,5 +457,74 @@ func TestLiveMonitorPendingDecisionsAndClearing(t *testing.T) {
 	evMu.Unlock()
 	if !sawRemoved {
 		t.Fatal("expected RemovedSessionIDs to include removed session")
+	}
+}
+
+// A failed read must not look like a worktree without changes.
+func TestLiveMonitorReportsUnreadableFiles(t *testing.T) {
+	ctx := context.Background()
+	clock := newControlledClock(time.Date(2026, 12, 26, 12, 0, 0, 0, time.UTC))
+	mgr, mon, proj, events, evMu := setupLiveMonitorHarness(t, clock, filepath.Join(t.TempDir(), "codex"))
+	sess, err := mgr.Create(ctx, CreateSessionRequest{ProjectID: proj.ID, Title: "Lectura", Client: ClientCodex})
+	if err != nil {
+		t.Fatalf("Create session: %v", err)
+	}
+	snapshot := func() LiveSnapshot {
+		t.Helper()
+		snap, err := mon.LiveSnapshot(ctx, sess.ID)
+		if err != nil {
+			t.Fatalf("LiveSnapshot: %v", err)
+		}
+		return snap
+	}
+
+	if snap := snapshot(); snap.FilesError != "" || len(snap.Files) != 0 {
+		t.Fatalf("clean worktree: files=%+v error=%q, want neither", snap.Files, snap.FilesError)
+	}
+
+	marker := filepath.Join(sess.WorktreePath, ".git")
+	hidden := filepath.Join(t.TempDir(), "git-marker")
+	content, err := os.ReadFile(marker)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Rename(marker, hidden); err != nil {
+		t.Fatal(err)
+	}
+	mon.RefreshNow(ctx)
+	evMu.Lock()
+	reported := false
+	for _, ev := range *events {
+		for _, s := range ev.Snapshots {
+			reported = reported || s.FilesError != ""
+		}
+	}
+	evMu.Unlock()
+	if !reported {
+		t.Fatal("the failed read was not sent to the interface")
+	}
+	if snap := snapshot(); snap.FilesError == "" || len(snap.Files) != 0 {
+		t.Fatalf("unreadable worktree: files=%+v error=%q, want only an error", snap.Files, snap.FilesError)
+	}
+
+	if err := os.WriteFile(marker, content, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	writeFile(t, sess.WorktreePath, "notes.txt", "hola\n")
+	good := snapshot()
+	if good.FilesError != "" || len(good.Files) != 1 {
+		t.Fatalf("recovered worktree: files=%+v error=%q, want one file", good.Files, good.FilesError)
+	}
+
+	// A read cancelled by the app says nothing about the worktree: keep the last result.
+	mon.Close()
+	canceled, cancel := context.WithCancel(ctx)
+	cancel()
+	snap, err := mon.LiveSnapshot(canceled, sess.ID)
+	if err != nil {
+		t.Fatalf("LiveSnapshot canceled: %v", err)
+	}
+	if snap.FilesError != "" || len(snap.Files) != 1 {
+		t.Fatalf("cancelled read: files=%+v error=%q, want the previous file", snap.Files, snap.FilesError)
 	}
 }

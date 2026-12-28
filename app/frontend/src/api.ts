@@ -798,6 +798,8 @@ export interface LiveSnapshot {
   boardPath?: string;
   steps: LivePlanStep[];
   files: WorktreeFileChange[];
+  /** Why the changed files could not be read. While set, an empty list does not mean "no changes". */
+  filesError?: string;
   pendingDecision?: PendingDecision | null;
   updatedAt: string;
 }
