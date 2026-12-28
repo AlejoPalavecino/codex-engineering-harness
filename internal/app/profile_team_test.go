@@ -305,6 +305,14 @@ func TestProfileSavedTeams(t *testing.T) {
 	}
 }
 
+func optionIDs(options []manager.ModelOption) []string {
+	var ids []string
+	for _, o := range options {
+		ids = append(ids, o.ID)
+	}
+	return ids
+}
+
 func TestProfileModelCatalog(t *testing.T) {
 	isolateConfig(t)
 	home := t.TempDir()
@@ -314,17 +322,20 @@ func TestProfileModelCatalog(t *testing.T) {
 	defer svc.Close()
 
 	c, err := svc.Models(context.Background(), "claude")
-	if err != nil || c.Source != "catálogo incluido en Chuli" || !slices.Contains(c.Orchestrator, "opus") {
+	if err != nil || c.Source != "catálogo incluido en Chuli" || !slices.Contains(optionIDs(c.Orchestrator), "opus") {
 		t.Fatalf("sin caché = %+v, %v", c, err)
 	}
 	writeFile(t, home, "cache/model-catalog/x-cc.json", `{"version":2,"catalog":{"surface":"cc","config":{"id":"cc","models":[{"id":"claude-nuevo"}]}}}`)
 	c, err = svc.Models(context.Background(), "claude")
 	want := []string{"claude-nuevo", "inherit", "opus", "sonnet", "haiku"}
-	if err != nil || c.Source != "caché de Claude Code" || !slices.Equal(c.Specialists, want) {
+	if err != nil || c.Source != "caché de Claude Code" || !slices.Equal(optionIDs(c.Specialists), want) {
 		t.Fatalf("con caché = %+v, %v", c, err)
 	}
+	if c.Names["claude-opus-5-6"] != "Opus 5.6" {
+		t.Fatalf("un equipo usa un modelo sin nombre: %v", c.Names)
+	}
 	c, err = svc.Models(context.Background(), "agy")
-	if err != nil || !slices.Equal(c.Specialists, []string{"inherit", "pro", "flash", "flash_lite"}) || slices.Contains(c.Orchestrator, "flash") || !slices.Contains(c.Efforts, "xhigh") {
+	if err != nil || !slices.Equal(optionIDs(c.Specialists), []string{"inherit", "pro", "flash", "flash_lite"}) || slices.Contains(optionIDs(c.Orchestrator), "flash") || !slices.Contains(c.Efforts, "xhigh") {
 		t.Fatalf("agy = %+v, %v", c, err)
 	}
 	if _, err := svc.Models(context.Background(), "otro"); err == nil {

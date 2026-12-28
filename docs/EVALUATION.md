@@ -7,7 +7,7 @@ El [escenario de diseño y revisión por tareas](evaluations/task-based-ux-revie
 
 La [evaluación de voz y explicaciones](evaluations/natural-argentine-voice.md) prepara siete escenarios y una variante adicional. Se registra por separado del catálogo histórico; su presencia no acredita comportamiento observado del modelo.
 
-La evaluación complementaria de [preguntas y continuidad de autorización](evaluations/questions-and-authorization.md) cubre ocho criterios aprobados. Se ejecuta y registra por separado, sin alterar la huella del catálogo histórico ni atribuirle resultados de esos casos.
+La evaluación complementaria de [preguntas y continuidad de autorización](evaluations/questions-and-authorization.md) cubre ocho criterios aprobados. Se ejecuta y registra por separado, sin alterar la huella del catálogo histórico ni atribuirle resultados de esos casos. Los escenarios de [consultar antes de desarrollar](evaluations/consultar-antes-de-desarrollar.md) siguen el mismo criterio.
 
 La [comparación de fricción del flujo](evaluations/workflow-friction.md) contrasta dos observaciones equivalentes de R1, interrupción R2 y permisos críticos. Su piloto sintético valida el cálculo y distingue desconocidos de cero; no acredita mejoras conductuales de agentes reales.
 

@@ -85,7 +85,7 @@ func TestCLIModelsCodexDiscoveryAndRefresh(t *testing.T) {
 		output := runDiscoveryCLI(t, binary, "models")
 		models := listedDiscoveryModels(t, output)
 		if !strings.Contains(output, "Fuente: catálogo incluido en Chuli") ||
-			!strings.Contains(models, "gpt-6.2-sol") || !strings.Contains(models, "gpt-6.2-astra") {
+			!strings.Contains(models, "gpt-6.2-sol") || !strings.Contains(models, "gpt-6.3-astra") {
 			t.Fatalf("invalid cache must fall back to a catalog including 6.2: %s", output)
 		}
 	})

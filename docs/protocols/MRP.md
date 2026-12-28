@@ -12,9 +12,9 @@ La complejidad sale de la ruta [EWP](EWP.md), no de la cantidad de archivos. La 
 | R1 | En línea, con prueba focalizada | Renombrar una etiqueta usada en ocho archivos |
 | R2 con diseño resuelto | En línea, siguiendo el tablero | Agregar un filtro ya especificado |
 | R2 con decisiones abiertas | Arquitectura o UX, decisión humana, implementación | Elegir cómo guardar el historial de préstamos |
-| R1 o R2 con C | Lo anterior y revisión independiente del riesgo nombrado | Cambiar una sola línea del control de acceso |
+| R1 o R2 con C | Lo anterior y revisión independiente del riesgo nombrado | Corregir una línea del control de acceso para cumplir la regla documentada |
 
-Una especificación completa no es requisito para empezar. Se escribe cuando hay decisiones que otra sesión no podría recuperar del diff.
+Fuera de lo trivial, nadie desarrolla antes de tener los requisitos escritos y el OK de la persona, según [Requisitos](REQUIREMENTS.md). El detalle es proporcional: a veces alcanza una línea con su criterio.
 
 ## Motivos que habilitan cada especialista
 
@@ -51,10 +51,11 @@ Archivos: rutas y cambio
 Evidencia: comando exacto y resultado observado, incluido RED cuando aplique
 Sin comprobar: qué falta y cómo se comprobaría
 Riesgos: lo que el orquestador debe mirar
+Dudas y supuestos: lo que no estaba definido y qué dependía de eso, o «nada»
 Para recordar: hallazgo durable, o «nada»
 ```
 
-Si al escritor le falta una ruta, la pide con su motivo. El orquestador la agrega cuando sirve al resultado autorizado y nadie más la está editando. Un objetivo nuevo vuelve a la persona.
+Si al escritor le falta una ruta, la pide con su motivo. El orquestador la agrega cuando sirve al resultado autorizado y nadie más la está editando. Un objetivo nuevo vuelve a la persona. También vuelve una duda sobre el requisito: el especialista la informa y no la resuelve.
 
 Antes de aceptar la devolución, el orquestador repite uno de los comandos informados. El especialista no edita el tablero ni delega a otros.
 

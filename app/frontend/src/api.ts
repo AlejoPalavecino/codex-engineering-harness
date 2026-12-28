@@ -490,13 +490,26 @@ export interface ProfilePreset {
   roles: TeamRoles;
 }
 
+/** One line of a model selector. */
+export interface ModelOption {
+  id: string;
+  name: string;
+  group: string;
+  /** There are at least two newer versions of the same family. */
+  older: boolean;
+  /** Effort to exact ID, for AGY models that carry the effort in the ID. */
+  variants?: Record<string, string>;
+}
+
 /** What a client accepts per role, and where that list came from. */
 export interface ModelCatalog {
   source: string;
-  orchestrator: string[];
-  specialists: string[];
+  orchestrator: ModelOption[];
+  specialists: ModelOption[];
   efforts: string[];
-  /** Each listed orchestrator model already fixes its effort (AGY). */
+  /** Readable names of the models the teams use, listed or not. */
+  names?: Record<string, string>;
+  /** A listed orchestrator model without variants already fixes its effort (AGY). */
   exactOrchestrator?: boolean;
 }
 

@@ -1,5 +1,7 @@
 # Preguntas y continuidad de la autorización
 
+> Reemplazada en parte el 2026-12-26 por [Consultar antes de desarrollar](consultar-antes-de-desarrollar.md): los detalles técnicos reversibles se declaran como supuestos y todo cambio no trivial espera el OK con los requisitos escritos.
+
 ## Decisión aprobada
 
 El usuario aprobó las reglas, los ocho criterios y su implementación en esta conversación el 2026-11-09. Chuli investiga lo recuperable, pregunta por decisiones relevantes pendientes y continúa hasta verificar el resultado autorizado.

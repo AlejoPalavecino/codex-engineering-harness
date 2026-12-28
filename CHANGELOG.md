@@ -2,10 +2,17 @@
 
 ## [Sin publicar]
 
+- El agente consulta antes de desarrollar: muestra lo confirmado, los supuestos y todas las ambigüedades, y espera el OK. Solo un cambio trivial va directo. La regla es la misma en Codex, Claude Code y Antigravity.
+- Los requisitos y diagramas afectados se actualizan antes del código, y una tarea no se cierra si quedaron viejos. Se suma la guía `REQUIREMENTS.md`, que se instala con el perfil.
+- Los seis especialistas devuelven sus dudas y supuestos en lugar de resolverlos.
 - **Chuli App** da más lugar a la consola: ocupa casi la mitad de la ventana inicial, antes un cuarto. El panel **Plan | Archivos** y la letra cambian de tamaño, y **Ampliar** deja sólo la consola.
 - **Chuli App:** la barra lateral se contrae a íconos (Ctrl B) y cambia de ancho. Las sesiones pasan a la barra, en una sección plegable.
 - **Chuli App:** listas desplegables, casillas, secciones plegables y barras de desplazamiento tienen estilo propio en todas las pantallas.
 - README renovado: capturas de la app y del Manager, instalación por la app o por la terminal, y diagramas con el estilo de la app. Suma uno sobre las copias de trabajo de cada sesión y otro sobre la evidencia de una tarea.
+- **Selector de modelos** más corto en la app y en el Manager: nombres legibles, agrupados por familia, con las dos versiones más recientes de cada una. Una versión anterior sigue visible si un rol la usa, y `chuli models list` conserva la lista completa.
+- **AGY** muestra un modelo por línea en lugar de repetirlo por esfuerzo; el esfuerzo elige la variante exacta. El catálogo incluido suma Gemini Neon, Carbon, Helium e Hydrogen con sus nombres vigentes y deja de ofrecer Argon.
+- Nuevo equipo de AGY **Gemini Neon** (`agy-neon`): Gemini Neon en esfuerzo alto coordina y los especialistas usan Pro, Flash y Flash Lite.
+- Los equipos de Codex usan GPT-6.3 Astra y GPT-6.2 Sol. Los de AGY asignan a los especialistas los niveles que AGY acepta (Pro, Flash y Flash Lite). Un perfil instalado conserva sus modelos hasta que se vuelva a elegir el equipo.
 
 ## [3.1.0] — 2026-12-23
 

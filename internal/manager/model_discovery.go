@@ -84,9 +84,6 @@ func discoverCodexModels(home string) []string {
 }
 
 // AvailableModels reads the client's catalog without changing role assignments.
-// AGYCatalogSource names the list AGY itself reports.
-const AGYCatalogSource = "AGY CLI"
-
 func (m Manager) AvailableModels(ctx context.Context, spec ClientSpec) ([]string, string) {
 	ids, source, _ := m.AvailableModelCatalog(ctx, spec)
 	return ids, source
@@ -116,8 +113,8 @@ func (m Manager) AvailableModelCatalog(ctx context.Context, spec ClientSpec) ([]
 		}
 	case "agy":
 		if ids, labels := discoverAGYCatalogUsing(ctx, modelCommand); len(ids) > 0 {
-			return ids, AGYCatalogSource, labels
+			return ids, "AGY CLI", labels
 		}
 	}
-	return spec.Models, "catálogo incluido en Chuli", nil
+	return spec.Models, "catálogo incluido en Chuli", spec.Labels
 }

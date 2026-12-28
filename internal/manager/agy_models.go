@@ -89,14 +89,14 @@ func discoverAGYCatalogUsing(ctx context.Context, run func(context.Context, stri
 	return ids, labels
 }
 
-// bundledAGYLabel is the exact name a preset already carries for a model.
-func bundledAGYLabel(spec ClientSpec, model string) string {
-	for _, preset := range spec.Presets {
-		if orch := preset.Roles["orchestrator"]; orch.Model == model && orch.Label != "" {
-			return orch.Label
-		}
-	}
-	return ""
+// legacyAGYModels are IDs from earlier catalogs. Installed and saved profiles
+// may still use them without a label. The value is only the name to show.
+var legacyAGYModels = map[string]string{
+	"orchestrator-argon":  "Orchestrator (Argon)",
+	"orchestrator-carbon": "Orchestrator (Carbon)",
+	"gemini-4-carbon":     "Gemini Carbon",
+	"gemini-4-argon":      "Gemini Argon",
+	"gemini-4-hydrogen":   "Gemini Hydrogen",
 }
 
 // resolveAGYRoleLabel snapshots the exact CLI label before preflight. Apply uses
@@ -113,13 +113,11 @@ func resolveAGYRoleLabel(ctx context.Context, roles map[string]RoleModel) (map[s
 		return roles, nil
 	}
 	spec, _ := FindClient("agy")
-	label := bundledAGYLabel(spec, orch.Model)
+	label := spec.Labels[orch.Model]
 	if label == "" {
 		// Bundled legacy IDs retain their established effort-to-label mapping offline.
-		for _, legacy := range spec.Models {
-			if orch.Model == legacy {
-				return roles, nil
-			}
+		if _, legacy := legacyAGYModels[orch.Model]; legacy || orch.Model == "inherit" {
+			return roles, nil
 		}
 		_, labels := discoverAGYCatalogUsing(ctx, modelCommand)
 		label = labels[orch.Model]

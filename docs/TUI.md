@@ -15,6 +15,8 @@ Para usar `chuli` desde cualquier carpeta en Windows, desde v1.1.1 podés descar
 
 Al abrir **Perfiles de AI**, personalizar una instalación o ejecutar `chuli models list`, el Manager vuelve a consultar la lista del cliente. Codex toma los modelos visibles de `models_cache.json` en su directorio de configuración y admite la caché de escritorio como segunda fuente. Claude usa la caché de catálogo cuando puede identificar un único catálogo compatible. AGY consulta `agy --output-format json models` para el orquestador. Sus especialistas usan los niveles `inherit`, `pro`, `flash` y `flash_lite`.
 
+El selector agrupa por familia y muestra las dos versiones más recientes de cada una; por ejemplo, Opus 5.6 y 5.5. En AGY cada modelo ocupa una línea y el esfuerzo elige su variante exacta. Si un rol ya usa una versión anterior, sigue visible y no cambia sola. `chuli models list` muestra la lista completa y `--role` acepta cualquiera de esos modelos.
+
 El selector indica la fuente. Si el cliente está ausente, el formato cambió o la consulta falla, ofrece el catálogo incluido en Chuli. Las cachés reflejan la última sincronización del cliente. Podés elegir un modelo recién descubierto para un rol y revisar el perfil antes de aplicarlo.
 
 Si una instalación con varias plataformas se interrumpe, el resumen identifica las completadas, la que requiere atención y las pendientes. Al confirmar la adopción de Gentle en una plataforma, Chuli retoma desde ese punto.

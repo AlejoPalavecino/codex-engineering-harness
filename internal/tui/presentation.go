@@ -476,18 +476,22 @@ func effortTag(effort string) string {
 	}
 }
 
+func roleModelName(clientID string, rm manager.RoleModel) string {
+	return manager.ModelName(clientID, rm.Model, rm.Label)
+}
+
 func renderTeamCard(clientSpec manager.ClientSpec, presetID string, roles map[string]manager.RoleModel, cardWidth int, compact bool) string {
 	orchEffort := roles["orchestrator"].Effort
-	if clientSpec.ID == "agy" && roles["orchestrator"].Label != "" {
+	if clientSpec.ID == "agy" && roles["orchestrator"].Label != "" && manager.AGYVariantEffort(roles["orchestrator"].Model) == "" {
 		orchEffort = "variante AGY"
 	}
 	if compact {
 		return "\n\n" + crtAmber.Render("◆ Equipo activo: "+clientSpec.Name) + "\n" +
 			crtBeige.Render("Preset: "+presetID) + "\n" +
-			fmt.Sprintf("• Orquestador: %s (%s)\n", roles["orchestrator"].Model, orchEffort) +
-			fmt.Sprintf("• Arquitecto:  %s (%s)\n", roles["solution_architect"].Model, roles["solution_architect"].Effort) +
-			fmt.Sprintf("• Worker:      %s (%s)\n", roles["chuli_worker"].Model, roles["chuli_worker"].Effort) +
-			fmt.Sprintf("• Explorer:    %s (%s)", roles["chuli_explorer"].Model, roles["chuli_explorer"].Effort)
+			fmt.Sprintf("• Orquestador: %s (%s)\n", roleModelName(clientSpec.ID, roles["orchestrator"]), orchEffort) +
+			fmt.Sprintf("• Arquitecto:  %s (%s)\n", roleModelName(clientSpec.ID, roles["solution_architect"]), roles["solution_architect"].Effort) +
+			fmt.Sprintf("• Worker:      %s (%s)\n", roleModelName(clientSpec.ID, roles["chuli_worker"]), roles["chuli_worker"].Effort) +
+			fmt.Sprintf("• Explorer:    %s (%s)", roleModelName(clientSpec.ID, roles["chuli_explorer"]), roles["chuli_explorer"].Effort)
 	}
 	outer := min(50, max(44, cardWidth))
 	inner := outer - 4
@@ -521,7 +525,7 @@ func renderTeamCard(clientSpec manager.ClientSpec, presetID string, roles map[st
 			tag = effortTag(orchEffort)
 		}
 		tagW := lipgloss.Width(ansi.Strip(tag))
-		leftPart := fmt.Sprintf("• %-11s %-19s", rr.label, ansi.Truncate(rm.Model, 19, "…"))
+		leftPart := fmt.Sprintf("• %-11s %-19s", rr.label, ansi.Truncate(roleModelName(clientSpec.ID, rm), 19, "…"))
 		gap := max(1, inner-lipgloss.Width(leftPart)-tagW)
 		b.WriteString(crtBeige.Render("│ ") + leftPart + strings.Repeat(" ", gap) + tag + crtBeige.Render(" │") + "\n")
 	}

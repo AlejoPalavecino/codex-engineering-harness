@@ -24,10 +24,10 @@ func TestPickerLoadsNewModelsWhileOpen(t *testing.T) {
 	m, _ = sendKey(m, "enter")
 	updated, _ := m.Update(refresh())
 	m = updated.(model)
-	if !strings.Contains(m.View().Content, "future-model") || !slices.Equal(m.pickerChoices, []string{"future-model", "gpt-6.2-astra"}) {
+	if !strings.Contains(m.View().Content, "future-model") || !slices.Equal(m.pickerChoices, []string{"future-model", "gpt-6.3-astra"}) {
 		t.Fatalf("expected discovered model and current assignment: %v", m.pickerChoices)
 	}
-	if m.mgr.RoleModels["orchestrator"].Model != "gpt-6.2-astra" {
+	if m.mgr.RoleModels["orchestrator"].Model != "gpt-6.3-astra" {
 		t.Fatal("refresh changed assigned model")
 	}
 	m, _ = sendKey(m, "up")
@@ -72,5 +72,42 @@ func TestAGYSelectionKeepsExactLabel(t *testing.T) {
 	updated, _ = m.Update(modelsLoadedMsg{request: m.modelRequest, target: "agy", ids: []string{"gemini-next-high"}, labels: map[string]string{"gemini-next-high": "Different Label"}})
 	if updated.(model).mgr.RoleModels["orchestrator"].Label != selected.Label {
 		t.Fatal("refresh changed selected label")
+	}
+}
+
+func TestAGYEffortMovesToTheExactVariant(t *testing.T) {
+	labels := map[string]string{
+		"gemini-4-neon-high": "Gemini Neon (High)", "gemini-4-neon-xhigh": "Gemini Neon (XHigh)",
+		"gemini-4-neon-low": "Gemini Neon (Low)", "gemini-4-carbon-medium": "Gemini Carbon (Medium)",
+	}
+	m := model{mgr: manager.Manager{Target: "agy"}, screen: modelsScreen, width: 80, height: 30}
+	m.ensureModelState()
+	m.modelChoices = []string{"gemini-4-neon-high", "gemini-4-neon-xhigh", "gemini-4-neon-low", "gemini-4-carbon-medium"}
+	m.modelLabels = labels
+	m.openRolePicker()
+	if want := []string{"gemini-4-neon-high", "gemini-4-carbon-medium", "gemini-pro-orchestrator-neon"}; !slices.Equal(m.pickerChoices, want) {
+		t.Fatalf("one line per model expected: %v", m.pickerChoices)
+	}
+	spec, _ := manager.FindClient("agy")
+	m.setRoleModel(spec, "orchestrator", "gemini-4-neon-high")
+	m.openRolePicker()
+	for _, want := range []manager.RoleModel{
+		{Model: "gemini-4-neon-xhigh", Effort: "xhigh", Label: "Gemini Neon (XHigh)"},
+		{Model: "gemini-4-neon-low", Effort: "low", Label: "Gemini Neon (Low)"},
+	} {
+		m, _ = sendKey(m, "e")
+		if got := m.mgr.RoleModels["orchestrator"]; got != want || m.pickerChoices[m.rolePickerModelIdx] != want.Model {
+			t.Fatalf("got %+v, want %+v (%v)", got, want, m.pickerChoices)
+		}
+	}
+}
+
+func TestPickerHidesOlderVersionsButKeepsTheAssignedOne(t *testing.T) {
+	spec, _ := manager.FindClient("claude")
+	m := model{mgr: manager.Manager{Target: "claude", RoleModels: map[string]manager.RoleModel{"orchestrator": {Model: "claude-opus-4-8", Effort: "high"}}}}
+	m.modelChoices = []string{"claude-opus-5-6", "claude-opus-5-5", "claude-opus-5", "claude-opus-4-8"}
+	got := m.choicesForRole(spec, "orchestrator")
+	if slices.Contains(got, "claude-opus-5") || !slices.Contains(got, "claude-opus-4-8") || !slices.Contains(got, "claude-opus-5-5") {
+		t.Fatalf("choices = %v", got)
 	}
 }

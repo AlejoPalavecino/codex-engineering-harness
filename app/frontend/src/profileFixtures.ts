@@ -1,5 +1,5 @@
 import { vi } from "vitest";
-import type { Connection, ModelCatalog, ProfileApi, ProfileClient, ProfilePlan, RoleSpec, TeamRoles, ToolsView, UpdateNotice } from "./api";
+import type { Connection, ModelCatalog, ModelOption, ProfileApi, ProfileClient, ProfilePlan, RoleSpec, TeamRoles, ToolsView, UpdateNotice } from "./api";
 
 export const roles: RoleSpec[] = [
   { id: "orchestrator", name: "Orquestador", summary: "Coordina" },
@@ -41,10 +41,12 @@ export const clients: ProfileClient[] = [
   },
 ];
 
+export const option = (id: string, extra: Partial<ModelOption> = {}): ModelOption => ({ id, name: id, group: "", older: false, ...extra });
+
 export const catalog: ModelCatalog = {
   source: "caché de Codex",
-  orchestrator: ["gpt-a", "gpt-b", "gpt-c", "opus", "sonnet"],
-  specialists: ["gpt-a", "gpt-b", "gpt-c", "opus", "sonnet"],
+  orchestrator: ["gpt-a", "gpt-b", "gpt-c", "opus", "sonnet"].map((id) => option(id)),
+  specialists: ["gpt-a", "gpt-b", "gpt-c", "opus", "sonnet"].map((id) => option(id)),
   efforts: ["low", "medium", "high"],
 };
 

@@ -354,7 +354,7 @@ func TestWizardSequentialMultiProviderWithArrowsAndEnter(t *testing.T) {
 	}
 	m, _ = sendKey(m, "down")
 	m, _ = sendKey(m, "enter")
-	if m.screen != modelsScreen || m.mgr.RoleModels["orchestrator"].Model == "gpt-6.2-astra" {
+	if m.screen != modelsScreen || m.mgr.RoleModels["orchestrator"].Model == "gpt-6.3-astra" {
 		t.Fatalf("expected updated orchestrator model after picker, got screen=%s model=%s", m.screen, m.mgr.RoleModels["orchestrator"].Model)
 	}
 	// Navigate down to "Aceptar y continuar" (index 7) and press Enter -> moves to provider 2 of 2 (AGY)!
@@ -375,8 +375,8 @@ func TestWizardSequentialMultiProviderWithArrowsAndEnter(t *testing.T) {
 		t.Fatalf("moving cursor must not overwrite preset before selection, got %s", m.wizardConfigs["agy"].Preset)
 	}
 	m, _ = sendKey(m, "enter")
-	if m.wizardConfigs["agy"].Preset != "agy-carbon-max" {
-		t.Fatalf("expected agy-carbon-max applied on enter, got %s", m.wizardConfigs["agy"].Preset)
+	if m.wizardConfigs["agy"].Preset != "agy-neon" {
+		t.Fatalf("expected agy-neon applied on enter, got %s", m.wizardConfigs["agy"].Preset)
 	}
 	if m.screen != installConfirmScreen {
 		t.Fatalf("expected Paso 3 installConfirmScreen after finishing 2/2 providers, got %s", m.screen)
